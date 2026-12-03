@@ -1,0 +1,78 @@
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
+
+export enum AppointmentStatus {
+  PENDING = 'pending',
+  CONFIRMED = 'confirmed',
+  COMPLETED = 'completed',
+  CANCELLED = 'cancelled',
+  NO_SHOW = 'no_show',
+  NO_SHOW_WITHOUT_WARNING = 'no_show_without_warning',
+  RESCHEDULED = 'rescheduled',
+}
+
+@Entity('appointments')
+@Index(['clinicId', 'professionalId', 'startTime'])
+@Index(['clinicId', 'patientId'])
+@Index(['clinicId', 'startTime'])
+export class Appointment {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  clinicId: string;
+
+  @Column({ nullable: true })
+  patientId: string;
+
+  @Column()
+  professionalId: string;
+
+  @Column({ nullable: true })
+  roomId: string;
+
+  @Column({ type: 'timestamp' })
+  startTime: Date;
+
+  @Column({ type: 'timestamp' })
+  endTime: Date;
+
+  @Column({
+    type: 'enum',
+    enum: AppointmentStatus,
+    default: AppointmentStatus.PENDING,
+  })
+  status: AppointmentStatus;
+
+  @Column({ nullable: true })
+  notes: string;
+
+  @Column({ nullable: true })
+  diagnosis: string;
+
+  @Column({ nullable: true })
+  treatment: string;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  value: number;
+
+  @Column({ nullable: true })
+  healthInsuranceCode: string;
+
+  @Column({ default: false })
+  isRecurring: boolean;
+
+  @Column({ nullable: true })
+  recurringPattern: string; // 'weekly', 'biweekly', etc
+
+  @Column({ default: false })
+  emailReminderSent: boolean;
+
+  @Column({ type: 'timestamp', nullable: true })
+  emailReminderSentAt: Date;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
