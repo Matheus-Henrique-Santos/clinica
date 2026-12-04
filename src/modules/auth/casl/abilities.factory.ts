@@ -1,14 +1,20 @@
-import { Ability, AbilityBuilder, AbilityClass } from '@casl/ability';
-import { User, UserRole } from '../entities/user.entity';
+import {
+  AbilityBuilder,
+  createMongoAbility,
+  MongoAbility,
+  Subject,
+} from '@casl/ability';
+import { UserRole } from '../entities/user.entity';
+import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
 
-type Subject = string | 'all';
-export type AppAbility = Ability<[string, Subject]>;
+/** Subject name (e.g. 'Clinic', 'all') or an object tagged via `subject()`. */
+export type AppSubject = Subject;
+export type AppAbility = MongoAbility<[string, AppSubject]>;
+type AbilityUser = Pick<AuthenticatedUser, 'id' | 'role' | 'clinicId'>;
 
 export class AbilitiesFactory {
-  static createForUser(user: User) {
-    const { can, build } = new AbilityBuilder<AppAbility>(
-      Ability as AbilityClass<AppAbility>,
-    );
+  static createForUser(user: AbilityUser) {
+    const { can, build } = new AbilityBuilder<AppAbility>(createMongoAbility);
 
     if (user.role === UserRole.ADMIN) {
       can('manage', 'all');

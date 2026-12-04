@@ -1,10 +1,20 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
 import { UserRole } from '../../modules/auth/entities/user.entity';
+import type { AuthenticatedRequest } from '../types/authenticated-user';
 
+/**
+ * Allows the request only when the `:clinicId` route parameter matches the
+ * clinic the authenticated user belongs to (admins bypass the check).
+ */
 @Injectable()
 export class ClinicMembershipGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const user = request.user;
     const clinicIdParam = request.params?.clinicId;
 

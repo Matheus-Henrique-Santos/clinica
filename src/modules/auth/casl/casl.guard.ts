@@ -1,14 +1,20 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { AppAbility, AbilitiesFactory } from './abilities.factory';
+import { AbilitiesFactory, AppSubject } from './abilities.factory';
 import { CHECK_ABILITY, RequiredRule } from './check-ability.decorator';
+import type { AuthenticatedRequest } from '../../../shared/types/authenticated-user';
 
 @Injectable()
 export class CaslGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const rules = this.reflector.get<RequiredRule[]>(
+    const rules = this.reflector.get<RequiredRule[] | undefined>(
       CHECK_ABILITY,
       context.getHandler(),
     );
@@ -17,22 +23,21 @@ export class CaslGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const user = request.user;
 
     if (!user) {
-      throw new ForbiddenException('User not found');
+      throw new ForbiddenException('Usuário não autenticado');
     }
 
     const ability = AbilitiesFactory.createForUser(user);
 
     for (const rule of rules) {
-      const subject = await this.getSubject(rule, request);
-      const can = ability.can(rule.action, subject);
+      const subject = await this.resolveSubject(rule, request);
 
-      if (!can) {
+      if (!ability.can(rule.action, subject)) {
         throw new ForbiddenException(
-          `Você não tem permissão para ${rule.action} ${rule.subject}`,
+          'Você não tem permissão para executar esta ação',
         );
       }
     }
@@ -40,14 +45,10 @@ export class CaslGuard implements CanActivate {
     return true;
   }
 
-  private async getSubject(
+  private resolveSubject(
     rule: RequiredRule,
-    request: any,
-  ): Promise<any> {
-    if (rule.getSubject) {
-      return rule.getSubject(request);
-    }
-
-    return rule.subject;
+    request: AuthenticatedRequest,
+  ): AppSubject | Promise<AppSubject> {
+    return rule.getSubject ? rule.getSubject(request) : rule.subject;
   }
 }

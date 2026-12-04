@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  ConflictException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -6,6 +10,7 @@ import * as bcrypt from 'bcrypt';
 import { User, UserRole } from '../entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
+import type { JwtPayload } from '../../../shared/types/authenticated-user';
 
 @Injectable()
 export class AuthService {
@@ -29,12 +34,12 @@ export class AuthService {
     const user = this.usersRepository.create({
       ...dto,
       password: hashedPassword,
-      role: dto.role || UserRole.PATIENT,
+      role: UserRole.PATIENT,
     });
 
     await this.usersRepository.save(user);
 
-    const { password, ...result } = user;
+    const result = withoutPassword(user);
     return {
       user: result,
       access_token: this.generateAccessToken(result),
@@ -60,7 +65,7 @@ export class AuthService {
       throw new UnauthorizedException('User account is disabled');
     }
 
-    const { password, ...result } = user;
+    const result = withoutPassword(user);
     return {
       user: result,
       access_token: this.generateAccessToken(result),
@@ -79,8 +84,8 @@ export class AuthService {
     return user;
   }
 
-  private generateAccessToken(user: Partial<User>): string {
-    const payload = {
+  private generateAccessToken(user: Omit<User, 'password'>): string {
+    const payload: JwtPayload = {
       email: user.email,
       sub: user.id,
       role: user.role,
@@ -88,4 +93,9 @@ export class AuthService {
     };
     return this.jwtService.sign(payload);
   }
+}
+
+function withoutPassword(user: User): Omit<User, 'password'> {
+  const { password: _password, ...rest } = user;
+  return rest;
 }
