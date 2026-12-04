@@ -3,7 +3,7 @@
 Base existente: API NestJS (auth JWT, clínicas, profissionais, pacientes, agenda com conflito de horário, evoluções, lembretes em fila, relatórios Excel/PDF) e web React com as telas principais.
 
 - [x] **C1 — Fundação de qualidade:** cadastro sem escolha de papel, CASL funcionando para todos os papéis, `request.user` tipado, ESLint zerado, testes unitários reais e CI (API + web).
-- [ ] **C2 — Ambiente, migrations e isolamento:** configuração validada no boot, migrations versionadas (sem `synchronize`), Docker Compose (Postgres 16 + pgvector, Redis, Mailpit), dados fictícios e testes e2e de isolamento entre clínicas.
+- [x] **C2 — Ambiente, migrations e isolamento:** configuração validada no boot, migrations versionadas (sem `synchronize`), Docker Compose (Postgres 16 + pgvector, Redis, Mailpit), dados fictícios e testes e2e de isolamento entre clínicas.
 - [ ] **C3 — Design system:** tokens de cor (teal + coral), cantos arredondados, tipografia, modo escuro, componentes (botão, card, modal, drawer, toast, inputs, badge, estados vazios) e layout com barra lateral, com testes de acessibilidade.
 - [ ] **C4 — Feriados brasileiros:** nacionais fixos e móveis (Carnaval, Sexta-feira Santa, Corpus Christi) calculados a partir da Páscoa, feriados estaduais/municipais e bloqueios da clínica.
 - [ ] **C5 — Disponibilidade:** jornada por profissional, férias e exceções, capacidade simultânea (atendimentos sobrepostos até N pacientes), duração por tipo de atendimento e busca dos próximos horários livres.

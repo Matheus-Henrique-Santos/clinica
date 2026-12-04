@@ -29,7 +29,8 @@
     "migration:revert": "npm run build && typeorm migration:revert -d dist/config/data-source.js",
     "migration:create": "typeorm migration:create",
     "migration:check": "npm run build && typeorm migration:generate -d dist/config/data-source.js --check src/database/migrations/Pending",
-    "migration:show": "npm run build && typeorm migration:show -d dist/config/data-source.js"
+    "migration:show": "npm run build && typeorm migration:show -d dist/config/data-source.js",
+    "db:seed": "npm run build && node dist/database/seeds/run-seed.js"
   },
   "dependencies": {
     "@casl/ability": "^7.0.1",

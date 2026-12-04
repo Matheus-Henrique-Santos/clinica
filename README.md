@@ -12,7 +12,8 @@ Sistema de gestão para clínicas de fisioterapia: agenda de atendimentos, cadas
 | --- | --- |
 | API | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, CASL, Bull (Redis), Nodemailer, ExcelJS, PDFKit |
 | Web | React 19, Vite, Tailwind CSS 4, TanStack Query, Zustand, React Hook Form + Zod, React Router |
-| Qualidade | ESLint (type-checked) + Prettier, Jest, oxlint, GitHub Actions |
+| Qualidade | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, GitHub Actions |
+| Infra local | Docker Compose: PostgreSQL 16 + pgvector, Redis, Mailpit |
 
 ## Arquitetura
 
@@ -36,23 +37,31 @@ A API é organizada por módulos de domínio em `src/modules`:
 | `notifications` | Fila Bull com confirmação, cancelamento e lembrete 24 h antes |
 | `reports` | Relatórios de agenda, financeiro e por profissional em Excel/PDF |
 
-Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuthGuard` + `ClinicMembershipGuard`, que recusa (403) qualquer `clinicId` diferente do vínculo do usuário. As consultas dos serviços também filtram por `clinicId`, então um id de outra clínica responde 404. Os papéis e o que cada um pode fazer estão em [docs/permissoes.md](docs/permissoes.md).
+Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuthGuard` + `ClinicMembershipGuard`, que recusa (403) qualquer `clinicId` diferente do vínculo do usuário. As consultas dos serviços também filtram por `clinicId`, então um id de outra clínica responde 404. A clínica nunca vem do corpo da requisição (campo extra → 400), e todo id referenciado no corpo — profissional, paciente, agendamento — é conferido pelo `ClinicReferences` contra a clínica da rota (422 se for de outra). Os papéis e o que cada um pode fazer estão em [docs/permissoes.md](docs/permissoes.md).
 
 ### Decisões
 
 - **Cadastro público sempre cria paciente.** O papel nunca vem do cliente; vira `clinic_owner` só quem cria uma clínica, e os demais papéis são atribuídos dentro da clínica.
 - **Agenda sem sobreposição por padrão.** Profissional e sala não podem ter dois atendimentos ativos (pendente/confirmado) com intervalo sobreposto. A capacidade simultânea configurável está no roadmap.
 - **Status com transições explícitas** (`pending → confirmed → completed/no_show`, cancelamento antes da conclusão); "excluir" um agendamento cancela, não apaga.
+- **Vincular conta nunca "rouba" usuário.** Cadastrar paciente ou profissional com um e-mail já existente só vincula a conta se ela estiver livre ou já for da mesma clínica; conta de outra clínica ou de administrador responde 409. Quem já pertence a uma clínica não abre outra.
+- **Schema só por migrations.** `synchronize` fica desligado em todos os ambientes; o CI falha se as entidades divergirem das migrations (`npm run migration:check`).
+- **Configuração validada no boot.** Variáveis de ambiente são validadas com class-validator; a API não sobe com configuração inválida e, em produção, recusa `JWT_SECRET` curto ou de exemplo.
 - **Notificação não derruba a operação.** Falha ao enfileirar e-mail é registrada, e a mudança de status continua valendo.
 
 ## Como rodar
 
-Pré-requisitos: Node 22+, PostgreSQL 14+ e Redis.
+Pré-requisitos: Node 22+ e Docker (ou PostgreSQL 16, Redis e um SMTP locais).
 
 ```bash
+# Infraestrutura: PostgreSQL 16 + pgvector, Redis e Mailpit
+docker compose up -d
+
 # API
-cp .env.example .env          # ajuste credenciais do banco e JWT_SECRET
+cp .env.example .env          # valores já batem com o docker-compose.yml
 npm ci
+npm run migration:run         # aplica as migrations
+npm run db:seed               # clínica fictícia de demonstração (idempotente)
 npm run start:dev             # http://localhost:3000
 
 # Web
@@ -62,7 +71,14 @@ npm ci
 npm run dev                   # http://localhost:5173
 ```
 
-> Docker Compose com Postgres, Redis e Mailpit, migrations e dados fictícios chegam no item C2 do roadmap.
+Login de demonstração: `dona@zenfisio.local` / `zenfisio-demo` (também `recepcao@`, `rafael@` e `lia@zenfisio.local`, mesma senha). Os e-mails enviados pela API aparecem no Mailpit em http://localhost:8025. Todos os dados do seed são fictícios.
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run migration:generate src/database/migrations/Nome` | Gera migration a partir das entidades |
+| `npm run migration:run` / `migration:revert` | Aplica / desfaz a última migration |
+| `npm run migration:check` | Falha se houver mudança de entidade sem migration |
+| `npm run db:seed` | Cria a clínica de demonstração |
 
 ## Qualidade
 
@@ -70,10 +86,11 @@ npm run dev                   # http://localhost:5173
 npm run lint        # ESLint sem warnings
 npm run typecheck   # tsc
 npm test            # testes unitários (Jest)
+npm run test:e2e    # e2e em PostgreSQL real (banco zenfisio_test, recriado a cada suíte)
 cd web && npm run lint && npm run build
 ```
 
-O CI roda os mesmos comandos em todo push e pull request.
+O CI roda os mesmos comandos em todo push e pull request; o job de e2e sobe PostgreSQL (pgvector) e Redis como serviços, roda a suíte de isolamento entre clínicas e confere entidades × migrations.
 
 ## Principais rotas da API
 
