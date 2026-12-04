@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import nodemailer from 'nodemailer';
+import { Injectable, Logger } from '@nestjs/common';
+import nodemailer, { type Transporter } from 'nodemailer';
+import type SMTPTransport from 'nodemailer/lib/smtp-transport';
+import { appConfig } from '../../../config';
 
 interface EmailPayload {
   to: string;
@@ -9,15 +11,19 @@ interface EmailPayload {
 
 @Injectable()
 export class EmailService {
-  private transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: parseInt(process.env.SMTP_PORT || '587'),
-    secure: process.env.SMTP_SECURE === 'true',
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
+  private readonly logger = new Logger(EmailService.name);
+  private readonly mail = appConfig().mail;
+  private readonly transporter: Transporter<SMTPTransport.SentMessageInfo> | null =
+    this.mail.host
+      ? nodemailer.createTransport({
+          host: this.mail.host,
+          port: this.mail.port,
+          secure: this.mail.secure,
+          auth: this.mail.user
+            ? { user: this.mail.user, pass: this.mail.password }
+            : undefined,
+        })
+      : null;
 
   async sendAppointmentReminder(
     to: string,
@@ -96,24 +102,26 @@ export class EmailService {
     });
   }
 
-  private async send(payload: EmailPayload) {
+  private async send(payload: EmailPayload): Promise<{
+    sent: boolean;
+    messageId?: string;
+    reason?: string;
+    error?: string;
+  }> {
     try {
-      if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-        console.warn(
-          'SMTP não configurado. Email seria enviado para:',
-          payload.to,
-        );
+      if (!this.transporter) {
+        this.logger.warn('MAIL_HOST não configurado; e-mail não enviado.');
         return { sent: false, reason: 'SMTP not configured' };
       }
 
       const result = await this.transporter.sendMail({
-        from: process.env.SMTP_FROM || process.env.SMTP_USER,
+        from: this.mail.from,
         ...payload,
       });
 
       return { sent: true, messageId: result.messageId };
     } catch (error) {
-      console.error('Erro ao enviar email:', error);
+      this.logger.error('Erro ao enviar e-mail', error as Error);
       return {
         sent: false,
         error: error instanceof Error ? error.message : String(error),

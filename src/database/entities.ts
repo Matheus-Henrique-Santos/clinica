@@ -1,0 +1,19 @@
+import { User } from '../modules/auth/entities/user.entity';
+import { Clinic } from '../modules/clinics/entities/clinic.entity';
+import { Professional } from '../modules/professionals/entities/professional.entity';
+import { Patient } from '../modules/patients/entities/patient.entity';
+import { Appointment } from '../modules/appointments/entities/appointment.entity';
+import { Evolution } from '../modules/evolution/entities/evolution.entity';
+
+/**
+ * Every persisted entity, listed explicitly so the same set works from
+ * compiled `dist/`, ts-node (migrations CLI, seed) and ts-jest (e2e).
+ */
+export const entities = [
+  User,
+  Clinic,
+  Professional,
+  Patient,
+  Appointment,
+  Evolution,
+];

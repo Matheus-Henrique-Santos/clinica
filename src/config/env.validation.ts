@@ -1,0 +1,180 @@
+import { plainToInstance } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEmail,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Max,
+  Min,
+  MinLength,
+  validateSync,
+} from 'class-validator';
+
+export enum Environment {
+  Development = 'development',
+  Test = 'test',
+  Production = 'production',
+}
+
+/** Placeholder secrets that must never reach production. */
+const KNOWN_PLACEHOLDER_SECRETS = new Set([
+  'dev-secret-key-change-in-production',
+  'your_super_secret_jwt_key_change_this_in_production',
+]);
+
+export class EnvironmentVariables {
+  @IsEnum(Environment)
+  NODE_ENV: Environment = Environment.Development;
+
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  PORT = 3000;
+
+  @IsString()
+  DATABASE_HOST = 'localhost';
+
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  DATABASE_PORT = 5432;
+
+  @IsString()
+  DATABASE_USERNAME: string;
+
+  @IsString()
+  DATABASE_PASSWORD: string;
+
+  @IsString()
+  DATABASE_NAME: string;
+
+  @IsBoolean()
+  DATABASE_SSL = false;
+
+  @IsBoolean()
+  DATABASE_MIGRATIONS_RUN = false;
+
+  @IsString()
+  @MinLength(16)
+  JWT_SECRET: string;
+
+  @IsInt()
+  @Min(60)
+  JWT_EXPIRATION = 86400;
+
+  @IsString()
+  REDIS_HOST = 'localhost';
+
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  REDIS_PORT = 6379;
+
+  @IsOptional()
+  @IsString()
+  REDIS_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  MAIL_HOST?: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  MAIL_PORT = 1025;
+
+  @IsBoolean()
+  MAIL_SECURE = false;
+
+  @IsOptional()
+  @IsString()
+  MAIL_USER?: string;
+
+  @IsOptional()
+  @IsString()
+  MAIL_PASSWORD?: string;
+
+  @IsEmail()
+  MAIL_FROM = 'noreply@zenfisio.local';
+
+  @IsUrl({ require_tld: false })
+  API_URL = 'http://localhost:3000';
+
+  @IsOptional()
+  @IsString()
+  CORS_ORIGINS?: string;
+}
+
+const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
+  'DATABASE_SSL',
+  'DATABASE_MIGRATIONS_RUN',
+  'MAIL_SECURE',
+]);
+
+const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
+  'PORT',
+  'DATABASE_PORT',
+  'JWT_EXPIRATION',
+  'REDIS_PORT',
+  'MAIL_PORT',
+]);
+
+/**
+ * Parses and validates `process.env`. Empty strings count as "not set" so the
+ * defaults above apply, and the app refuses to boot with a readable list of
+ * every invalid variable instead of failing later at first use.
+ */
+export function validateEnvironment(
+  raw: Record<string, unknown>,
+): EnvironmentVariables {
+  const input: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined || value === '') continue;
+    const typedKey = key as keyof EnvironmentVariables;
+
+    if (BOOLEAN_KEYS.has(typedKey) && typeof value === 'string') {
+      input[key] = ['true', '1', 'yes'].includes(value.toLowerCase())
+        ? true
+        : ['false', '0', 'no'].includes(value.toLowerCase())
+          ? false
+          : value;
+    } else if (INTEGER_KEYS.has(typedKey) && typeof value === 'string') {
+      input[key] = /^\d+$/.test(value) ? Number(value) : value;
+    } else {
+      input[key] = value;
+    }
+  }
+
+  const env = plainToInstance(EnvironmentVariables, input, {
+    exposeDefaultValues: true,
+  });
+
+  const errors = validateSync(env, { skipMissingProperties: false });
+  const messages = errors.flatMap((error) =>
+    Object.values(error.constraints ?? {}).map(
+      (message) => `${error.property}: ${message}`,
+    ),
+  );
+
+  if (env.NODE_ENV === Environment.Production) {
+    if (KNOWN_PLACEHOLDER_SECRETS.has(env.JWT_SECRET)) {
+      messages.push('JWT_SECRET: placeholder secret is not allowed');
+    } else if ((env.JWT_SECRET ?? '').length < 32) {
+      messages.push(
+        'JWT_SECRET: must be at least 32 characters long in production',
+      );
+    }
+  }
+
+  if (messages.length > 0) {
+    throw new Error(
+      `Invalid environment configuration:\n  - ${messages.join('\n  - ')}`,
+    );
+  }
+
+  return env;
+}

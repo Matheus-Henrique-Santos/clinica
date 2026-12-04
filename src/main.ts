@@ -1,22 +1,18 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { appConfig } from './config';
+import { configureApp } from './configure-app';
 
 async function bootstrap() {
+  const config = appConfig();
   const app = await NestFactory.create(AppModule);
 
-  app.enableCors();
+  configureApp(app);
+  app.enableCors({ origin: config.corsOrigins });
+  app.enableShutdownHooks();
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
-
-  const port = process.env.PORT ?? 3000;
-  await app.listen(port);
-  console.log(`🚀 Server running on http://localhost:${port}`);
+  await app.listen(config.port);
+  new Logger('Bootstrap').log(`API ouvindo em ${config.apiUrl}`);
 }
 void bootstrap();

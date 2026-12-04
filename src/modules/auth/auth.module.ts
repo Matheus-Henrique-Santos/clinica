@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
-import { config } from '../../config';
+import { appConfig } from '../../config';
 import { User } from './entities/user.entity';
 import { AuthService } from './services/auth.service';
 import { AuthController } from './controllers/auth.controller';
@@ -14,9 +14,11 @@ import { AbilitiesFactory } from './casl/abilities.factory';
   imports: [
     TypeOrmModule.forFeature([User]),
     PassportModule,
-    JwtModule.register({
-      secret: config.jwt.secret,
-      signOptions: { expiresIn: '24h' },
+    JwtModule.registerAsync({
+      useFactory: () => ({
+        secret: appConfig().jwt.secret,
+        signOptions: { expiresIn: appConfig().jwt.expiresIn },
+      }),
     }),
   ],
   controllers: [AuthController],
