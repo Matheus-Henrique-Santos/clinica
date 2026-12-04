@@ -5,10 +5,10 @@ As permissões são definidas em `src/modules/auth/casl/abilities.factory.ts` (C
 | Papel | Pode |
 | --- | --- |
 | `admin` | Tudo (operação da plataforma) |
-| `clinic_owner` | Criar clínica; ler/alterar/excluir só a clínica de que é dono; gerenciar profissionais, pacientes e agenda da própria clínica |
-| `professional` | Ler a clínica, pacientes e agenda da clínica; alterar só os próprios agendamentos e o próprio cadastro; ler evoluções da clínica |
+| `clinic_owner` | Criar clínica; ler/alterar/excluir só a clínica de que é dono; gerenciar profissionais, pacientes e agenda da própria clínica; ler o prontuário assinado e a trilha de acesso |
+| `professional` | Ler a clínica, pacientes e agenda da clínica; alterar só os próprios agendamentos e o próprio cadastro; escrever e assinar avaliações e evoluções dos próprios atendimentos; ler o prontuário assinado da clínica |
 | `receptionist` | Ler a clínica e os profissionais; gerenciar pacientes e agenda; **não** acessa evoluções (prontuário) |
-| `patient` | Ler e alterar o próprio cadastro; ler os próprios agendamentos e evoluções |
+| `patient` | Ler e alterar o próprio cadastro; ler os próprios agendamentos (o prontuário não é exposto ao paciente pela API) |
 
 ## Como o papel é atribuído
 
@@ -49,3 +49,18 @@ Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é
 | Buscar horários livres, ver tipos de atendimento e ausências | Todo membro da clínica |
 | Criar ou editar tipos de atendimento | Dono e recepção (`@Roles`) |
 | Registrar ou remover ausência de um profissional | Dono, recepção e o **próprio** profissional (regra no `TimeOffService`, porque depende do registro) |
+
+## Prontuário (avaliações e evoluções)
+
+O prontuário é dado sensível de saúde (LGPD, art. 11). As rotas exigem `clinic_owner` ou `professional` (`@Roles`); as regras que dependem do registro ficam em `src/modules/clinical-records/domain/signature.ts`.
+
+| Ação | Quem pode |
+| --- | --- |
+| Criar avaliação ou evolução | Usuário com cadastro de profissional na clínica; a evolução só para **os próprios** atendimentos (paciente, profissional e data vêm do agendamento, nunca do corpo) |
+| Ver um rascunho | Só o autor |
+| Editar, assinar ou descartar | Só o autor, e só enquanto é rascunho |
+| Ver registro assinado | Dono e profissionais da clínica |
+| Registrar adendo | Qualquer profissional da clínica, só em registro assinado |
+| Ver a trilha de acesso do paciente | Só o dono |
+
+Depois de assinado, o registro não muda: o serviço recusa (409) e, como segunda barreira, um trigger no Postgres rejeita `UPDATE`/`DELETE` de linha assinada. Adendos e a trilha de acesso são *append-only* do mesmo jeito. Na assinatura é gravado um SHA-256 do conteúdo; cada leitura recalcula e devolve `integrity: verified | mismatch`.

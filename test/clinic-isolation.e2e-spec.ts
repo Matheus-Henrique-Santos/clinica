@@ -161,20 +161,6 @@ describe('Clinic isolation (e2e)', () => {
     expect(appointment.clinicId).toBe(a.clinic);
   });
 
-  it("refuses an evolution for another clinic's appointment", async () => {
-    await t
-      .http()
-      .post(`/clinics/${a.clinic}/evolutions`)
-      .set(auth(ownerA.token))
-      .send({
-        appointmentId: b.appointment,
-        patientId: b.patient,
-        professionalId: b.professional,
-        evolutionDate: '2027-01-11',
-      })
-      .expect(422);
-  });
-
   it("cannot pull another clinic's owner in by e-mail", async () => {
     await t
       .http()

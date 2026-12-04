@@ -9,7 +9,14 @@ import {
   Appointment,
   AppointmentStatus,
 } from '../../modules/appointments/entities/appointment.entity';
-import { Evolution } from '../../modules/evolution/entities/evolution.entity';
+import {
+  Evolution,
+  EVOLUTION_CONTENT_FIELDS,
+} from '../../modules/clinical-records/entities/evolution.entity';
+import {
+  contentHash,
+  RecordStatus,
+} from '../../modules/clinical-records/domain/signature';
 
 export const DEMO_CLINIC_NAME = 'Clínica ZenFisio (demonstração)';
 export const DEMO_PASSWORD = 'zenfisio-demo';
@@ -232,20 +239,29 @@ async function createAgenda(
         );
 
         if (status === AppointmentStatus.COMPLETED) {
-          await manager.save(
-            Evolution,
-            manager.create(Evolution, {
-              clinicId,
-              appointmentId: appointment.id,
-              patientId: patient.id,
-              professionalId: professional.id,
-              evolutionDate: day,
-              findings: `Queixa principal: ${patient.diagnosis.toLowerCase()}.`,
-              treatment:
-                'Terapia manual, exercícios terapêuticos e orientações domiciliares.',
-              notes: 'Paciente tolerou bem a sessão. Manter conduta.',
-            }),
-          );
+          const evolution = manager.create(Evolution, {
+            clinicId,
+            appointmentId: appointment.id,
+            patientId: patient.id,
+            professionalId: professional.id,
+            authorUserId: professional.userId,
+            evolutionDate: day.toISOString().slice(0, 10),
+            subjective: `Relata ${patient.diagnosis.toLowerCase()}, com melhora desde a última sessão.`,
+            objective:
+              'Amplitude de movimento ampliada; força grau 4 nos grupos trabalhados.',
+            assessment: 'Boa resposta à conduta; evolução dentro do esperado.',
+            plan: 'Terapia manual, exercícios terapêuticos e orientações domiciliares. Manter conduta.',
+            painLevel: 3 + (turn % 4),
+            notes: null,
+          });
+          // Past sessions are already signed, as they would be in use.
+          Object.assign(evolution, {
+            status: RecordStatus.SIGNED,
+            signedAt: endTime,
+            signedByUserId: professional.userId,
+            contentHash: contentHash(evolution, EVOLUTION_CONTENT_FIELDS),
+          });
+          await manager.save(Evolution, evolution);
         }
       }
     }

@@ -14,7 +14,7 @@ import { ClinicsModule } from './modules/clinics/clinics.module';
 import { ProfessionalsModule } from './modules/professionals/professionals.module';
 import { PatientsModule } from './modules/patients/patients.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
-import { EvolutionModule } from './modules/evolution/evolution.module';
+import { ClinicalRecordsModule } from './modules/clinical-records/clinical-records.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { HolidaysModule } from './modules/holidays/holidays.module';
 import { AvailabilityModule } from './modules/availability/availability.module';
@@ -38,7 +38,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     ProfessionalsModule,
     PatientsModule,
     AppointmentsModule,
-    EvolutionModule,
+    ClinicalRecordsModule,
     ReportsModule,
     NotificationsModule,
     HolidaysModule,

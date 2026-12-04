@@ -1,7 +1,7 @@
 import { AppointmentType } from '../src/modules/availability/entities/appointment-type.entity';
 import { DataSource } from 'typeorm';
 import { Appointment } from '../src/modules/appointments/entities/appointment.entity';
-import { Evolution } from '../src/modules/evolution/entities/evolution.entity';
+import { Evolution } from '../src/modules/clinical-records/entities/evolution.entity';
 import { DEMO_PASSWORD, seedDemoData } from '../src/database/seeds/demo.seed';
 import { createTestApp, TestApp } from './support/test-app';
 
