@@ -1,8 +1,12 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { PatientsService } from './patients.service';
 import { Patient } from '../../entities/patient.entity';
-import { User } from '../../../auth/entities/user.entity';
+import { User, UserRole } from '../../../auth/entities/user.entity';
 import {
   asRepository,
   createRepositoryMock,
@@ -45,6 +49,51 @@ describe('PatientsService', () => {
       ),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(patients.save).not.toHaveBeenCalled();
+  });
+
+  it('never moves an account that belongs to another clinic', async () => {
+    users.findOne.mockResolvedValue({
+      id: 'owner-b',
+      role: UserRole.CLINIC_OWNER,
+      clinicId: 'clinic-b',
+    });
+
+    await expect(
+      service.create(
+        { firstName: 'Bruno', email: 'dono@clinica-b.com' },
+        'clinic-a',
+      ),
+    ).rejects.toThrow('vinculada a outra clínica');
+    expect(users.update).not.toHaveBeenCalled();
+    expect(patients.save).not.toHaveBeenCalled();
+  });
+
+  it('links a free account found by e-mail to the clinic', async () => {
+    users.findOne.mockResolvedValue({
+      id: 'user-9',
+      role: UserRole.PATIENT,
+      clinicId: null,
+    });
+
+    const result = await service.create(
+      { firstName: 'Carla', email: 'carla@example.com' },
+      'clinic-a',
+    );
+
+    expect(users.update).toHaveBeenCalledWith('user-9', {
+      clinicId: 'clinic-a',
+    });
+    expect(result).toMatchObject({ userId: 'user-9' });
+    expect(result.tempPassword).toBeUndefined();
+  });
+
+  it('rejects an unknown userId', async () => {
+    await expect(
+      service.create(
+        { firstName: 'Carla', userId: '0b5e7f0e-6a55-4d55-9a0a-3f1a9b1e2c11' },
+        'clinic-a',
+      ),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 
   it('never finds patients of another clinic', async () => {

@@ -7,6 +7,7 @@ import { appConfig } from './config';
 import { validateEnvironment } from './config/env.validation';
 import { entities } from './database/entities';
 import { AuthModule } from './modules/auth/auth.module';
+import { TenancyModule } from './shared/tenancy/tenancy.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ClinicsModule } from './modules/clinics/clinics.module';
@@ -29,6 +30,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     BullModule.forRootAsync({
       useFactory: () => ({ redis: appConfig().redis }),
     }),
+    TenancyModule,
     AuthModule,
     ClinicsModule,
     ProfessionalsModule,

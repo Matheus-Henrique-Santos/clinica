@@ -19,7 +19,8 @@ export class CreateProfessionalDto {
   @IsString()
   lastName: string;
 
-  @IsOptional()
+  /** Every professional needs a login: e-mail is required unless `userId` is given. */
+  @ValidateIf((dto: CreateProfessionalDto) => !dto.userId || !!dto.email)
   @IsEmail()
   email?: string;
 

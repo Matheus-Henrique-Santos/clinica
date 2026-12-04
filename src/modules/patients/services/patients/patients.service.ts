@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -11,6 +12,7 @@ import { Patient } from '../../entities/patient.entity';
 import { User } from '../../../auth/entities/user.entity';
 import { CreatePatientDto } from '../../dto/create-patient.dto';
 import { UpdatePatientDto } from '../../dto/update-patient.dto';
+import { assertAccountLinkable } from '../../../../shared/tenancy/account-linking';
 
 @Injectable()
 export class PatientsService {
@@ -22,39 +24,34 @@ export class PatientsService {
   ) {}
 
   async create(dto: CreatePatientDto, clinicId: string) {
-    let userId = dto.userId;
+    let userId: string | undefined;
     let tempPassword: string | undefined;
 
-    if (!userId && dto.email) {
-      const existingUser = await this.usersRepository.findOne({
-        where: { email: dto.email },
-      });
+    const existingUser = await this.findExistingAccount(dto);
 
-      if (existingUser) {
-        userId = existingUser.id;
-        await this.usersRepository.update(existingUser.id, { clinicId });
-      } else {
-        tempPassword = randomBytes(6).toString('hex');
-        const newUser = this.usersRepository.create({
-          email: dto.email,
-          password: await bcrypt.hash(tempPassword, 10),
-          firstName: dto.firstName,
-          lastName: dto.lastName || '',
-          clinicId,
-        });
-        const savedUser = await this.usersRepository.save(newUser);
-        userId = savedUser.id;
-      }
-    }
+    if (existingUser) {
+      assertAccountLinkable(existingUser, clinicId);
 
-    if (userId) {
       const existingProfile = await this.patientsRepository.findOne({
-        where: { userId, clinicId },
+        where: { userId: existingUser.id, clinicId },
       });
       if (existingProfile) {
         throw new ConflictException('Este usuário já é paciente nesta clínica');
       }
-      await this.usersRepository.update(userId, { clinicId });
+
+      userId = existingUser.id;
+      await this.usersRepository.update(existingUser.id, { clinicId });
+    } else if (dto.email) {
+      tempPassword = randomBytes(6).toString('hex');
+      const newUser = this.usersRepository.create({
+        email: dto.email,
+        password: await bcrypt.hash(tempPassword, 10),
+        firstName: dto.firstName,
+        lastName: dto.lastName || '',
+        clinicId,
+      });
+      const savedUser = await this.usersRepository.save(newUser);
+      userId = savedUser.id;
     }
 
     const patient = this.patientsRepository.create({
@@ -67,6 +64,25 @@ export class PatientsService {
     const saved = await this.patientsRepository.save(patient);
 
     return { ...saved, tempPassword };
+  }
+
+  /** Resolves the login referenced by `userId` (must exist) or by e-mail. */
+  private async findExistingAccount(
+    dto: CreatePatientDto,
+  ): Promise<User | null> {
+    if (dto.userId) {
+      const user = await this.usersRepository.findOne({
+        where: { id: dto.userId },
+      });
+      if (!user) {
+        throw new UnprocessableEntityException('Usuário não encontrado');
+      }
+      return user;
+    }
+
+    return dto.email
+      ? this.usersRepository.findOne({ where: { email: dto.email } })
+      : null;
   }
 
   async findAllByClinic(clinicId: string) {

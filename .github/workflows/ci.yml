@@ -28,6 +28,43 @@ jobs:
       - run: npm test -- --ci
       - run: npm run build
 
+  e2e:
+    name: API e2e (PostgreSQL + Redis)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: zenfisio
+          POSTGRES_PASSWORD: zenfisio
+          POSTGRES_DB: zenfisio_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U zenfisio"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_HOST: localhost
+      DATABASE_USERNAME: zenfisio
+      DATABASE_PASSWORD: zenfisio
+      DATABASE_NAME: zenfisio_test
+      JWT_SECRET: ci-only-secret-not-for-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:e2e -- --ci
+      - name: Entities and migrations are in sync
+        run: npm run migration:check
+
   web:
     name: Web (lint, types, build)
     runs-on: ubuntu-latest

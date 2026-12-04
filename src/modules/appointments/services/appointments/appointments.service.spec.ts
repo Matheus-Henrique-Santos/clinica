@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { AppointmentsService } from './appointments.service';
 import {
@@ -10,6 +11,7 @@ import {
 } from '../../entities/appointment.entity';
 import { Patient } from '../../../patients/entities/patient.entity';
 import { NotificationService } from '../../../notifications/services/notification.service';
+import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
 import {
   asRepository,
   createRepositoryMock,
@@ -23,6 +25,7 @@ describe('AppointmentsService', () => {
     scheduleConfirmation: jest.Mock;
     scheduleCancellation: jest.Mock;
   };
+  let references: { patient: jest.Mock; professional: jest.Mock };
   let service: AppointmentsService;
 
   const slot = {
@@ -51,10 +54,15 @@ describe('AppointmentsService', () => {
       scheduleConfirmation: jest.fn().mockResolvedValue(undefined),
       scheduleCancellation: jest.fn().mockResolvedValue(undefined),
     };
+    references = {
+      patient: jest.fn().mockResolvedValue({ id: 'patient-1' }),
+      professional: jest.fn().mockResolvedValue({ id: 'pro-1' }),
+    };
     service = new AppointmentsService(
       asRepository(appointments),
       asRepository(patients),
       notifications as unknown as NotificationService,
+      references as unknown as ClinicReferences,
     );
   });
 
@@ -67,6 +75,25 @@ describe('AppointmentsService', () => {
         status: AppointmentStatus.PENDING,
         startTime: new Date(slot.startTime),
       });
+    });
+
+    it('checks that patient and professional belong to the clinic', async () => {
+      await service.create(slot, 'clinic-a');
+
+      expect(references.professional).toHaveBeenCalledWith('clinic-a', 'pro-1');
+      expect(references.patient).toHaveBeenCalledWith('clinic-a', 'patient-1');
+    });
+
+    it("refuses another clinic's professional before touching the agenda", async () => {
+      references.professional.mockRejectedValueOnce(
+        new UnprocessableEntityException(),
+      );
+
+      await expect(service.create(slot, 'clinic-a')).rejects.toBeInstanceOf(
+        UnprocessableEntityException,
+      );
+      expect(appointments.createQueryBuilder).not.toHaveBeenCalled();
+      expect(appointments.save).not.toHaveBeenCalled();
     });
 
     it('rejects a slot that ends before it starts', async () => {
@@ -206,5 +233,19 @@ describe('AppointmentsService', () => {
     const result = await service.delete('apt-1', 'clinic-a');
 
     expect(result.status).toBe(AppointmentStatus.CANCELLED);
+  });
+
+  describe('update', () => {
+    it("refuses moving the appointment to another clinic's patient", async () => {
+      appointments.findOne.mockResolvedValue(existing());
+      references.patient.mockRejectedValueOnce(
+        new UnprocessableEntityException(),
+      );
+
+      await expect(
+        service.update('apt-1', { patientId: 'patient-x' }, 'clinic-a'),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(appointments.save).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,0 +1,60 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { AppModule } from '../../src/app.module';
+import { configureApp } from '../../src/configure-app';
+
+export interface TestApp {
+  app: INestApplication<App>;
+  http: () => ReturnType<typeof request>;
+  close: () => Promise<void>;
+}
+
+/** Boots the real AppModule on a freshly migrated test database. */
+export async function createTestApp(): Promise<TestApp> {
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule],
+  }).compile();
+
+  const app = moduleRef.createNestApplication<INestApplication<App>>();
+  configureApp(app);
+  await app.init();
+
+  const dataSource = app.get(DataSource);
+  await dataSource.dropDatabase();
+  await dataSource.runMigrations({ transaction: 'each' });
+
+  return {
+    app,
+    http: () => request(app.getHttpServer()),
+    close: () => app.close(),
+  };
+}
+
+export interface Session {
+  token: string;
+  userId: string;
+}
+
+let sequence = 0;
+
+/** Registers a fresh account through the public endpoint. */
+export async function signUp(
+  testApp: TestApp,
+  firstName: string,
+): Promise<Session & { email: string }> {
+  const email = `${firstName.toLowerCase()}.${++sequence}@example.test`;
+  const response = await testApp
+    .http()
+    .post('/auth/register')
+    .send({ email, password: 'senha-forte-123', firstName, lastName: 'Teste' })
+    .expect(201);
+
+  const body = response.body as {
+    access_token: string;
+    user: { id: string };
+  };
+  return { token: body.access_token, userId: body.user.id, email };
+}

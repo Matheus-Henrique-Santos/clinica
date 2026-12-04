@@ -1,18 +1,26 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Evolution } from '../entities/evolution.entity';
 import { CreateEvolutionDto } from '../dto/create-evolution.dto';
 import { UpdateEvolutionDto } from '../dto/update-evolution.dto';
+import { ClinicReferences } from '../../../shared/tenancy/clinic-references.service';
 
 @Injectable()
 export class EvolutionService {
   constructor(
     @InjectRepository(Evolution)
     private evolutionRepository: Repository<Evolution>,
+    private references: ClinicReferences,
   ) {}
 
   async create(dto: CreateEvolutionDto, clinicId: string) {
+    await this.assertConsistentReferences(clinicId, dto);
+
     const evolutionDate = new Date(dto.evolutionDate);
 
     const evolution = this.evolutionRepository.create({
@@ -85,6 +93,12 @@ export class EvolutionService {
   async update(id: string, dto: UpdateEvolutionDto, clinicId: string) {
     const evolution = await this.findById(id, clinicId);
 
+    await this.assertConsistentReferences(clinicId, {
+      appointmentId: dto.appointmentId ?? evolution.appointmentId,
+      patientId: dto.patientId ?? evolution.patientId,
+      professionalId: dto.professionalId ?? evolution.professionalId,
+    });
+
     if (dto.evolutionDate) {
       evolution.evolutionDate = new Date(dto.evolutionDate);
     }
@@ -111,5 +125,28 @@ export class EvolutionService {
     return this.evolutionRepository.findOne({
       where: { appointmentId, clinicId, isActive: true },
     });
+  }
+
+  /**
+   * The appointment must belong to the clinic, and the patient/professional
+   * sent in the body must be the ones of that appointment.
+   */
+  private async assertConsistentReferences(
+    clinicId: string,
+    refs: { appointmentId: string; patientId: string; professionalId: string },
+  ) {
+    const appointment = await this.references.appointment(
+      clinicId,
+      refs.appointmentId,
+    );
+
+    if (
+      appointment.patientId !== refs.patientId ||
+      appointment.professionalId !== refs.professionalId
+    ) {
+      throw new UnprocessableEntityException(
+        'Paciente e profissional devem ser os do agendamento',
+      );
+    }
   }
 }

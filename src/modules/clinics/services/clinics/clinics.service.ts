@@ -1,10 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Clinic } from '../../entities/clinic.entity';
 import { User, UserRole } from '../../../auth/entities/user.entity';
 import { CreateClinicDto } from '../../dto/create-clinic.dto';
 import { UpdateClinicDto } from '../../dto/update-clinic.dto';
+import type { AuthenticatedUser } from '../../../../shared/types/authenticated-user';
 
 @Injectable()
 export class ClinicsService {
@@ -15,19 +20,28 @@ export class ClinicsService {
     private usersRepository: Repository<User>,
   ) {}
 
-  async create(dto: CreateClinicDto, ownerUserId: string) {
+  /**
+   * Only an account that is not yet part of a clinic can open one: otherwise
+   * a receptionist or professional could leave their clinic and promote
+   * themselves to owner in a single request. Admins keep their role.
+   */
+  async create(dto: CreateClinicDto, owner: AuthenticatedUser) {
+    if (owner.clinicId) {
+      throw new ConflictException('Sua conta já está vinculada a uma clínica');
+    }
+
     const clinic = this.clinicsRepository.create({
       ...dto,
-      ownerUserId,
+      ownerUserId: owner.id,
       isPremium: false,
       isActive: true,
     });
 
     const saved = await this.clinicsRepository.save(clinic);
 
-    await this.usersRepository.update(ownerUserId, {
+    await this.usersRepository.update(owner.id, {
       clinicId: saved.id,
-      role: UserRole.CLINIC_OWNER,
+      ...(owner.role === UserRole.ADMIN ? {} : { role: UserRole.CLINIC_OWNER }),
     });
 
     return saved;

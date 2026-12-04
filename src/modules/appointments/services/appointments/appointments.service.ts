@@ -15,6 +15,7 @@ import { UpdateAppointmentDto } from '../../dto/update-appointment.dto';
 import { ChangeStatusDto } from '../../dto/change-status.dto';
 import { NotificationService } from '../../../notifications/services/notification.service';
 import { Patient } from '../../../patients/entities/patient.entity';
+import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
 
 @Injectable()
 export class AppointmentsService {
@@ -24,6 +25,7 @@ export class AppointmentsService {
     @InjectRepository(Patient)
     private patientsRepository: Repository<Patient>,
     private notificationService: NotificationService,
+    private references: ClinicReferences,
   ) {}
 
   async create(dto: CreateAppointmentDto, clinicId: string) {
@@ -34,6 +36,11 @@ export class AppointmentsService {
       throw new BadRequestException(
         'Horário de início deve ser antes do término',
       );
+    }
+
+    await this.references.professional(clinicId, dto.professionalId);
+    if (dto.patientId) {
+      await this.references.patient(clinicId, dto.patientId);
     }
 
     // Verificar conflito de horário
@@ -122,6 +129,13 @@ export class AppointmentsService {
 
   async update(id: string, dto: UpdateAppointmentDto, clinicId: string) {
     const appointment = await this.findById(id, clinicId);
+
+    if (dto.professionalId) {
+      await this.references.professional(clinicId, dto.professionalId);
+    }
+    if (dto.patientId) {
+      await this.references.patient(clinicId, dto.patientId);
+    }
 
     if (dto.startTime || dto.endTime) {
       const startTime = new Date(dto.startTime || appointment.startTime);

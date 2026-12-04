@@ -25,7 +25,7 @@ export class ClinicsController {
     @Body() dto: CreateClinicDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.clinicsService.create(dto, user.id);
+    return this.clinicsService.create(dto, user);
   }
 
   @Get()
