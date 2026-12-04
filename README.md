@@ -32,7 +32,8 @@ A API é organizada por módulos de domínio em `src/modules`:
 | `auth` | Cadastro, login, JWT e regras de permissão (CASL) |
 | `clinics` | Clínica e dono; quem cria a clínica vira `clinic_owner` |
 | `professionals` / `patients` | Cadastros vinculados à clínica, com conta de acesso opcional |
-| `appointments` | Agenda: conflito de profissional e de sala, transições de status |
+| `appointments` | Agenda: marcação, remarcação, conflito de sala e transições de status |
+| `availability` | Jornada semanal, ausências, tipos de atendimento, capacidade simultânea e busca dos próximos horários livres |
 | `evolution` | Prontuário: evoluções por paciente e por atendimento |
 | `holidays` | Calendário de feriados nacionais (calculados localmente a partir da Páscoa), feriados locais e bloqueios da clínica |
 | `notifications` | Fila Bull com confirmação, cancelamento e lembrete 24 h antes |
@@ -43,7 +44,9 @@ Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuth
 ### Decisões
 
 - **Cadastro público sempre cria paciente.** O papel nunca vem do cliente; vira `clinic_owner` só quem cria uma clínica, e os demais papéis são atribuídos dentro da clínica.
-- **Agenda sem sobreposição por padrão.** Profissional e sala não podem ter dois atendimentos ativos (pendente/confirmado) com intervalo sobreposto. A capacidade simultânea configurável está no roadmap.
+- **Uma regra de disponibilidade para buscar e para marcar.** A busca de horários livres e a validação de cada marcação/remarcação usam as mesmas funções puras (`src/modules/availability/domain`): dia fechado (feriado ou bloqueio) → jornada do profissional → ausência → capacidade. Assim todo horário oferecido pode de fato ser marcado (há teste que garante isso).
+- **Sobreposição até a capacidade, com lock.** Cada profissional tem `maxConcurrentAppointments` (1 = sem sobreposição; ex.: 3 no Pilates em grupo). A capacidade é comparada com o pico de atendimentos ativos que se sobrepõem no intervalo (encostar 09:00–10:00 em 10:00–11:00 não conta). A checagem e o `INSERT` rodam na mesma transação sob `pg_advisory_xact_lock` por profissional, então duas requisições simultâneas nunca ocupam a última vaga — coberto por e2e com chamadas paralelas. Sala continua com um atendimento por vez.
+- **Horário de parede no fuso da clínica.** A jornada é `HH:MM` local e cada clínica tem `timeZone` IANA (padrão `America/Sao_Paulo`; Manaus e Rio Branco funcionam). A conversão usa o banco de fusos do Node (`Intl`), sem offset fixo no código. Jornada não configurada não é imposta na marcação (cadastros antigos seguem funcionando), mas a busca não oferece horários.
 - **Status com transições explícitas** (`pending → confirmed → completed/no_show`, cancelamento antes da conclusão); "excluir" um agendamento cancela, não apaga.
 - **Vincular conta nunca "rouba" usuário.** Cadastrar paciente ou profissional com um e-mail já existente só vincula a conta se ela estiver livre ou já for da mesma clínica; conta de outra clínica ou de administrador responde 409. Quem já pertence a uma clínica não abre outra.
 - **Schema só por migrations.** `synchronize` fica desligado em todos os ambientes; o CI falha se as entidades divergirem das migrations (`npm run migration:check`).
@@ -104,7 +107,10 @@ O CI roda os mesmos comandos em todo push e pull request; o job de e2e sobe Post
 | POST/GET/PUT/DELETE | `/clinics`, `/clinics/:id` | Clínicas do dono |
 | CRUD | `/clinics/:clinicId/patients` | Pacientes (`/search` para busca) |
 | CRUD | `/clinics/:clinicId/professionals` | Profissionais |
-| CRUD | `/clinics/:clinicId/appointments` | Agenda; `PUT /:id/status` muda status; `GET /available-slots/:professionalId` lista horários livres |
+| CRUD | `/clinics/:clinicId/appointments` | Agenda; `PUT /:id/status` muda status; com `appointmentTypeId` o término é calculado. Dia fechado, fora da jornada ou ausência → 422; sem vaga → 409 |
+| GET | `/clinics/:clinicId/availability?professionalId=…&from=AAAA-MM-DD&days=…&appointmentTypeId=…` | Próximos horários livres (até 60 dias) com `remaining` por horário; pula feriados, bloqueios, ausências e horários lotados |
+| GET/POST/PUT | `/clinics/:clinicId/appointment-types` | Tipos de atendimento com duração (escrita: dono e recepção; desativar em vez de apagar) |
+| GET/POST/DELETE | `/clinics/:clinicId/professionals/:id/time-off` | Férias e ausências; o POST informa quantos atendimentos ativos caem no período |
 | GET | `/clinics/:clinicId/holidays?from=AAAA-MM-DD&to=AAAA-MM-DD` | Feriados e bloqueios dia a dia com `closed` (até 400 dias por consulta) |
 | CRUD | `/clinics/:clinicId/holidays/custom` | Feriados estaduais/municipais e bloqueios da clínica (escrita: dono e recepção) |
 | CRUD | `/clinics/:clinicId/evolutions` | Evoluções; filtros por paciente e por atendimento |

@@ -3,9 +3,10 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import {
   Appointment,
   AppointmentStatus,
@@ -16,6 +17,11 @@ import { ChangeStatusDto } from '../../dto/change-status.dto';
 import { NotificationService } from '../../../notifications/services/notification.service';
 import { Patient } from '../../../patients/entities/patient.entity';
 import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
+import { AppointmentType } from '../../../availability/entities/appointment-type.entity';
+import {
+  ACTIVE_STATUSES,
+  AvailabilityService,
+} from '../../../availability/services/availability.service';
 
 @Injectable()
 export class AppointmentsService {
@@ -24,43 +30,43 @@ export class AppointmentsService {
     private appointmentsRepository: Repository<Appointment>,
     @InjectRepository(Patient)
     private patientsRepository: Repository<Patient>,
+    @InjectRepository(AppointmentType)
+    private typesRepository: Repository<AppointmentType>,
     private notificationService: NotificationService,
     private references: ClinicReferences,
+    private availability: AvailabilityService,
+    private dataSource: DataSource,
   ) {}
 
   async create(dto: CreateAppointmentDto, clinicId: string) {
-    const startTime = new Date(dto.startTime);
-    const endTime = new Date(dto.endTime);
-
-    if (startTime >= endTime) {
-      throw new BadRequestException(
-        'Horário de início deve ser antes do término',
-      );
-    }
-
     await this.references.professional(clinicId, dto.professionalId);
     if (dto.patientId) {
       await this.references.patient(clinicId, dto.patientId);
     }
+    const startTime = new Date(dto.startTime);
+    const endTime = await this.resolveEnd(clinicId, dto, startTime);
 
-    // Verificar conflito de horário
-    await this.checkTimeSlotConflict(
-      clinicId,
-      dto.professionalId,
-      dto.roomId,
-      startTime,
-      endTime,
-    );
+    return this.dataSource.transaction(async (manager) => {
+      await this.availability.assertBookable(manager, clinicId, {
+        professionalId: dto.professionalId,
+        start: startTime,
+        end: endTime,
+      });
+      await this.assertRoomFree(manager, clinicId, dto.roomId, {
+        startTime,
+        endTime,
+      });
 
-    const appointment = this.appointmentsRepository.create({
-      ...dto,
-      startTime,
-      endTime,
-      clinicId,
-      status: AppointmentStatus.PENDING,
+      return manager.save(
+        manager.create(Appointment, {
+          ...dto,
+          startTime,
+          endTime,
+          clinicId,
+          status: AppointmentStatus.PENDING,
+        }),
+      );
     });
-
-    return this.appointmentsRepository.save(appointment);
   }
 
   async findAll(
@@ -137,32 +143,48 @@ export class AppointmentsService {
       await this.references.patient(clinicId, dto.patientId);
     }
 
-    if (dto.startTime || dto.endTime) {
-      const startTime = new Date(dto.startTime || appointment.startTime);
-      const endTime = new Date(dto.endTime || appointment.endTime);
+    const reschedules =
+      dto.startTime !== undefined ||
+      dto.endTime !== undefined ||
+      dto.appointmentTypeId !== undefined ||
+      (dto.professionalId !== undefined &&
+        dto.professionalId !== appointment.professionalId) ||
+      (dto.roomId !== undefined && dto.roomId !== appointment.roomId);
 
-      if (startTime >= endTime) {
-        throw new BadRequestException(
-          'Horário de início deve ser antes do término',
-        );
-      }
+    if (!reschedules) {
+      Object.assign(appointment, dto);
+      return this.appointmentsRepository.save(appointment);
+    }
 
-      // Verificar conflito, excluindo este agendamento
-      await this.checkTimeSlotConflict(
+    const startTime = new Date(dto.startTime ?? appointment.startTime);
+    const endTime =
+      dto.endTime || dto.appointmentTypeId
+        ? await this.resolveEnd(clinicId, dto, startTime)
+        : new Date(
+            startTime.getTime() +
+              (appointment.endTime.getTime() - appointment.startTime.getTime()),
+          );
+    const professionalId = dto.professionalId ?? appointment.professionalId;
+    const roomId = dto.roomId ?? appointment.roomId;
+
+    return this.dataSource.transaction(async (manager) => {
+      await this.availability.assertBookable(manager, clinicId, {
+        professionalId,
+        start: startTime,
+        end: endTime,
+        excludeAppointmentId: id,
+      });
+      await this.assertRoomFree(
+        manager,
         clinicId,
-        dto.professionalId || appointment.professionalId,
-        dto.roomId || appointment.roomId,
-        startTime,
-        endTime,
+        roomId,
+        { startTime, endTime },
         id,
       );
 
-      appointment.startTime = startTime;
-      appointment.endTime = endTime;
-    }
-
-    Object.assign(appointment, dto);
-    return this.appointmentsRepository.save(appointment);
+      Object.assign(appointment, dto, { startTime, endTime });
+      return manager.save(appointment);
+    });
   }
 
   async changeStatus(id: string, dto: ChangeStatusDto, clinicId: string) {
@@ -233,139 +255,69 @@ export class AppointmentsService {
     return this.appointmentsRepository.save(appointment);
   }
 
-  async getAvailableSlots(
+  /** End from `endTime`, or start + the appointment type's duration. */
+  private async resolveEnd(
     clinicId: string,
-    professionalId: string,
-    date: Date,
-    slotDuration: number = 60, // minutos
-  ) {
-    const dayStart = new Date(
-      date.getFullYear(),
-      date.getMonth(),
-      date.getDate(),
-    );
-    const dayEnd = new Date(
-      date.getFullYear(),
-      date.getMonth(),
-      date.getDate() + 1,
-    );
-
-    const appointments = await this.appointmentsRepository.find({
-      where: {
-        clinicId,
-        professionalId,
-        startTime: Between(dayStart, dayEnd),
-        status: AppointmentStatus.CONFIRMED,
-      },
-    });
-
-    // Gerar slots do dia (ex: 8h-18h com slots de 1h)
-    const slots: Array<{ start: Date; end: Date; available: boolean }> = [];
-    const startHour = 8;
-    const endHour = 18;
-
-    for (let hour = startHour; hour < endHour; hour++) {
-      const slotStart = new Date(date);
-      slotStart.setHours(hour, 0, 0, 0);
-      const slotEnd = new Date(slotStart);
-      slotEnd.setMinutes(slotEnd.getMinutes() + slotDuration);
-
-      const isConflict = appointments.some(
-        (apt) => apt.startTime < slotEnd && apt.endTime > slotStart,
-      );
-
-      if (!isConflict) {
-        slots.push({
-          start: slotStart,
-          end: slotEnd,
-          available: true,
-        });
+    dto: { endTime?: string; appointmentTypeId?: string },
+    startTime: Date,
+  ): Promise<Date> {
+    let endTime: Date;
+    if (dto.endTime) {
+      endTime = new Date(dto.endTime);
+    } else if (dto.appointmentTypeId) {
+      const type = await this.typesRepository.findOne({
+        where: { id: dto.appointmentTypeId, clinicId, isActive: true },
+      });
+      if (!type) {
+        throw new UnprocessableEntityException(
+          'Tipo de atendimento não encontrado nesta clínica',
+        );
       }
+      endTime = new Date(startTime.getTime() + type.durationMinutes * 60_000);
+    } else {
+      throw new BadRequestException(
+        'Informe o término ou o tipo de atendimento',
+      );
     }
 
-    return slots;
+    if (startTime >= endTime) {
+      throw new BadRequestException(
+        'Horário de início deve ser antes do término',
+      );
+    }
+    return endTime;
   }
 
-  private async checkTimeSlotConflict(
+  /** Rooms take one appointment at a time, whoever the professional is. */
+  private async assertRoomFree(
+    manager: EntityManager,
     clinicId: string,
-    professionalId: string,
-    roomId: string | undefined,
-    startTime: Date,
-    endTime: Date,
+    roomId: string | null | undefined,
+    { startTime, endTime }: { startTime: Date; endTime: Date },
     excludeAppointmentId?: string,
   ) {
-    let query = this.appointmentsRepository.createQueryBuilder('appointment');
-
-    query = query.where('appointment.clinicId = :clinicId', { clinicId });
-    query = query.andWhere(
-      '(appointment.status = :pending OR appointment.status = :confirmed)',
-      {
-        pending: AppointmentStatus.PENDING,
-        confirmed: AppointmentStatus.CONFIRMED,
-      },
-    );
-
-    // Conflito se o profissional está ocupado
-    query = query.andWhere('appointment.professionalId = :professionalId', {
-      professionalId,
-    });
-
-    query = query.andWhere(
-      'appointment.startTime < :endTime AND appointment.endTime > :startTime',
-      {
-        startTime,
-        endTime,
-      },
-    );
-
+    if (!roomId) {
+      return;
+    }
+    const query = manager
+      .createQueryBuilder(Appointment, 'appointment')
+      .where('appointment.clinicId = :clinicId', { clinicId })
+      .andWhere('appointment.roomId = :roomId', { roomId })
+      .andWhere('appointment.status IN (:...statuses)', {
+        statuses: ACTIVE_STATUSES,
+      })
+      .andWhere(
+        'appointment.startTime < :endTime AND appointment.endTime > :startTime',
+        { startTime, endTime },
+      );
     if (excludeAppointmentId) {
-      query = query.andWhere('appointment.id != :excludeId', {
+      query.andWhere('appointment.id != :excludeId', {
         excludeId: excludeAppointmentId,
       });
     }
 
-    const conflict = await query.getOne();
-
-    if (conflict) {
-      throw new ConflictException(
-        'Horário indisponível: profissional já tem agendamento',
-      );
-    }
-
-    // Se tiver sala específica, verificar conflito na sala também
-    if (roomId) {
-      const roomQuery = this.appointmentsRepository
-        .createQueryBuilder('appointment')
-        .where('appointment.clinicId = :clinicId', { clinicId })
-        .andWhere('appointment.roomId = :roomId', { roomId })
-        .andWhere(
-          '(appointment.status = :pending OR appointment.status = :confirmed)',
-          {
-            pending: AppointmentStatus.PENDING,
-            confirmed: AppointmentStatus.CONFIRMED,
-          },
-        )
-        .andWhere(
-          'appointment.startTime < :endTime AND appointment.endTime > :startTime',
-          {
-            startTime,
-            endTime,
-          },
-        );
-
-      if (excludeAppointmentId) {
-        roomQuery.andWhere('appointment.id != :excludeId', {
-          excludeId: excludeAppointmentId,
-        });
-      }
-
-      const roomConflict = await roomQuery.getOne();
-
-      if (roomConflict) {
-        throw new ConflictException(
-          'Horário indisponível: sala já está ocupada',
-        );
-      }
+    if (await query.getOne()) {
+      throw new ConflictException('Horário indisponível: sala já está ocupada');
     }
   }
 }

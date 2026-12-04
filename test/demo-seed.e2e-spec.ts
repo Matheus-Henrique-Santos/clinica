@@ -1,3 +1,4 @@
+import { AppointmentType } from '../src/modules/availability/entities/appointment-type.entity';
 import { DataSource } from 'typeorm';
 import { Appointment } from '../src/modules/appointments/entities/appointment.entity';
 import { Evolution } from '../src/modules/evolution/entities/evolution.entity';
@@ -23,6 +24,7 @@ describe('Demo seed (e2e)', () => {
     const counts = async () => ({
       appointments: await dataSource.getRepository(Appointment).count(),
       evolutions: await dataSource.getRepository(Evolution).count(),
+      types: await dataSource.getRepository(AppointmentType).count(),
     });
     const afterFirst = await counts();
 
@@ -33,6 +35,7 @@ describe('Demo seed (e2e)', () => {
     expect(await counts()).toEqual(afterFirst);
     expect(afterFirst.appointments).toBeGreaterThan(0);
     expect(afterFirst.evolutions).toBeGreaterThan(0);
+    expect(afterFirst.types).toBe(4);
   });
 
   it('lets the demo owner log in and read only the demo clinic', async () => {

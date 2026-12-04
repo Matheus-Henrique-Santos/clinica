@@ -4,6 +4,7 @@ import { User, UserRole } from '../../modules/auth/entities/user.entity';
 import { Clinic } from '../../modules/clinics/entities/clinic.entity';
 import { Professional } from '../../modules/professionals/entities/professional.entity';
 import { Patient } from '../../modules/patients/entities/patient.entity';
+import { AppointmentType } from '../../modules/availability/entities/appointment-type.entity';
 import {
   Appointment,
   AppointmentStatus,
@@ -118,11 +119,30 @@ export async function seedDemoData(
       ),
     );
 
+    await manager.save(
+      AppointmentType,
+      APPOINTMENT_TYPES.map(([name, durationMinutes]) =>
+        manager.create(AppointmentType, {
+          clinicId: clinic.id,
+          name,
+          durationMinutes,
+        }),
+      ),
+    );
+
     await createAgenda(manager, clinic.id, professionals, patients, today);
 
     return { created: true, clinicId: clinic.id };
   });
 }
+
+/** Session kinds offered by the demo clinic (name, minutes). */
+const APPOINTMENT_TYPES: ReadonlyArray<[string, number]> = [
+  ['Avaliação inicial', 60],
+  ['Sessão de fisioterapia', 50],
+  ['Pilates em grupo', 60],
+  ['Retorno', 30],
+];
 
 async function createProfessionals(
   manager: EntityManager,

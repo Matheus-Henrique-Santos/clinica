@@ -12,6 +12,9 @@ import {
 import { Patient } from '../../../patients/entities/patient.entity';
 import { NotificationService } from '../../../notifications/services/notification.service';
 import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
+import { AppointmentType } from '../../../availability/entities/appointment-type.entity';
+import { AvailabilityService } from '../../../availability/services/availability.service';
+import type { DataSource } from 'typeorm';
 import {
   asRepository,
   createRepositoryMock,
@@ -26,6 +29,13 @@ describe('AppointmentsService', () => {
     scheduleCancellation: jest.Mock;
   };
   let references: { patient: jest.Mock; professional: jest.Mock };
+  let types: RepositoryMock<AppointmentType>;
+  let availability: { assertBookable: jest.Mock };
+  let manager: {
+    create: jest.Mock;
+    save: jest.Mock;
+    createQueryBuilder: jest.Mock;
+  };
   let service: AppointmentsService;
 
   const slot = {
@@ -58,11 +68,28 @@ describe('AppointmentsService', () => {
       patient: jest.fn().mockResolvedValue({ id: 'patient-1' }),
       professional: jest.fn().mockResolvedValue({ id: 'pro-1' }),
     };
+    types = createRepositoryMock<AppointmentType>();
+    availability = { assertBookable: jest.fn().mockResolvedValue(undefined) };
+    manager = {
+      create: jest.fn((_entity: unknown, input: object) => ({ ...input })),
+      save: jest.fn((entity: { id?: string }) =>
+        Promise.resolve({ ...entity, id: entity.id ?? 'apt-new' }),
+      ),
+      createQueryBuilder: jest.fn(() => appointments.queryBuilder),
+    };
+    const dataSource = {
+      transaction: jest.fn((work: (m: typeof manager) => unknown) =>
+        work(manager),
+      ),
+    };
     service = new AppointmentsService(
       asRepository(appointments),
       asRepository(patients),
+      asRepository(types),
       notifications as unknown as NotificationService,
       references as unknown as ClinicReferences,
+      availability as unknown as AvailabilityService,
+      dataSource as unknown as DataSource,
     );
   });
 
@@ -92,8 +119,8 @@ describe('AppointmentsService', () => {
       await expect(service.create(slot, 'clinic-a')).rejects.toBeInstanceOf(
         UnprocessableEntityException,
       );
-      expect(appointments.createQueryBuilder).not.toHaveBeenCalled();
-      expect(appointments.save).not.toHaveBeenCalled();
+      expect(availability.assertBookable).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('rejects a slot that ends before it starts', async () => {
@@ -103,42 +130,73 @@ describe('AppointmentsService', () => {
           'clinic-a',
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(appointments.save).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
-    it('refuses to double-book the professional', async () => {
-      appointments.queryBuilder.getOne.mockResolvedValueOnce(existing());
+    it('checks availability inside the same transaction that saves', async () => {
+      await service.create(slot, 'clinic-a');
 
-      await expect(service.create(slot, 'clinic-a')).rejects.toThrow(
-        new ConflictException(
-          'Horário indisponível: profissional já tem agendamento',
-        ),
+      expect(availability.assertBookable).toHaveBeenCalledWith(
+        manager,
+        'clinic-a',
+        {
+          professionalId: 'pro-1',
+          start: new Date(slot.startTime),
+          end: new Date(slot.endTime),
+        },
       );
-      expect(appointments.save).not.toHaveBeenCalled();
+      expect(manager.save).toHaveBeenCalled();
+    });
+
+    it('does not save when the professional is full', async () => {
+      availability.assertBookable.mockRejectedValueOnce(
+        new ConflictException('Horário lotado'),
+      );
+
+      await expect(service.create(slot, 'clinic-a')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('refuses to book a room that is already taken', async () => {
-      appointments.queryBuilder.getOne
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(existing({ professionalId: 'pro-2' }));
+      appointments.queryBuilder.getOne.mockResolvedValueOnce(
+        existing({ professionalId: 'pro-2' }),
+      );
 
       await expect(
         service.create({ ...slot, roomId: 'room-1' }, 'clinic-a'),
       ).rejects.toThrow('sala já está ocupada');
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
-    it('only looks for conflicts among active appointments that overlap', async () => {
-      await service.create(slot, 'clinic-a');
+    it('derives the end from the appointment type duration', async () => {
+      types.findOne.mockResolvedValue({ id: 'type-1', durationMinutes: 45 });
 
-      const conditions = appointments.queryBuilder.andWhere.mock.calls.map(
-        ([sql]) => sql as string,
+      const created = await service.create(
+        { ...slot, endTime: undefined, appointmentTypeId: 'type-1' },
+        'clinic-a',
       );
-      expect(conditions).toEqual(
-        expect.arrayContaining([
-          expect.stringContaining('appointment.status = :pending'),
-          'appointment.startTime < :endTime AND appointment.endTime > :startTime',
-        ]),
-      );
+
+      expect(types.findOne).toHaveBeenCalledWith({
+        where: { id: 'type-1', clinicId: 'clinic-a', isActive: true },
+      });
+      expect(created.endTime).toEqual(new Date('2026-12-07T13:45:00.000Z'));
+    });
+
+    it('requires an end or an appointment type', async () => {
+      await expect(
+        service.create({ ...slot, endTime: undefined }, 'clinic-a'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it("rejects another clinic's appointment type", async () => {
+      await expect(
+        service.create(
+          { ...slot, endTime: undefined, appointmentTypeId: 'type-x' },
+          'clinic-a',
+        ),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
     });
   });
 
@@ -246,6 +304,51 @@ describe('AppointmentsService', () => {
         service.update('apt-1', { patientId: 'patient-x' }, 'clinic-a'),
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
       expect(appointments.save).not.toHaveBeenCalled();
+    });
+
+    it('edits notes without re-checking the agenda', async () => {
+      appointments.findOne.mockResolvedValue(existing());
+
+      await service.update('apt-1', { notes: 'Trazer exames' }, 'clinic-a');
+
+      expect(availability.assertBookable).not.toHaveBeenCalled();
+      expect(appointments.save).toHaveBeenCalledWith(
+        expect.objectContaining({ notes: 'Trazer exames' }),
+      );
+    });
+
+    it('keeps the duration when only the start moves and ignores itself', async () => {
+      appointments.findOne.mockResolvedValue(existing());
+
+      const saved = await service.update(
+        'apt-1',
+        { startTime: '2026-12-08T17:00:00.000Z' },
+        'clinic-a',
+      );
+
+      expect(availability.assertBookable).toHaveBeenCalledWith(
+        manager,
+        'clinic-a',
+        {
+          professionalId: 'pro-1',
+          start: new Date('2026-12-08T17:00:00.000Z'),
+          end: new Date('2026-12-08T18:00:00.000Z'),
+          excludeAppointmentId: 'apt-1',
+        },
+      );
+      expect(saved.endTime).toEqual(new Date('2026-12-08T18:00:00.000Z'));
+    });
+
+    it('re-checks the new professional when the appointment changes hands', async () => {
+      appointments.findOne.mockResolvedValue(existing());
+
+      await service.update('apt-1', { professionalId: 'pro-2' }, 'clinic-a');
+
+      expect(availability.assertBookable).toHaveBeenCalledWith(
+        manager,
+        'clinic-a',
+        expect.objectContaining({ professionalId: 'pro-2' }),
+      );
     });
   });
 });

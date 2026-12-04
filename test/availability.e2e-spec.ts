@@ -1,0 +1,423 @@
+import { createTestApp, signUp, TestApp } from './support/test-app';
+
+interface Slot {
+  start: string;
+  end: string;
+  date: string;
+  time: string;
+  remaining: number;
+}
+
+interface Availability {
+  timeZone: string;
+  durationMinutes: number;
+  capacity: number;
+  scheduleConfigured: boolean;
+  slots: Slot[];
+}
+
+/**
+ * Weekly hours, closed days, time off and simultaneous capacity, exercised
+ * through the HTTP API on a real Postgres (advisory locks included).
+ * Times are São Paulo wall clock (UTC−3): 08:00 local = 11:00Z.
+ */
+describe('Availability (e2e)', () => {
+  let t: TestApp;
+  let owner: string;
+  let otherOwner: string;
+  let clinic: string;
+  let otherClinic: string;
+  let solo: { id: string; token: string };
+  let pilates: { id: string; token: string };
+
+  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  const createProfessional = async (
+    firstName: string,
+    extra: Record<string, unknown>,
+  ) => {
+    const email = `${firstName.toLowerCase()}.${clinic}@example.test`;
+    const created = await t
+      .http()
+      .post(`/clinics/${clinic}/professionals`)
+      .set(auth(owner))
+      .send({
+        firstName,
+        lastName: 'Teste',
+        specialty: 'Fisioterapia',
+        email,
+        workDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+        workStartTime: '08:00',
+        workEndTime: '12:00',
+        ...extra,
+      })
+      .expect(201);
+    const body = created.body as { id: string; tempPassword: string };
+    const login = await t
+      .http()
+      .post('/auth/login')
+      .send({ email, password: body.tempPassword })
+      .expect(201);
+    return {
+      id: body.id,
+      token: (login.body as { access_token: string }).access_token,
+    };
+  };
+
+  const search = async (query: Record<string, unknown>, token = owner) =>
+    (
+      await t
+        .http()
+        .get(`/clinics/${clinic}/availability`)
+        .query(query)
+        .set(auth(token))
+        .expect(200)
+    ).body as Availability;
+
+  const book = (professionalId: string, start: string, end: string) =>
+    t
+      .http()
+      .post(`/clinics/${clinic}/appointments`)
+      .set(auth(owner))
+      .send({ professionalId, startTime: start, endTime: end });
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    owner = (await signUp(t, 'Ana')).token;
+    otherOwner = (await signUp(t, 'Beto')).token;
+
+    const createClinic = async (token: string, name: string) =>
+      (
+        await t
+          .http()
+          .post('/clinics')
+          .set(auth(token))
+          .send({ name })
+          .expect(201)
+      ).body as { id: string };
+    clinic = (await createClinic(owner, 'Clínica Agenda')).id;
+    otherClinic = (await createClinic(otherOwner, 'Outra Clínica')).id;
+
+    solo = await createProfessional('Solo', {});
+    pilates = await createProfessional('Pilates', {
+      maxConcurrentAppointments: 2,
+    });
+  });
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it('lists free slots skipping the weekend and Carnaval', async () => {
+    const result = await search({
+      professionalId: solo.id,
+      from: '2027-02-05',
+      days: 6,
+      durationMinutes: 60,
+      stepMinutes: 60,
+    });
+
+    expect(result).toMatchObject({
+      timeZone: 'America/Sao_Paulo',
+      capacity: 1,
+      scheduleConfigured: true,
+    });
+    // Fri 05/02, then Sat/Sun off, Mon/Tue Carnaval closed, Wed 10/02.
+    expect([...new Set(result.slots.map((s) => s.date))]).toEqual([
+      '2027-02-05',
+      '2027-02-10',
+    ]);
+    expect(result.slots.slice(0, 4).map((s) => s.time)).toEqual([
+      '08:00',
+      '09:00',
+      '10:00',
+      '11:00',
+    ]);
+    expect(result.slots[0].start).toBe('2027-02-05T11:00:00.000Z');
+  });
+
+  it('refuses bookings on closed days and outside working hours', async () => {
+    const carnaval = await book(
+      solo.id,
+      '2027-02-08T12:00:00.000Z',
+      '2027-02-08T13:00:00.000Z',
+    ).expect(422);
+    expect((carnaval.body as { message: string }).message).toBe(
+      'Clínica fechada em 08/02/2027: Carnaval (segunda-feira)',
+    );
+
+    await book(
+      solo.id,
+      '2027-02-10T14:30:00.000Z',
+      '2027-02-10T15:30:00.000Z',
+    ).expect(422);
+  });
+
+  it('lets only one of two simultaneous requests take a single place', async () => {
+    const results = await Promise.all([
+      book(solo.id, '2027-03-01T12:00:00.000Z', '2027-03-01T13:00:00.000Z'),
+      book(solo.id, '2027-03-01T12:30:00.000Z', '2027-03-01T13:30:00.000Z'),
+    ]);
+
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
+  it('accepts overlap up to the professional capacity', async () => {
+    const results = await Promise.all(
+      [0, 1, 2].map(() =>
+        book(
+          pilates.id,
+          '2027-03-01T12:00:00.000Z',
+          '2027-03-01T13:00:00.000Z',
+        ),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 409]);
+
+    const result = await search({
+      professionalId: pilates.id,
+      from: '2027-03-01',
+      days: 1,
+      stepMinutes: 60,
+    });
+    expect(result.slots.map((s) => [s.time, s.remaining])).toEqual([
+      ['08:00', 2],
+      ['10:00', 2],
+      ['11:00', 2],
+    ]);
+  });
+
+  it('frees the place when an appointment is cancelled', async () => {
+    const first = await book(
+      solo.id,
+      '2027-03-02T12:00:00.000Z',
+      '2027-03-02T13:00:00.000Z',
+    ).expect(201);
+    await book(
+      solo.id,
+      '2027-03-02T12:00:00.000Z',
+      '2027-03-02T13:00:00.000Z',
+    ).expect(409);
+
+    await t
+      .http()
+      .delete(
+        `/clinics/${clinic}/appointments/${(first.body as { id: string }).id}`,
+      )
+      .set(auth(owner))
+      .expect(200);
+
+    await book(
+      solo.id,
+      '2027-03-02T12:00:00.000Z',
+      '2027-03-02T13:00:00.000Z',
+    ).expect(201);
+  });
+
+  it('re-checks the agenda when an appointment is moved', async () => {
+    const moving = await book(
+      solo.id,
+      '2027-03-03T11:00:00.000Z',
+      '2027-03-03T12:00:00.000Z',
+    ).expect(201);
+    await book(
+      solo.id,
+      '2027-03-03T13:00:00.000Z',
+      '2027-03-03T14:00:00.000Z',
+    ).expect(201);
+
+    const url = `/clinics/${clinic}/appointments/${(moving.body as { id: string }).id}`;
+    await t
+      .http()
+      .put(url)
+      .set(auth(owner))
+      .send({ startTime: '2027-03-03T13:30:00.000Z' })
+      .expect(409);
+
+    const moved = await t
+      .http()
+      .put(url)
+      .set(auth(owner))
+      .send({ startTime: '2027-03-03T12:00:00.000Z' })
+      .expect(200);
+    // Duration kept: 1h.
+    expect(moved.body).toMatchObject({
+      startTime: '2027-03-03T12:00:00.000Z',
+      endTime: '2027-03-03T13:00:00.000Z',
+    });
+  });
+
+  describe('appointment types', () => {
+    let evaluation: string;
+
+    it('managers create types; names are unique per clinic', async () => {
+      const created = await t
+        .http()
+        .post(`/clinics/${clinic}/appointment-types`)
+        .set(auth(owner))
+        .send({ name: 'Avaliação', durationMinutes: 45 })
+        .expect(201);
+      evaluation = (created.body as { id: string }).id;
+
+      await t
+        .http()
+        .post(`/clinics/${clinic}/appointment-types`)
+        .set(auth(owner))
+        .send({ name: 'Avaliação', durationMinutes: 30 })
+        .expect(409);
+      await t
+        .http()
+        .post(`/clinics/${clinic}/appointment-types`)
+        .set(auth(owner))
+        .send({ name: 'Sessão', durationMinutes: 47 })
+        .expect(400);
+      await t
+        .http()
+        .post(`/clinics/${clinic}/appointment-types`)
+        .set(auth(solo.token))
+        .send({ name: 'RPG', durationMinutes: 50 })
+        .expect(403);
+    });
+
+    it('sizes slots and fills in the end of an appointment', async () => {
+      const result = await search({
+        professionalId: solo.id,
+        from: '2027-03-04',
+        days: 1,
+        appointmentTypeId: evaluation,
+        stepMinutes: 15,
+      });
+      expect(result.durationMinutes).toBe(45);
+      expect(result.slots.at(-1)?.time).toBe('11:15');
+
+      const booked = await t
+        .http()
+        .post(`/clinics/${clinic}/appointments`)
+        .set(auth(owner))
+        .send({
+          professionalId: solo.id,
+          appointmentTypeId: evaluation,
+          startTime: '2027-03-04T11:00:00.000Z',
+        })
+        .expect(201);
+      expect((booked.body as { endTime: string }).endTime).toBe(
+        '2027-03-04T11:45:00.000Z',
+      );
+    });
+
+    it('cannot be used by another clinic', async () => {
+      const foreign = await t
+        .http()
+        .get(`/clinics/${otherClinic}/availability`)
+        .query({ professionalId: solo.id })
+        .set(auth(otherOwner))
+        .expect(422);
+      expect((foreign.body as { message: string }).message).toBe(
+        'Profissional não encontrado nesta clínica',
+      );
+    });
+  });
+
+  describe('time off', () => {
+    const base = () => `/clinics/${clinic}/professionals/${solo.id}/time-off`;
+
+    it('is managed by the professional and blocks the agenda', async () => {
+      await book(
+        solo.id,
+        '2027-03-09T12:00:00.000Z',
+        '2027-03-09T13:00:00.000Z',
+      ).expect(201);
+
+      await t
+        .http()
+        .post(base())
+        .set(auth(pilates.token))
+        .send({
+          startsAt: '2027-03-08T03:00:00.000Z',
+          endsAt: '2027-03-11T03:00:00.000Z',
+          reason: 'Congresso',
+        })
+        .expect(403);
+
+      const created = await t
+        .http()
+        .post(base())
+        .set(auth(solo.token))
+        .send({
+          startsAt: '2027-03-08T03:00:00.000Z',
+          endsAt: '2027-03-11T03:00:00.000Z',
+          reason: 'Congresso',
+        })
+        .expect(201);
+      expect(created.body).toMatchObject({
+        reason: 'Congresso',
+        conflictingAppointments: 1,
+      });
+
+      const result = await search({
+        professionalId: solo.id,
+        from: '2027-03-08',
+        days: 4,
+        stepMinutes: 60,
+      });
+      expect([...new Set(result.slots.map((s) => s.date))]).toEqual([
+        '2027-03-11',
+      ]);
+
+      const refused = await book(
+        solo.id,
+        '2027-03-10T12:00:00.000Z',
+        '2027-03-10T13:00:00.000Z',
+      ).expect(422);
+      expect((refused.body as { message: string }).message).toBe(
+        'Profissional ausente neste horário (Congresso)',
+      );
+
+      const listed = await t
+        .http()
+        .get(base())
+        .query({ from: '2027-03-01', to: '2027-03-31' })
+        .set(auth(owner))
+        .expect(200);
+      expect(listed.body).toHaveLength(1);
+
+      await t
+        .http()
+        .delete(`${base()}/${(created.body as { id: string }).id}`)
+        .set(auth(owner))
+        .expect(204);
+      await book(
+        solo.id,
+        '2027-03-10T12:00:00.000Z',
+        '2027-03-10T13:00:00.000Z',
+      ).expect(201);
+    });
+  });
+
+  it('validates working hours on the professional', async () => {
+    await t
+      .http()
+      .put(`/clinics/${clinic}/professionals/${solo.id}`)
+      .set(auth(owner))
+      .send({ workStartTime: '18:00', workEndTime: '08:00' })
+      .expect(400);
+    await t
+      .http()
+      .put(`/clinics/${clinic}/professionals/${solo.id}`)
+      .set(auth(owner))
+      .send({ workEndTime: '07:00' })
+      .expect(400);
+    await t
+      .http()
+      .put(`/clinics/${clinic}/professionals/${solo.id}`)
+      .set(auth(owner))
+      .send({ workDays: ['segunda'] })
+      .expect(400);
+    await t
+      .http()
+      .put(`/clinics/${clinic}/professionals/${solo.id}`)
+      .set(auth(owner))
+      .send({ workSchedule: { friday: { start: '13:00', end: '12:00' } } })
+      .expect(400);
+  });
+});

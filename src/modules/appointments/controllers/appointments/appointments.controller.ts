@@ -50,21 +50,6 @@ export class AppointmentsController {
     });
   }
 
-  @Get('available-slots/:professionalId')
-  async getAvailableSlots(
-    @Param('clinicId') clinicId: string,
-    @Param('professionalId') professionalId: string,
-    @Query('date') date: string,
-    @Query('duration') duration?: string,
-  ) {
-    return this.appointmentsService.getAvailableSlots(
-      clinicId,
-      professionalId,
-      new Date(date),
-      duration ? parseInt(duration) : 60,
-    );
-  }
-
   @Get(':id')
   async findOne(@Param('clinicId') clinicId: string, @Param('id') id: string) {
     return this.appointmentsService.findById(id, clinicId);

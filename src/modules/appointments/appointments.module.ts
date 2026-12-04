@@ -5,11 +5,14 @@ import { Patient } from '../patients/entities/patient.entity';
 import { AppointmentsService } from './services/appointments/appointments.service';
 import { AppointmentsController } from './controllers/appointments/appointments.controller';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { AvailabilityModule } from '../availability/availability.module';
+import { AppointmentType } from '../availability/entities/appointment-type.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Appointment, Patient]),
+    TypeOrmModule.forFeature([Appointment, Patient, AppointmentType]),
     NotificationsModule,
+    AvailabilityModule,
   ],
   providers: [AppointmentsService],
   controllers: [AppointmentsController],

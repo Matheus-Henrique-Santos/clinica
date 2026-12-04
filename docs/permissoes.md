@@ -41,3 +41,11 @@ export class HolidaysController {
 ```
 
 Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é visível a todo membro, mas só dono e recepção cadastram feriados locais e bloqueios.
+
+## Agenda e disponibilidade
+
+| Ação | Quem pode |
+| --- | --- |
+| Buscar horários livres, ver tipos de atendimento e ausências | Todo membro da clínica |
+| Criar ou editar tipos de atendimento | Dono e recepção (`@Roles`) |
+| Registrar ou remover ausência de um profissional | Dono, recepção e o **próprio** profissional (regra no `TimeOffService`, porque depende do registro) |

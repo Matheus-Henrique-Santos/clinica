@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsBoolean,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateAppointmentDto {
@@ -19,8 +20,17 @@ export class CreateAppointmentDto {
   @IsISO8601()
   startTime: string;
 
+  /** Optional when `appointmentTypeId` is given: end = start + duration. */
+  @ValidateIf(
+    (dto: CreateAppointmentDto) =>
+      !dto.appointmentTypeId || dto.endTime !== undefined,
+  )
   @IsISO8601()
-  endTime: string;
+  endTime?: string;
+
+  @IsOptional()
+  @IsUUID()
+  appointmentTypeId?: string;
 
   @IsOptional()
   @IsUUID()
