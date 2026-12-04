@@ -7,6 +7,7 @@ interface CreateAppointmentPayload {
   professionalId: string;
   patientId?: string;
   roomId?: string;
+  appointmentTypeId?: string;
   startTime: Date;
   endTime: Date;
   notes?: string;

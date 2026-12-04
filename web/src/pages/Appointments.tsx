@@ -1,67 +1,145 @@
-import { useState, useMemo } from 'react';
-import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { Calendar, Plus, UserRound } from 'lucide-react';
-import { Card, CardContent } from '../components/ui/Card';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import FullCalendar from '@fullcalendar/react';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import timeGridPlugin from '@fullcalendar/timegrid';
+import listPlugin from '@fullcalendar/list';
+import interactionPlugin from '@fullcalendar/interaction';
+import ptBrLocale from '@fullcalendar/core/locales/pt-br';
+import type {
+  DateSelectArg,
+  DatesSetArg,
+  DayCellContentArg,
+  EventChangeArg,
+  EventClickArg,
+  EventContentArg,
+} from '@fullcalendar/core';
+import { Calendar, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { PageHeader } from '../components/layout/PageHeader';
 import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
-import { Label } from '../components/ui/Label';
-import { Badge, type BadgeProps } from '../components/ui/Badge';
-import { AppointmentFormModal } from '../components/appointments/AppointmentFormModal';
+import { Card } from '../components/ui/Card';
+import { Select } from '../components/ui/Select';
+import { AppointmentFormModal, type AppointmentDraft } from '../components/appointments/AppointmentFormModal';
+import { AppointmentDetailsModal } from '../components/agenda/AppointmentDetailsModal';
+import {
+  apiErrorMessage,
+  businessHoursOf,
+  closedDays,
+  freeSlotWindow,
+  localDate,
+  personName,
+  professionalColorMap,
+  toAppointmentEvent,
+  toFreeSlotEvents,
+  toHolidayEvents,
+  touchesClosedDay,
+  visibleHours,
+  type AppointmentEventProps,
+  type VisibleRange,
+} from '../components/agenda/agendaModel';
 import { useAuth } from '../hooks/useAuth';
 import { appointmentsService } from '../services/appointments.service';
 import { patientsService } from '../services/patients.service';
 import { professionalsService } from '../services/professionals.service';
+import { scheduleService } from '../services/schedule.service';
 import { toast } from '../store/toastStore';
 import { AppointmentStatus } from '../types';
 import type { Appointment } from '../types';
-import { PageHeader } from '../components/layout/PageHeader';
-import { Select } from '../components/ui/Select';
-import { CardGridSkeleton } from '../components/ui/Skeleton';
-import { EmptyState } from '../components/ui/EmptyState';
+import { cn } from '../utils/cn';
 
-const nextStatusActions: Partial<Record<AppointmentStatus, { label: string; status: AppointmentStatus; variant: 'default' | 'destructive' }[]>> = {
-  [AppointmentStatus.PENDING]: [
-    { label: 'Confirmar', status: AppointmentStatus.CONFIRMED, variant: 'default' },
-    { label: 'Cancelar', status: AppointmentStatus.CANCELLED, variant: 'destructive' },
-  ],
-  [AppointmentStatus.CONFIRMED]: [
-    { label: 'Concluir', status: AppointmentStatus.COMPLETED, variant: 'default' },
-    { label: 'Faltou', status: AppointmentStatus.NO_SHOW, variant: 'destructive' },
-    { label: 'Cancelar', status: AppointmentStatus.CANCELLED, variant: 'destructive' },
-  ],
-};
+type AgendaView = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth' | 'listWeek';
 
-const statusLabels: Record<AppointmentStatus, string> = {
-  [AppointmentStatus.PENDING]: 'Pendente',
-  [AppointmentStatus.CONFIRMED]: 'Confirmado',
-  [AppointmentStatus.COMPLETED]: 'Concluído',
-  [AppointmentStatus.CANCELLED]: 'Cancelado',
-  [AppointmentStatus.NO_SHOW]: 'Faltou',
-  [AppointmentStatus.NO_SHOW_WITHOUT_WARNING]: 'Faltou sem aviso',
-  [AppointmentStatus.RESCHEDULED]: 'Reagendado',
-};
+const VIEWS: { id: AgendaView; label: string }[] = [
+  { id: 'timeGridDay', label: 'Dia' },
+  { id: 'timeGridWeek', label: 'Semana' },
+  { id: 'dayGridMonth', label: 'Mês' },
+  { id: 'listWeek', label: 'Lista' },
+];
+
+const HIDDEN_BY_DEFAULT: ReadonlySet<AppointmentStatus> = new Set([AppointmentStatus.CANCELLED]);
+
+function initialView(): AgendaView {
+  return window.matchMedia('(max-width: 639px)').matches ? 'timeGridDay' : 'timeGridWeek';
+}
+
+function renderEvent(arg: EventContentArg) {
+  const props = arg.event.extendedProps as Partial<AppointmentEventProps>;
+  if (props.kind !== 'appointment') {
+    // Background events: holidays carry a label, free slots do not.
+    return arg.event.title ? <span className="fc-event-title">{arg.event.title}</span> : null;
+  }
+  if (arg.view.type === 'dayGridMonth') {
+    return (
+      <div className="flex min-w-0 items-center gap-1.5 overflow-hidden px-0.5">
+        <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: arg.backgroundColor }} aria-hidden="true" />
+        <span className="shrink-0 text-[11px] tabular-nums text-fg-subtle">{arg.timeText}</span>
+        <span className="zf-event__title truncate text-xs font-medium">{props.patientName}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-w-0 flex-col overflow-hidden leading-tight">
+      <span className="truncate text-[11px] font-medium tabular-nums opacity-90">{arg.timeText}</span>
+      <span className="zf-event__title truncate text-xs font-semibold">{props.patientName}</span>
+      <span className="truncate text-[11px] opacity-85">{props.professionalName}</span>
+    </div>
+  );
+}
 
 export function AppointmentsPage() {
   const { user } = useAuth();
   const clinicId = user?.clinicId || '';
   const queryClient = useQueryClient();
+  const calendarRef = useRef<FullCalendar>(null);
 
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [selectedStatus, setSelectedStatus] = useState<AppointmentStatus | ''>('');
+  const [view, setView] = useState<AgendaView>(initialView);
+  const [title, setTitle] = useState('');
+  const [range, setRange] = useState<VisibleRange | null>(null);
+  const [professionalFilter, setProfessionalFilter] = useState('');
+  const [showFree, setShowFree] = useState(true);
+  const [showCancelled, setShowCancelled] = useState(false);
+
   const [formOpen, setFormOpen] = useState(false);
-  const [editingAppointment, setEditingAppointment] = useState<Appointment | null>(null);
+  const [editing, setEditing] = useState<Appointment | null>(null);
+  const [draft, setDraft] = useState<AppointmentDraft | null>(null);
+  const [details, setDetails] = useState<Appointment | null>(null);
 
-  const dayStart = `${selectedDate}T00:00:00.000Z`;
-  const dayEnd = `${selectedDate}T23:59:59.999Z`;
+  const rangeKey = range ? [range.start.toISOString(), range.end.toISOString()] : [];
 
-  const { data: appointments, isLoading, isError } = useQuery({
-    queryKey: ['appointments', clinicId, selectedDate, selectedStatus],
-    queryFn: () => appointmentsService.list(clinicId, {
-      startDate: dayStart,
-      endDate: dayEnd,
-      status: (selectedStatus as AppointmentStatus) || undefined,
-    }),
-    enabled: !!clinicId,
+  const { data: appointments = [], isError } = useQuery({
+    queryKey: ['appointments', clinicId, 'agenda', ...rangeKey, professionalFilter],
+    queryFn: () =>
+      appointmentsService.list(clinicId, {
+        startDate: range!.start.toISOString(),
+        endDate: range!.end.toISOString(),
+        professionalId: professionalFilter || undefined,
+      }),
+    enabled: !!clinicId && !!range,
+    placeholderData: (previous) => previous,
+  });
+
+  const { data: holidays = [] } = useQuery({
+    queryKey: ['holidays', clinicId, ...rangeKey],
+    queryFn: () =>
+      scheduleService.holidays(clinicId, localDate(range!.start), localDate(new Date(range!.end.getTime() - 1))),
+    enabled: !!clinicId && !!range,
+    staleTime: 60 * 60 * 1000,
+  });
+
+  const freeWindow = range ? freeSlotWindow(range, new Date()) : null;
+  const wantsFreeSlots = !!professionalFilter && showFree && view.startsWith('timeGrid') && !!freeWindow;
+  const { data: availability } = useQuery({
+    queryKey: ['availability', clinicId, professionalFilter, 'agenda', freeWindow?.from, freeWindow?.days],
+    queryFn: () =>
+      appointmentsService.availability(clinicId, {
+        professionalId: professionalFilter,
+        from: freeWindow!.from,
+        days: freeWindow!.days,
+        durationMinutes: 30,
+        stepMinutes: 30,
+        limit: 100,
+      }),
+    enabled: !!clinicId && wantsFreeSlots,
   });
 
   const { data: patients } = useQuery({
@@ -69,177 +147,305 @@ export function AppointmentsPage() {
     queryFn: () => patientsService.list(clinicId),
     enabled: !!clinicId,
   });
-
   const { data: professionals } = useQuery({
     queryKey: ['professionals', clinicId],
     queryFn: () => professionalsService.list(clinicId),
     enabled: !!clinicId,
   });
 
-  const patientNameById = useMemo(() => {
-    const map = new Map<string, string>();
-    patients?.forEach((p) => map.set(p.id, `${p.firstName} ${p.lastName || ''}`.trim()));
-    return map;
-  }, [patients]);
+  const lookups = useMemo(
+    () => ({
+      patients: new Map((patients ?? []).map((p) => [p.id, p])),
+      professionals: new Map((professionals ?? []).map((p) => [p.id, p])),
+      colors: professionalColorMap(professionals),
+    }),
+    [patients, professionals],
+  );
 
-  const professionalNameById = useMemo(() => {
-    const map = new Map<string, string>();
-    professionals?.forEach((p) => map.set(p.id, `${p.firstName} ${p.lastName}`.trim()));
-    return map;
-  }, [professionals]);
+  const closed = useMemo(() => closedDays(holidays), [holidays]);
 
-  const statusMutation = useMutation({
-    mutationFn: ({ appointmentId, status }: { appointmentId: string; status: AppointmentStatus }) =>
-      appointmentsService.changeStatus(clinicId, appointmentId, { status }),
-    onSuccess: () => {
-      toast.success('Status atualizado');
-      queryClient.invalidateQueries({ queryKey: ['appointments', clinicId] });
-    },
-    onError: (err: any) => {
-      toast.error('Erro ao atualizar status', err.response?.data?.message?.toString());
-    },
+  const events = useMemo(
+    () => [
+      ...appointments
+        .filter((a) => showCancelled || !HIDDEN_BY_DEFAULT.has(a.status))
+        .map((a) => toAppointmentEvent(a, lookups)),
+      ...toHolidayEvents(holidays),
+      ...(wantsFreeSlots && availability ? toFreeSlotEvents(availability.slots) : []),
+    ],
+    [appointments, holidays, availability, wantsFreeSlots, showCancelled, lookups],
+  );
+
+  const selectedProfessional = professionalFilter ? lookups.professionals.get(professionalFilter) : undefined;
+  const hours = useMemo(() => visibleHours(professionals), [professionals]);
+  const activeProfessionals = (professionals ?? []).filter((p) => p.isActive);
+
+  const refresh = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['appointments', clinicId] });
+    queryClient.invalidateQueries({ queryKey: ['availability', clinicId] });
+  }, [queryClient, clinicId]);
+
+  const move = useMutation({
+    mutationFn: ({ id, start, end }: { id: string; start: Date; end: Date }) =>
+      appointmentsService.update(clinicId, id, { startTime: start, endTime: end }),
+    onSuccess: () => toast.success('Agendamento remarcado'),
+    onSettled: refresh,
   });
 
-  const statusTones: Record<AppointmentStatus, BadgeProps['tone']> = {
-    [AppointmentStatus.PENDING]: 'warning',
-    [AppointmentStatus.CONFIRMED]: 'primary',
-    [AppointmentStatus.COMPLETED]: 'success',
-    [AppointmentStatus.CANCELLED]: 'danger',
-    [AppointmentStatus.NO_SHOW]: 'neutral',
-    [AppointmentStatus.NO_SHOW_WITHOUT_WARNING]: 'neutral',
-    [AppointmentStatus.RESCHEDULED]: 'accent',
+  const api = () => calendarRef.current?.getApi();
+
+  const openNew = (next: AppointmentDraft | null) => {
+    setEditing(null);
+    setDraft(next);
+    setFormOpen(true);
   };
+
+  const onSelect = (info: DateSelectArg) => {
+    api()?.unselect();
+    if (info.allDay) {
+      // A click on a month cell zooms into that day.
+      api()?.changeView('timeGridDay', info.start);
+      return;
+    }
+    openNew({ start: info.start, end: info.end, professionalId: professionalFilter || undefined });
+  };
+
+  const onEventClick = (info: EventClickArg) => {
+    const props = info.event.extendedProps as Partial<AppointmentEventProps>;
+    if (props.kind === 'appointment' && props.appointment) {
+      setDetails(props.appointment);
+    }
+  };
+
+  const onEventChange = (info: EventChangeArg) => {
+    const { event, revert } = info;
+    if (!event.start || !event.end) {
+      revert();
+      return;
+    }
+    move.mutate(
+      { id: event.id, start: event.start, end: event.end },
+      {
+        onError: (error) => {
+          revert();
+          toast.error('Não foi possível remarcar', apiErrorMessage(error));
+        },
+      },
+    );
+  };
+
+  const onDatesSet = (arg: DatesSetArg) => {
+    setTitle(arg.view.title);
+    setView(arg.view.type as AgendaView);
+    setRange((current) =>
+      current && current.start.getTime() === arg.start.getTime() && current.end.getTime() === arg.end.getTime()
+        ? current
+        : { start: arg.start, end: arg.end },
+    );
+  };
+
+  const changeStatus = async (appointment: Appointment, status: AppointmentStatus) => {
+    try {
+      await appointmentsService.changeStatus(clinicId, appointment.id, { status });
+      toast.success('Status atualizado');
+      setDetails(null);
+      refresh();
+    } catch (error) {
+      toast.error('Não foi possível atualizar o status', apiErrorMessage(error));
+    }
+  };
+
+  const detailProps = details
+    ? (toAppointmentEvent(details, lookups).extendedProps as AppointmentEventProps)
+    : null;
 
   return (
     <div>
       <PageHeader
         title="Agenda"
+        description="Arraste para remarcar, puxe a borda para mudar a duração e clique num horário vazio para agendar."
         icon={Calendar}
         actions={
-          <Button onClick={() => { setEditingAppointment(null); setFormOpen(true); }}>
-          <Plus aria-hidden="true" />
-          Novo Agendamento
-        </Button>
+          <Button onClick={() => openNew(professionalFilter ? { start: nextHalfHour(), professionalId: professionalFilter } : null)}>
+            <Plus aria-hidden="true" />
+            Novo agendamento
+          </Button>
         }
       />
 
-      <Card className="mb-6">
-        <CardContent className="pt-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="filter-date" className="mb-2 block">
-                Data
-              </Label>
-              <Input
-                id="filter-date"
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-              />
+      <Card className="overflow-hidden p-0">
+        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="icon-sm" aria-label="Período anterior" onClick={() => api()?.prev()}>
+              <ChevronLeft aria-hidden="true" />
+            </Button>
+            <Button variant="outline" size="icon-sm" aria-label="Próximo período" onClick={() => api()?.next()}>
+              <ChevronRight aria-hidden="true" />
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => api()?.today()}>
+              Hoje
+            </Button>
+            <h2 className="ml-1 text-lg font-semibold tracking-tight text-fg first-letter:uppercase" aria-live="polite">
+              {title}
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Visualização" className="inline-flex rounded-control bg-surface-muted p-1">
+              {VIEWS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  aria-pressed={view === v.id}
+                  onClick={() => api()?.changeView(v.id)}
+                  className={cn(
+                    'rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                    view === v.id ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg',
+                  )}
+                >
+                  {v.label}
+                </button>
+              ))}
             </div>
-            <div>
-              <Label htmlFor="filter-status" className="mb-2 block">
-                Status
-              </Label>
+            <div className="w-56">
               <Select
-                id="filter-status"
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value as AppointmentStatus | '')}
+                aria-label="Profissional"
+                value={professionalFilter}
+                onChange={(e) => setProfessionalFilter(e.target.value)}
               >
-                <option value="">Todos</option>
-                {Object.values(AppointmentStatus).map((status) => (
-                  <option key={status} value={status}>
-                    {statusLabels[status]}
+                <option value="">Todos os profissionais</option>
+                {activeProfessionals.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {personName(p)}
                   </option>
                 ))}
               </Select>
             </div>
           </div>
-        </CardContent>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-4 py-2.5 text-xs text-fg-muted">
+          {professionalFilter ? (
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary-700"
+                checked={showFree}
+                onChange={(e) => setShowFree(e.target.checked)}
+              />
+              <span className="inline-flex items-center gap-1.5">
+                <span className="zf-legend-free size-3 rounded" aria-hidden="true" />
+                Horários livres{view === 'dayGridMonth' || view === 'listWeek' ? ' (nas visões Dia e Semana)' : ''}
+              </span>
+            </label>
+          ) : (
+            <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5" aria-label="Cores por profissional">
+              {activeProfessionals.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 rounded-md hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    onClick={() => setProfessionalFilter(p.id)}
+                  >
+                    <span className="size-2.5 rounded-full" style={{ backgroundColor: lookups.colors.get(p.id) }} aria-hidden="true" />
+                    {personName(p)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <span className="inline-flex items-center gap-1.5">
+            <span className="zf-legend-closed size-3 rounded" aria-hidden="true" />
+            Feriado ou clínica fechada
+          </span>
+          <label className="ml-auto inline-flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary-700"
+              checked={showCancelled}
+              onChange={(e) => setShowCancelled(e.target.checked)}
+            />
+            Mostrar cancelados
+          </label>
+        </div>
+
+        {isError && (
+          <p role="alert" className="border-b border-line bg-danger-50 px-4 py-2 text-sm text-danger-800 dark:bg-danger-950 dark:text-danger-200">
+            Não foi possível carregar a agenda. Tente novamente.
+          </p>
+        )}
+
+        <div className="zf-calendar p-2 sm:p-4">
+          <FullCalendar
+            ref={calendarRef}
+            plugins={[timeGridPlugin, dayGridPlugin, listPlugin, interactionPlugin]}
+            locale={ptBrLocale}
+            initialView={view}
+            headerToolbar={false}
+            height="auto"
+            events={events}
+            nowIndicator
+            allDaySlot
+            allDayText="Dia todo"
+            slotMinTime={hours.slotMinTime}
+            slotMaxTime={hours.slotMaxTime}
+            slotDuration="00:30:00"
+            snapDuration="00:15:00"
+            slotEventOverlap={false}
+            eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
+            displayEventEnd={false}
+            eventMaxStack={3}
+            dayMaxEvents={4}
+            businessHours={businessHoursOf(selectedProfessional) ?? false}
+            selectable
+            selectMirror
+            editable
+            eventDurationEditable
+            selectAllow={(span) => span.allDay || !touchesClosedDay(span.start, span.end, closed)}
+            eventAllow={(span) => !touchesClosedDay(span.start, span.end, closed)}
+            select={onSelect}
+            eventClick={onEventClick}
+            eventChange={onEventChange}
+            eventContent={renderEvent}
+            datesSet={onDatesSet}
+            dayCellClassNames={(arg: DayCellContentArg) => (closed.has(localDate(arg.date)) ? ['zf-day-closed'] : [])}
+            noEventsText="Nenhum agendamento neste período"
+          />
+        </div>
       </Card>
 
-      <div className="space-y-4">
-        {isLoading ? (
-          <CardGridSkeleton count={3} />
-        ) : isError ? (
-          <Card>
-            <CardContent className="pt-6">
-              <p className="text-center text-danger-600 dark:text-danger-400">Erro ao carregar agendamentos. Tente novamente.</p>
-            </CardContent>
-          </Card>
-        ) : appointments?.length === 0 ? (
-          <EmptyState icon={Calendar} title="Nenhum agendamento encontrado" description="Ajuste os filtros ou cadastre um novo registro." />
-        ) : (
-          appointments?.map((appointment: Appointment) => (
-            <Card key={appointment.id} className="transition-shadow hover:shadow-lg">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-2">
-                      <h3 className="font-semibold text-fg">
-                        {new Date(appointment.startTime).toLocaleTimeString('pt-BR', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </h3>
-                      <Badge tone={statusTones[appointment.status]} dot>
-                        {statusLabels[appointment.status]}
-                      </Badge>
-                      {!appointment.patientId && (
-                        <Badge tone="warning">Sem paciente definido</Badge>
-                      )}
-                    </div>
-                    <p className="text-sm text-fg flex items-center gap-1.5">
-                      <UserRound className="h-4 w-4 text-fg-subtle" />
-                      {appointment.patientId ? (patientNameById.get(appointment.patientId) || 'Paciente') : 'Contato pendente'}
-                      <span className="text-fg-subtle">·</span>
-                      {professionalNameById.get(appointment.professionalId) || 'Profissional'}
-                    </p>
-                    <p className="text-sm text-fg-muted mt-1">
-                      Duração: {Math.round((new Date(appointment.endTime).getTime() - new Date(appointment.startTime).getTime()) / 60000)} minutos
-                    </p>
-                    {appointment.notes && (
-                      <p className="text-sm text-fg-muted mt-1">
-                        {appointment.notes}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 flex-wrap justify-end gap-2 sm:max-w-[16rem]">
-                    {(appointment.status === AppointmentStatus.PENDING || appointment.status === AppointmentStatus.CONFIRMED) && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => { setEditingAppointment(appointment); setFormOpen(true); }}
-                      >
-                        Editar
-                      </Button>
-                    )}
-                    {nextStatusActions[appointment.status]?.map((action) => (
-                      <Button
-                        key={action.status}
-                        variant={action.variant === 'destructive' ? 'danger-soft' : 'outline'}
-                        size="sm"
-                        disabled={statusMutation.isPending}
-                        onClick={() => statusMutation.mutate({ appointmentId: appointment.id, status: action.status })}
-                      >
-                        {action.label}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))
-        )}
-      </div>
+      <AppointmentDetailsModal
+        appointment={details}
+        patientName={detailProps?.patientName ?? ''}
+        professionalName={detailProps?.professionalName ?? ''}
+        onClose={() => setDetails(null)}
+        onEdit={(appointment) => {
+          setDetails(null);
+          setDraft(null);
+          setEditing(appointment);
+          setFormOpen(true);
+        }}
+        onChangeStatus={changeStatus}
+      />
 
       <AppointmentFormModal
         open={formOpen}
-        onClose={() => { setFormOpen(false); setEditingAppointment(null); }}
+        onClose={() => {
+          setFormOpen(false);
+          setEditing(null);
+          setDraft(null);
+        }}
         clinicId={clinicId}
-        appointment={editingAppointment}
-        onSuccess={() => queryClient.invalidateQueries({ queryKey: ['appointments', clinicId] })}
+        appointment={editing}
+        draft={draft}
+        onSuccess={refresh}
       />
     </div>
   );
+}
+
+function nextHalfHour(): Date {
+  const date = new Date();
+  date.setSeconds(0, 0);
+  date.setMinutes(date.getMinutes() < 30 ? 30 : 60);
+  return date;
 }

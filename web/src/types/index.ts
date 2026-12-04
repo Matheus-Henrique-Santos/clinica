@@ -93,6 +93,7 @@ export interface Appointment {
   professionalId: string;
   patientId?: string;
   roomId?: string;
+  appointmentTypeId?: string | null;
   startTime: Date;
   endTime: Date;
   status: AppointmentStatus;

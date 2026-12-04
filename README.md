@@ -11,7 +11,7 @@ Sistema de gestão para clínicas de fisioterapia: agenda de atendimentos, cadas
 | Camada | Tecnologias |
 | --- | --- |
 | API | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, CASL, Bull (Redis), Nodemailer, ExcelJS, PDFKit |
-| Web | React 19, Vite, Tailwind CSS 4 (tokens próprios), Radix Dialog, TanStack Query, Zustand, React Hook Form + Zod, React Router |
+| Web | React 19, Vite, Tailwind CSS 4 (tokens próprios), Radix Dialog, FullCalendar 6 (plugins MIT), TanStack Query, Zustand, React Hook Form + Zod, React Router |
 | Qualidade | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, Vitest + Testing Library + axe-core, GitHub Actions |
 | Infra local | Docker Compose: PostgreSQL 16 + pgvector, Redis, Mailpit |
 
@@ -53,6 +53,7 @@ Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuth
 - **Configuração validada no boot.** Variáveis de ambiente são validadas com class-validator; a API não sobe com configuração inválida e, em produção, recusa `JWT_SECRET` curto ou de exemplo.
 - **Interface com design system próprio.** Paleta teal + coral em tokens, cantos arredondados, Plus Jakarta Sans e modo escuro; uma única cor de botão primário e componentes acessíveis (Radix Dialog, `Field` com `aria-*`) testados com axe-core. Guia em [docs/design-system.md](docs/design-system.md).
 - **Feriados calculados, não baixados.** Os nacionais fixos (incluindo 20 de novembro desde 2024) e os móveis (Carnaval, Sexta-feira Santa e Corpus Christi, a partir da data da Páscoa pelo algoritmo de Meeus/Jones/Butcher) são calculados no código, sem API externa, e testados ano a ano. Datas de feriado são datas civis `AAAA-MM-DD`, nunca instantes com fuso. Carnaval e Corpus Christi são ponto facultativo: cada clínica escolhe se fecha (`observesOptionalHolidays`). Feriados estaduais/municipais (podem repetir todo ano) e bloqueios por período são cadastrados pelo dono ou pela recepção.
+- **Agenda interativa sobre as mesmas regras da API.** A tela de agenda usa FullCalendar (só os plugins MIT: dia, semana, mês e lista) com o tema do design system. Arrastar ou redimensionar um atendimento chama a mesma rota de remarcação; se a API recusar (dia fechado, fora da jornada, sem vaga), o evento volta ao lugar e a mensagem aparece. Atendimentos sobrepostos ficam lado a lado, cada profissional tem uma cor estável, feriados e bloqueios aparecem hachurados e, filtrando por profissional, a jornada dele e os horários livres (endpoint de disponibilidade) ficam destacados. O modal de marcação busca paciente por nome, CPF ou telefone e oferece os próximos horários livres de até 60 dias — inclusive no mês seguinte. A visão "por profissional" é um filtro: a visão em colunas por recurso do FullCalendar é paga e não é usada. A listagem devolve todo atendimento que **intercepta** a janela pedida (no máximo 62 dias), e a rota da agenda carrega a biblioteca sob demanda (code-split).
 - **Notificação não derruba a operação.** Falha ao enfileirar e-mail é registrada, e a mudança de status continua valendo.
 
 ## Como rodar
@@ -107,7 +108,7 @@ O CI roda os mesmos comandos em todo push e pull request; o job de e2e sobe Post
 | POST/GET/PUT/DELETE | `/clinics`, `/clinics/:id` | Clínicas do dono |
 | CRUD | `/clinics/:clinicId/patients` | Pacientes (`/search` para busca) |
 | CRUD | `/clinics/:clinicId/professionals` | Profissionais |
-| CRUD | `/clinics/:clinicId/appointments` | Agenda; `PUT /:id/status` muda status; com `appointmentTypeId` o término é calculado. Dia fechado, fora da jornada ou ausência → 422; sem vaga → 409 |
+| CRUD | `/clinics/:clinicId/appointments` | Agenda; listagem por janela `startDate`/`endDate` (ISO com fuso, até 62 dias, devolve o que intercepta a janela); `PUT /:id/status` muda status; com `appointmentTypeId` o término é calculado. Dia fechado, fora da jornada ou ausência → 422; sem vaga → 409 |
 | GET | `/clinics/:clinicId/availability?professionalId=…&from=AAAA-MM-DD&days=…&appointmentTypeId=…` | Próximos horários livres (até 60 dias) com `remaining` por horário; pula feriados, bloqueios, ausências e horários lotados |
 | GET/POST/PUT | `/clinics/:clinicId/appointment-types` | Tipos de atendimento com duração (escrita: dono e recepção; desativar em vez de apagar) |
 | GET/POST/DELETE | `/clinics/:clinicId/professionals/:id/time-off` | Férias e ausências; o POST informa quantos atendimentos ativos caem no período |

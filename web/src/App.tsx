@@ -1,9 +1,9 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { LoginPage } from './pages/Login';
 import { RegisterPage } from './pages/Register';
 import { DashboardPage } from './pages/Dashboard';
-import { AppointmentsPage } from './pages/Appointments';
 import { PatientsPage } from './pages/Patients';
 import { ProfessionalsPage } from './pages/Professionals';
 import { ReportsPage } from './pages/Reports';
@@ -14,6 +14,12 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AppShell } from './components/layout/AppShell';
 import { Toaster } from './components/ui/Toaster';
 import { useAuth } from './hooks/useAuth';
+import { Skeleton } from './components/ui/Skeleton';
+
+// The agenda ships the calendar library; load it only when it is opened.
+const AppointmentsPage = lazy(() =>
+  import('./pages/Appointments').then((module) => ({ default: module.AppointmentsPage })),
+);
 
 const queryClient = new QueryClient();
 
@@ -55,7 +61,9 @@ function App() {
               path="/appointments"
               element={
                 <ProtectedRoute>
-                  <AppointmentsPage />
+                  <Suspense fallback={<Skeleton className="h-[70vh] w-full rounded-card" aria-label="Carregando agenda" />}>
+                    <AppointmentsPage />
+                  </Suspense>
                 </ProtectedRoute>
               }
             />

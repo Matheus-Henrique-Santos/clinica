@@ -145,3 +145,197 @@
     }
   }
 }
+
+/*
+ * FullCalendar themed with the design tokens. Scoped to .zf-calendar so the
+ * extra specificity wins over the styles the library injects at runtime.
+ */
+.zf-calendar .fc {
+  --fc-border-color: var(--zf-line);
+  --fc-page-bg-color: var(--zf-surface);
+  --fc-neutral-bg-color: var(--zf-surface-muted);
+  --fc-list-event-hover-bg-color: var(--zf-surface-muted);
+  --fc-today-bg-color: color-mix(in srgb, var(--color-primary-500) 7%, transparent);
+  --fc-now-indicator-color: var(--color-accent-500);
+  --fc-highlight-color: color-mix(in srgb, var(--color-primary-500) 18%, transparent);
+  --fc-non-business-color: color-mix(in srgb, var(--zf-fg-subtle) 9%, transparent);
+  --fc-bg-event-opacity: 1;
+  --fc-event-border-color: transparent;
+  font-size: 0.8125rem;
+  color: var(--zf-fg);
+}
+
+.zf-calendar .fc .fc-scrollgrid {
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.zf-calendar .fc .fc-col-header-cell-cushion,
+.zf-calendar .fc .fc-daygrid-day-number,
+.zf-calendar .fc .fc-list-day-text,
+.zf-calendar .fc .fc-list-day-side-text {
+  color: var(--zf-fg-muted);
+  font-weight: 600;
+  text-decoration: none;
+  text-transform: capitalize;
+}
+
+.zf-calendar .fc .fc-col-header-cell {
+  background: var(--zf-surface-muted);
+  padding-block: 0.375rem;
+}
+
+.zf-calendar .fc .fc-timegrid-slot-label-cushion,
+.zf-calendar .fc .fc-timegrid-axis-cushion {
+  color: var(--zf-fg-subtle);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.zf-calendar .fc .fc-timegrid-slot {
+  height: 2.25rem;
+}
+
+.zf-calendar .fc .fc-timegrid-slot-minor {
+  border-top-style: dotted;
+}
+
+.zf-calendar .fc .fc-day-today .fc-daygrid-day-number {
+  display: inline-flex;
+  min-width: 1.75rem;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--color-primary-700);
+  color: #fff;
+}
+
+/* Appointments: professional color, rounded, readable white text. */
+.zf-calendar .fc .zf-event {
+  border-radius: 0.625rem;
+  padding: 0.125rem 0.375rem;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+
+.zf-calendar .fc .zf-event:hover {
+  filter: brightness(1.08);
+}
+
+.zf-calendar .fc .fc-event-main {
+  color: #fff;
+}
+
+/* Pending: still to be confirmed, shown with a dashed outline. */
+.zf-calendar .fc .zf-event--pending {
+  outline: 2px dashed rgb(255 255 255 / 0.7);
+  outline-offset: -3px;
+}
+
+.zf-calendar .fc .zf-event--completed {
+  opacity: 0.6;
+}
+
+.zf-calendar .fc .zf-event--no_show,
+.zf-calendar .fc .zf-event--no_show_without_warning,
+.zf-calendar .fc .zf-event--cancelled {
+  opacity: 0.55;
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.18) 0 6px, transparent 6px 12px);
+}
+
+.zf-calendar .fc .zf-event--cancelled .zf-event__title,
+.zf-calendar .fc .zf-event--no_show .zf-event__title,
+.zf-calendar .fc .zf-event--no_show_without_warning .zf-event__title {
+  text-decoration: line-through;
+}
+
+.zf-calendar .fc .fc-list-event .fc-event-main,
+.zf-calendar .fc .fc-daygrid-dot-event .fc-event-main {
+  color: inherit;
+}
+
+.zf-calendar .fc .fc-daygrid-dot-event {
+  color: var(--zf-fg);
+  border-radius: 0.5rem;
+}
+
+.zf-calendar .fc .fc-daygrid-dot-event.zf-event {
+  padding: 0.125rem 0.25rem;
+  box-shadow: none;
+}
+
+.zf-calendar .fc .fc-daygrid-dot-event:hover {
+  background: var(--zf-surface-muted);
+  filter: none;
+}
+
+.zf-calendar .fc .fc-daygrid-more-link {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--color-primary-700);
+}
+
+.dark .zf-calendar .fc .fc-daygrid-more-link {
+  color: var(--color-primary-300);
+}
+
+/* Free places of the selected professional. */
+.zf-calendar .fc .zf-free-slot,
+.zf-legend-free {
+  background: color-mix(in srgb, var(--color-success-500) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-success-500);
+}
+
+/* Holidays: closed days shaded, label in the all-day row / month cell. */
+.zf-legend-closed {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-500) 45%, transparent);
+}
+
+.zf-calendar .fc .zf-day-closed,
+.zf-legend-closed {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-accent-500) 14%, transparent) 0 6px,
+    color-mix(in srgb, var(--color-accent-500) 5%, transparent) 6px 12px
+  );
+}
+
+.zf-calendar .fc .zf-holiday {
+  background: transparent;
+}
+
+.zf-calendar .fc .zf-holiday .fc-event-title {
+  margin: 0.125rem 0.25rem;
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--color-accent-700);
+}
+
+.dark .zf-calendar .fc .zf-holiday .fc-event-title {
+  color: var(--color-accent-300);
+}
+
+.zf-calendar .fc .zf-holiday--open .fc-event-title {
+  color: var(--zf-fg-subtle);
+}
+
+.zf-calendar .fc .fc-list-empty {
+  background: transparent;
+  color: var(--zf-fg-subtle);
+}
+
+/* The holiday name already shows in the all-day row of the time grid. */
+.zf-calendar .fc .fc-timegrid-col-bg .zf-holiday .fc-event-title {
+  display: none;
+}
+
+/* Month cells: the label sits at the bottom, clear of the day number. */
+.zf-calendar .fc .fc-daygrid-body .zf-holiday .fc-event-title {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
