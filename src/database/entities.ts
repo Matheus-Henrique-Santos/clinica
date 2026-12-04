@@ -5,6 +5,8 @@ import { Patient } from '../modules/patients/entities/patient.entity';
 import { Appointment } from '../modules/appointments/entities/appointment.entity';
 import { Evolution } from '../modules/evolution/entities/evolution.entity';
 import { ClinicHoliday } from '../modules/holidays/entities/clinic-holiday.entity';
+import { AppointmentType } from '../modules/availability/entities/appointment-type.entity';
+import { ProfessionalTimeOff } from '../modules/availability/entities/professional-time-off.entity';
 
 /**
  * Every persisted entity, listed explicitly so the same set works from
@@ -18,4 +20,6 @@ export const entities = [
   Appointment,
   Evolution,
   ClinicHoliday,
+  AppointmentType,
+  ProfessionalTimeOff,
 ];

@@ -1,12 +1,27 @@
+import { Transform } from 'class-transformer';
 import {
+  ArrayUnique,
   IsString,
   IsOptional,
   IsArray,
+  IsIn,
+  IsInt,
   IsUUID,
   IsEmail,
-  IsObject,
+  Max,
+  Min,
   ValidateIf,
 } from 'class-validator';
+import { WEEKDAY_NAMES } from '../../availability/domain/weekly-schedule';
+import {
+  IsAfterTimeOf,
+  IsTimeOfDay,
+  IsWorkSchedule,
+} from '../../availability/dto/schedule.validators';
+
+/** Empty form fields clear the value instead of failing the format check. */
+const emptyToNull = ({ value }: { value: unknown }) =>
+  value === '' ? null : value;
 
 export class CreateProfessionalDto {
   @IsOptional()
@@ -41,19 +56,32 @@ export class CreateProfessionalDto {
 
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayUnique()
+  @IsIn(WEEKDAY_NAMES, { each: true })
   workDays?: string[];
 
   @IsOptional()
-  @IsString()
-  workStartTime?: string;
-
-  @IsOptional()
-  @IsString()
-  workEndTime?: string;
-
-  @IsOptional()
+  @Transform(emptyToNull)
   @ValidateIf((_, value) => value !== null)
-  @IsObject()
+  @IsTimeOfDay()
+  workStartTime?: string | null;
+
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, value) => value !== null)
+  @IsTimeOfDay()
+  @IsAfterTimeOf('workStartTime')
+  workEndTime?: string | null;
+
+  /** Per-day hours that override workStartTime/workEndTime. */
+  @IsOptional()
+  @IsWorkSchedule()
   workSchedule?: Record<string, { start: string; end: string }> | null;
+
+  /** Patients this professional can see at the same time (1 = no overlap). */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  maxConcurrentAppointments?: number;
 }

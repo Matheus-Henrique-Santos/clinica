@@ -1,0 +1,46 @@
+import {
+  Check,
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+
+export const MIN_DURATION_MINUTES = 5;
+export const MAX_DURATION_MINUTES = 480;
+
+/**
+ * Kind of session the clinic offers (avaliação, sessão de fisioterapia,
+ * RPG…). Its duration fills in the end of an appointment and sizes the
+ * slots returned by the availability search.
+ */
+@Entity('appointment_types')
+@Index(['clinicId', 'name'], { unique: true })
+@Check(
+  'CHK_appointment_types_duration',
+  `"durationMinutes" BETWEEN ${MIN_DURATION_MINUTES} AND ${MAX_DURATION_MINUTES} AND "durationMinutes" % 5 = 0`,
+)
+export class AppointmentType {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  clinicId: string;
+
+  @Column({ length: 80 })
+  name: string;
+
+  @Column({ type: 'int' })
+  durationMinutes: number;
+
+  @Column({ default: true })
+  isActive: boolean;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}

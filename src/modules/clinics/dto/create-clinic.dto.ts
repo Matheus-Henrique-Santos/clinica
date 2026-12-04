@@ -5,7 +5,9 @@ import {
   IsOptional,
   IsNumber,
   Min,
+  ValidateBy,
 } from 'class-validator';
+import { isValidTimeZone } from '../../availability/domain/zoned-time';
 
 export class CreateClinicDto {
   @IsString()
@@ -46,4 +48,15 @@ export class CreateClinicDto {
   @IsOptional()
   @IsBoolean()
   observesOptionalHolidays?: boolean;
+
+  /** IANA zone, e.g. America/Sao_Paulo, America/Manaus, America/Rio_Branco. */
+  @IsOptional()
+  @ValidateBy({
+    name: 'isTimeZone',
+    validator: {
+      validate: isValidTimeZone,
+      defaultMessage: () => 'timeZone deve ser um fuso IANA válido',
+    },
+  })
+  timeZone?: string;
 }

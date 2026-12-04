@@ -1,5 +1,6 @@
 import {
   Injectable,
+  BadRequestException,
   NotFoundException,
   ConflictException,
   UnprocessableEntityException,
@@ -116,6 +117,15 @@ export class ProfessionalsService {
     const professional = await this.findById(id, clinicId);
 
     Object.assign(professional, dto);
+    if (
+      professional.workStartTime &&
+      professional.workEndTime &&
+      professional.workEndTime <= professional.workStartTime
+    ) {
+      throw new BadRequestException(
+        'O fim do expediente deve ser após o início',
+      );
+    }
     return this.professionalsRepository.save(professional);
   }
 

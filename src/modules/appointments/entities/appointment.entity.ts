@@ -37,6 +37,9 @@ export class Appointment {
   @Column({ nullable: true })
   roomId: string;
 
+  @Column({ type: 'uuid', nullable: true })
+  appointmentTypeId: string | null;
+
   @Column({ type: 'timestamp' })
   startTime: Date;
 

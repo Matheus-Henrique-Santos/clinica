@@ -48,6 +48,10 @@ export class Clinic {
   @Column({ default: true })
   observesOptionalHolidays: boolean;
 
+  /** IANA zone used to read working hours and holidays as wall-clock time. */
+  @Column({ length: 64, default: 'America/Sao_Paulo' })
+  timeZone: string;
+
   @Column({ default: true })
   isActive: boolean;
 
