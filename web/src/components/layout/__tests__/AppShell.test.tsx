@@ -7,10 +7,11 @@ import { NAV_ITEMS } from '../navigation';
 import { expectNoAxeViolations } from '../../../test/axe';
 
 const logout = vi.fn();
+const session = vi.hoisted(() => ({ role: 'clinic_owner' }));
 
 vi.mock('../../../hooks/useAuth', () => ({
   useAuth: () => ({
-    user: { firstName: 'Ana', lastName: 'Souza', email: 'ana@zenfisio.dev' },
+    user: { firstName: 'Ana', lastName: 'Souza', email: 'ana@zenfisio.dev', role: session.role },
     isAuthenticated: true,
     isLoading: false,
     logout,
@@ -37,6 +38,18 @@ describe('AppShell', () => {
     expect(links.map((l) => l.textContent)).toEqual(NAV_ITEMS.map((i) => i.label));
     expect(within(nav).getByRole('link', { name: 'Pacientes' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Agenda' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('hides the patient records from reception', () => {
+    session.role = 'receptionist';
+    try {
+      renderShell('/patients');
+      const nav = screen.getByRole('navigation', { name: 'Principal' });
+      expect(within(nav).queryByRole('link', { name: 'Prontuários' })).not.toBeInTheDocument();
+      expect(within(nav).getByRole('link', { name: 'Agenda' })).toBeInTheDocument();
+    } finally {
+      session.role = 'clinic_owner';
+    }
   });
 
   it('shows the signed-in user with initials', () => {

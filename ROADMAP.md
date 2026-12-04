@@ -9,7 +9,7 @@ Base existente: API NestJS (auth JWT, clínicas, profissionais, pacientes, agend
 - [x] **C5 — Disponibilidade:** jornada por profissional, férias e exceções, capacidade simultânea (atendimentos sobrepostos até N pacientes), duração por tipo de atendimento e busca dos próximos horários livres.
 - [x] **C6 — Agenda interativa:** visões dia/semana/mês e por profissional, arrastar e soltar, sobreposição lado a lado, feriados e horários livres em destaque, marcação rápida em modal.
 - [x] **C7 — Pacotes e recorrência:** séries de sessões (ex.: 10 sessões, 2x por semana) pulando feriados e horários lotados, com prévia; remarcar ou cancelar uma ou todas.
-- [ ] **C8 — Prontuário:** anamnese/avaliação e evolução no formato SOAP ligada ao atendimento; assinatura torna o registro imutável (correção por adendo); trilha de acesso (LGPD).
+- [x] **C8 — Prontuário:** anamnese/avaliação e evolução no formato SOAP ligada ao atendimento; assinatura torna o registro imutável (correção por adendo); trilha de acesso (LGPD).
 - [ ] **C9 — Assistente de texto clínico:** integração com provedor de IA por API para corrigir e reescrever evoluções em formato técnico, sempre com comparação e aceite do profissional; dados identificáveis não saem do sistema.
 - [ ] **C10 — Embasamento:** busca de artigos no PubMed com citação apenas de referências reais (PMID).
 - [ ] **C11 — Conversa sobre o paciente:** perguntas sobre o histórico do paciente respondidas a partir das evoluções e da agenda (busca vetorial com pgvector), com citação da origem e histórico salvo.

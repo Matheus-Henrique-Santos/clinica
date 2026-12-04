@@ -8,6 +8,7 @@ import { PatientsPage } from './pages/Patients';
 import { ProfessionalsPage } from './pages/Professionals';
 import { ReportsPage } from './pages/Reports';
 import { EvolutionsPage } from './pages/Evolutions';
+import { PatientRecordPage } from './pages/PatientRecord';
 import { ClinicSetupPage } from './pages/ClinicSetup';
 import { NotFoundPage } from './pages/NotFound';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
@@ -88,6 +89,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <ReportsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/patients/:patientId/record"
+              element={
+                <ProtectedRoute>
+                  <PatientRecordPage />
                 </ProtectedRoute>
               }
             />

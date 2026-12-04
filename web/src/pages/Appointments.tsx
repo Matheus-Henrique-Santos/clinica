@@ -45,7 +45,7 @@ import { professionalsService } from '../services/professionals.service';
 import { scheduleService } from '../services/schedule.service';
 import { seriesService } from '../services/series.service';
 import { toast } from '../store/toastStore';
-import { AppointmentStatus } from '../types';
+import { AppointmentStatus, UserRole } from '../types';
 import type { Appointment } from '../types';
 import { cn } from '../utils/cn';
 
@@ -59,6 +59,9 @@ const VIEWS: { id: AgendaView; label: string }[] = [
 ];
 
 const SLOT_MINUTES = 30;
+
+/** Roles that open the patient's record (reception does not). */
+const CLINICAL_ROLES: readonly UserRole[] = [UserRole.ADMIN, UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL];
 
 const HIDDEN_BY_DEFAULT: ReadonlySet<AppointmentStatus> = new Set([AppointmentStatus.CANCELLED]);
 
@@ -426,6 +429,11 @@ export function AppointmentsPage() {
           setFormOpen(true);
         }}
         onChangeStatus={changeStatus}
+        recordLink={
+          details?.patientId && user && CLINICAL_ROLES.includes(user.role)
+            ? `/patients/${details.patientId}/record?appointment=${details.id}`
+            : undefined
+        }
         onCancelFollowing={async (appointment) => {
           const { cancelled } = await seriesService.cancelFollowing(clinicId, appointment.seriesId!, appointment.id);
           toast.success(`${cancelled} sessões canceladas`);

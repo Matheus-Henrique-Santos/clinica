@@ -104,19 +104,60 @@ export interface Appointment {
   createdAt: Date;
 }
 
-export interface Evolution {
+export type RecordStatus = 'draft' | 'signed';
+export type RecordType = 'evolution' | 'assessment';
+/** Result of re-hashing a signed record; null for drafts. */
+export type RecordIntegrity = 'ok' | 'altered' | null;
+
+export interface Addendum {
+  id: string;
+  text: string;
+  authorUserId: string;
+  authorName: string | null;
+  createdAt: string;
+}
+
+interface SignedRecord {
   id: string;
   clinicId: string;
-  appointmentId: string;
   patientId: string;
   professionalId: string;
-  evolutionDate: Date;
-  findings?: string;
-  diagnosis?: string;
-  treatment?: string;
-  notes?: string;
-  attachments?: string[];
-  isActive: boolean;
+  professionalName?: string | null;
+  status: RecordStatus;
+  authorUserId: string | null;
+  signedAt: string | null;
+  signedByUserId: string | null;
+  integrity?: RecordIntegrity;
+  addenda?: Addendum[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** SOAP note of one session. */
+export interface Evolution extends SignedRecord {
+  appointmentId: string;
+  /** Session day, YYYY-MM-DD. */
+  evolutionDate: string;
+  subjective: string | null;
+  objective: string | null;
+  assessment: string | null;
+  plan: string | null;
+}
+
+export type AssessmentKind = 'initial' | 'reassessment';
+
+export interface Assessment extends SignedRecord {
+  kind: AssessmentKind;
+  assessmentDate: string;
+  chiefComplaint: string | null;
+  historyOfPresentIllness: string | null;
+  pastHistory: string | null;
+  medications: string | null;
+  allergies: string | null;
+  physicalExam: string | null;
+  functionalTests: string | null;
+  physioDiagnosis: string | null;
+  goals: string | null;
 }
 
 export interface AuthResponse {

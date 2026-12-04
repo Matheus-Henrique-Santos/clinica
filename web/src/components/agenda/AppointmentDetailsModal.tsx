@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { CalendarClock, NotebookPen, Repeat, Stethoscope, UserRound } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CalendarClock, ClipboardList, NotebookPen, Repeat, Stethoscope, UserRound } from 'lucide-react';
+import { buttonVariants } from '../ui/buttonVariants';
 import { Input } from '../ui/Input';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -33,6 +35,8 @@ export interface AppointmentDetailsModalProps {
   /** Package actions: this session and every later open one. */
   onCancelFollowing?: (appointment: Appointment) => Promise<void>;
   onRescheduleFollowing?: (appointment: Appointment, startTime: string) => Promise<void>;
+  /** Link to the patient's record (clinical roles only). */
+  recordLink?: string;
 }
 
 function formatRange(appointment: Appointment): string {
@@ -52,6 +56,7 @@ export function AppointmentDetailsModal({
   onChangeStatus,
   onCancelFollowing,
   onRescheduleFollowing,
+  recordLink,
 }: AppointmentDetailsModalProps) {
   const [pending, setPending] = useState<AppointmentStatus | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -132,6 +137,13 @@ export function AppointmentDetailsModal({
             </div>
           )}
         </dl>
+
+        {recordLink && appointment.patientId && appointment.status !== AppointmentStatus.CANCELLED && (
+          <Link to={recordLink} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+            <ClipboardList aria-hidden="true" />
+            Prontuário e evolução
+          </Link>
+        )}
 
         {appointment.seriesId && open && onCancelFollowing && onRescheduleFollowing && (
           <section aria-label="Pacote de sessões" className="rounded-control border border-line bg-surface-muted/60 p-3">
