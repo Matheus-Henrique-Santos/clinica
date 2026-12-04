@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PatientRecordPage } from '../PatientRecord';
 import { professionalsService } from '../../services/professionals.service';
+import { appointmentsService } from '../../services/appointments.service';
 import { recordsService, type PatientRecord } from '../../services/records.service';
 import type { Evolution } from '../../types';
 import { expectNoAxeViolations } from '../../test/axe';
@@ -61,6 +62,18 @@ const record: PatientRecord = {
   evolutions: [draft, signed],
   assessments: [],
 };
+
+const appointment = (id: string, professionalId: string, patientId: string) => ({
+  id,
+  clinicId: 'c',
+  professionalId,
+  patientId,
+  startTime: new Date(2027, 2, 15, 9),
+  endTime: new Date(2027, 2, 15, 9, 50),
+  status: 'confirmed' as const,
+  isActive: true,
+  createdAt: new Date(),
+});
 
 function renderPage(path = '/patients/pat-1/record') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -123,6 +136,7 @@ describe('PatientRecordPage', () => {
 
   it('opens the SOAP editor for the appointment coming from the agenda', async () => {
     const create = vi.spyOn(recordsService, 'createEvolution').mockResolvedValue(draft);
+    vi.spyOn(appointmentsService, 'getById').mockResolvedValue(appointment('apt-9', 'pro-ana', 'pat-1'));
     renderPage('/patients/pat-1/record?appointment=apt-9');
 
     const dialog = await screen.findByRole('dialog', { name: 'Registrar evolução' });
@@ -132,6 +146,21 @@ describe('PatientRecordPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar rascunho' }));
 
     expect(create).toHaveBeenCalledWith('c', 'apt-9', expect.objectContaining({ subjective: 'Sem dor ao caminhar', plan: 'Progredir carga' }));
+  });
+
+  it("ignores an appointment of another professional or patient", async () => {
+    vi.spyOn(appointmentsService, 'getById').mockResolvedValue(appointment('apt-7', 'pro-beto', 'pat-1'));
+    renderPage('/patients/pat-1/record?appointment=apt-7');
+    await card(/8 de março/);
+    await vi.waitFor(() => expect(appointmentsService.getById).toHaveBeenCalled());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('reopens my own draft instead of creating a duplicate', async () => {
+    vi.spyOn(appointmentsService, 'getById').mockResolvedValue(appointment('apt-2', 'pro-ana', 'pat-1'));
+    renderPage('/patients/pat-1/record?appointment=apt-2');
+    const dialog = await screen.findByRole('dialog', { name: 'Editar evolução' });
+    expect(within(dialog).getByLabelText(/S · Subjetivo/)).toHaveValue('Dor 4/10');
   });
 
   it('lets an owner without professional profile read and audit, not write', async () => {

@@ -107,7 +107,7 @@ export interface Appointment {
 export type RecordStatus = 'draft' | 'signed';
 export type RecordType = 'evolution' | 'assessment';
 /** Result of re-hashing a signed record; null for drafts. */
-export type RecordIntegrity = 'ok' | 'altered' | null;
+export type RecordIntegrity = 'ok' | 'altered' | 'unverified' | null;
 
 export interface Addendum {
   id: string;

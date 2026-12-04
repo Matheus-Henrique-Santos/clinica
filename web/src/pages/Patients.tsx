@@ -21,7 +21,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 export function PatientsPage() {
   const { user } = useAuth();
   // Reception manages patients but does not open their health record.
-  const canOpenRecord = user?.role !== UserRole.RECEPTIONIST;
+  const canOpenRecord = user?.role === UserRole.CLINIC_OWNER || user?.role === UserRole.PROFESSIONAL;
   const clinicId = user?.clinicId || '';
   const queryClient = useQueryClient();
 

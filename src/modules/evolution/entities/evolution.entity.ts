@@ -17,9 +17,10 @@ import { RecordStatus } from '../domain/clinical-record';
 @Index('idx_clinic_patient', ['clinicId', 'patientId'])
 @Index('idx_clinic_appointment', ['clinicId', 'appointmentId'])
 @Index('idx_clinic_date', ['clinicId', 'evolutionDate'])
+// Legacy notes (no author) may repeat an appointment; new ones may not.
 @Index('uq_evolution_active_appointment', ['appointmentId'], {
   unique: true,
-  where: '"isActive"',
+  where: '"isActive" AND "authorUserId" IS NOT NULL',
 })
 export class Evolution {
   @PrimaryGeneratedColumn('uuid')

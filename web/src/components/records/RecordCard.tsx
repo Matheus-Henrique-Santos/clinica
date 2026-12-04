@@ -83,14 +83,17 @@ export function RecordCard({
           {subheading && <p className="text-sm text-fg-subtle">{subheading}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {signed ? (
-            <Badge tone={integrity === 'altered' ? 'danger' : 'success'}>
-              {integrity === 'altered' ? (
-                <ShieldAlert className="size-3.5" aria-hidden="true" />
-              ) : (
-                <ShieldCheck className="size-3.5" aria-hidden="true" />
-              )}
-              {integrity === 'altered' ? 'Conteúdo alterado após assinatura' : `Assinado ${signedAt ? formatDateTime(signedAt) : ''}`}
+          {integrity === 'altered' ? (
+            <Badge tone="danger">
+              <ShieldAlert className="size-3.5" aria-hidden="true" />
+              Conteúdo alterado após assinatura
+            </Badge>
+          ) : signed ? (
+            <Badge tone={integrity === 'unverified' ? 'neutral' : 'success'}>
+              <ShieldCheck className="size-3.5" aria-hidden="true" />
+              {integrity === 'unverified'
+                ? 'Registro anterior à assinatura'
+                : `Assinado ${signedAt ? formatDateTime(signedAt) : ''}`}
             </Badge>
           ) : (
             <Badge tone="warning" dot>

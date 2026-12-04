@@ -71,12 +71,15 @@ export class PatientRecord1796427541381 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE "evolutions" ADD "contentHash" character varying(64)`,
     );
-    // One active evolution per appointment: older duplicates are archived.
+    // Notes written before signing existed are closed as they are: signed,
+    // with no signer or hash ("unverified"), so nobody can rewrite history.
     await queryRunner.query(
-      `UPDATE "evolutions" e SET "isActive" = false WHERE e."isActive" AND EXISTS (SELECT 1 FROM "evolutions" n WHERE n."appointmentId" = e."appointmentId" AND n."isActive" AND (n."createdAt", n."id") > (e."createdAt", e."id"))`,
+      `UPDATE "evolutions" SET "status" = 'signed', "signedAt" = "updatedAt"`,
     );
+    // One evolution per appointment from now on; those legacy notes (no
+    // author) are kept even when an appointment had more than one.
     await queryRunner.query(
-      `CREATE UNIQUE INDEX "uq_evolution_active_appointment" ON "evolutions" ("appointmentId") WHERE "isActive"`,
+      `CREATE UNIQUE INDEX "uq_evolution_active_appointment" ON "evolutions" ("appointmentId") WHERE "isActive" AND "authorUserId" IS NOT NULL`,
     );
 
     // Signed records and the audit tables are enforced by the database too,
@@ -111,9 +114,30 @@ export class PatientRecord1796427541381 implements MigrationInterface {
         `CREATE TRIGGER "${table}_append_only" BEFORE UPDATE OR DELETE ON "${table}" FOR EACH ROW EXECUTE FUNCTION zf_append_only()`,
       );
     }
+    // Row triggers do not see TRUNCATE.
+    for (const table of [
+      'evolutions',
+      'clinical_assessments',
+      'clinical_addenda',
+      'clinical_access_logs',
+    ]) {
+      await queryRunner.query(
+        `CREATE TRIGGER "${table}_no_truncate" BEFORE TRUNCATE ON "${table}" FOR EACH STATEMENT EXECUTE FUNCTION zf_append_only()`,
+      );
+    }
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    for (const table of [
+      'evolutions',
+      'clinical_assessments',
+      'clinical_addenda',
+      'clinical_access_logs',
+    ]) {
+      await queryRunner.query(
+        `DROP TRIGGER "${table}_no_truncate" ON "${table}"`,
+      );
+    }
     for (const table of ['clinical_addenda', 'clinical_access_logs']) {
       await queryRunner.query(
         `DROP TRIGGER "${table}_append_only" ON "${table}"`,
@@ -124,8 +148,10 @@ export class PatientRecord1796427541381 implements MigrationInterface {
         `DROP TRIGGER "${table}_signed_immutable" ON "${table}"`,
       );
     }
-    await queryRunner.query(`DROP FUNCTION zf_append_only()`);
-    await queryRunner.query(`DROP FUNCTION zf_signed_record_is_immutable()`);
+    await queryRunner.query(`DROP FUNCTION IF EXISTS zf_append_only()`);
+    await queryRunner.query(
+      `DROP FUNCTION IF EXISTS zf_signed_record_is_immutable()`,
+    );
     await queryRunner.query(
       `DROP INDEX "public"."uq_evolution_active_appointment"`,
     );

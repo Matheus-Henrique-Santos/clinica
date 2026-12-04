@@ -4,14 +4,7 @@ import { User } from '../../auth/entities/user.entity';
 import { Professional } from '../../professionals/entities/professional.entity';
 import { ClinicReferences } from '../../../shared/tenancy/clinic-references.service';
 import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
-import {
-  ASSESSMENT_FIELDS,
-  contentHash,
-  RecordContent,
-  RecordStatus,
-  RecordType,
-  SOAP_FIELDS,
-} from '../domain/clinical-record';
+import { integrityOf, RecordType } from '../domain/clinical-record';
 import { ClinicalAddendum } from '../entities/clinical-addendum.entity';
 import { ClinicalAssessment } from '../entities/clinical-assessment.entity';
 import {
@@ -19,12 +12,13 @@ import {
   RecordAction,
 } from '../entities/clinical-access-log.entity';
 import { Evolution } from '../entities/evolution.entity';
-import { ClinicalRecordsService } from './clinical-records.service';
+import {
+  assertMayReadHealthData,
+  ClinicalRecordsService,
+} from './clinical-records.service';
 
 /** Size of the access-log page shown to the clinic owner. */
 const ACCESS_LOG_LIMIT = 200;
-
-export type Integrity = 'ok' | 'altered' | null;
 
 /**
  * The whole record of one patient, newest first, with addenda attached to
@@ -39,6 +33,7 @@ export class PatientRecordService {
   ) {}
 
   async timeline(clinicId: string, user: AuthenticatedUser, patientId: string) {
+    assertMayReadHealthData(user);
     const patient = await this.references.patient(clinicId, patientId);
 
     return this.dataSource.transaction(async (manager) => {
@@ -98,13 +93,13 @@ export class PatientRecordService {
         assessments: assessments.map((a) => ({
           ...a,
           professionalName: names.get(a.professionalId) ?? null,
-          integrity: integrity(ASSESSMENT_FIELDS, a),
+          integrity: integrityOf(RecordType.ASSESSMENT, a),
           addenda: addendaOf(RecordType.ASSESSMENT, a.id),
         })),
         evolutions: evolutions.map((e) => ({
           ...e,
           professionalName: names.get(e.professionalId) ?? null,
-          integrity: integrity(SOAP_FIELDS, e),
+          integrity: integrityOf(RecordType.EVOLUTION, e),
           addenda: addendaOf(RecordType.EVOLUTION, e.id),
         })),
       };
@@ -136,20 +131,4 @@ export class PatientRecordService {
       };
     });
   }
-}
-
-/** Recomputes the hash of a signed record; null for drafts. */
-function integrity(
-  fields: readonly string[],
-  record: Evolution | ClinicalAssessment,
-): Integrity {
-  if (record.status !== RecordStatus.SIGNED || !record.signedByUserId) {
-    return null;
-  }
-  const expected = contentHash(fields, record as unknown as RecordContent, {
-    patientId: record.patientId,
-    professionalId: record.professionalId,
-    signedByUserId: record.signedByUserId,
-  });
-  return expected === record.contentHash ? 'ok' : 'altered';
 }

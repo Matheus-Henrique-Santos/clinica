@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ClipboardList, FileHeart, History, Plus, Stethoscope } from 'lucide-react';
@@ -11,6 +11,7 @@ import { CardGridSkeleton } from '../components/ui/Skeleton';
 import { RecordCard } from '../components/records/RecordCard';
 import { RecordEditorModal, type RecordDraft } from '../components/records/RecordEditorModal';
 import { useAuth } from '../hooks/useAuth';
+import { appointmentsService } from '../services/appointments.service';
 import { professionalsService } from '../services/professionals.service';
 import { ASSESSMENT_FIELDS, recordsService, SOAP_FIELDS, type AccessLogEntry } from '../services/records.service';
 import { toast } from '../store/toastStore';
@@ -78,23 +79,52 @@ export function PatientRecordPage() {
   // Writing needs a professional profile linked to the logged-in user.
   const me = useMemo(() => professionals?.find((p) => p.userId === user?.id), [professionals, user?.id]);
 
-  // Coming from the agenda: "Registrar evolução" of an appointment.
-  const appointmentToEvolve = searchParams.get('appointment');
-  const pendingNew =
-    appointmentToEvolve && record && me && !record.evolutions.some((e) => e.appointmentId === appointmentToEvolve)
-      ? appointmentToEvolve
-      : null;
-  const editorState: Editing | null = editing ?? (pendingNew ? { type: 'evolution', appointmentId: pendingNew } : null);
+  // Coming from the agenda with ?appointment=: open the right editor, but
+  // only for an appointment of this patient with the logged-in professional.
+  const appointmentParam = searchParams.get('appointment');
+  const { data: linkedAppointment, isFetched: appointmentChecked } = useQuery({
+    queryKey: ['appointment', clinicId, appointmentParam],
+    queryFn: () => appointmentsService.getById(clinicId, appointmentParam!),
+    enabled: !!clinicId && !!appointmentParam,
+    retry: false,
+  });
+  const fromAgenda: Editing | null = (() => {
+    if (!appointmentParam || !record || !me || !linkedAppointment) return null;
+    if (linkedAppointment.patientId !== patientId || linkedAppointment.professionalId !== me.id) return null;
+    const existing = record.evolutions.find((e) => e.appointmentId === appointmentParam);
+    if (!existing) return { type: 'evolution', appointmentId: appointmentParam };
+    return existing.status === 'draft' ? { type: 'evolution', record: existing } : null;
+  })();
+  const editorState: Editing | null = editing ?? fromAgenda;
+
+  const clearAppointmentParam = useCallback(() => {
+    setSearchParams(
+      (params) => {
+        params.delete('appointment');
+        return params;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
+
+  // Nothing to open (signed already, someone else's, another patient): drop
+  // the parameter so the page behaves like a normal visit.
+  const settled = !!appointmentParam && !!record && !!professionals && appointmentChecked;
+  useEffect(() => {
+    if (settled && !fromAgenda && !editing) {
+      clearAppointmentParam();
+    }
+  }, [settled, fromAgenda, editing, clearAppointmentParam]);
 
   const closeEditor = () => {
     setEditing(null);
-    if (appointmentToEvolve) {
-      searchParams.delete('appointment');
-      setSearchParams(searchParams, { replace: true });
-    }
+    if (appointmentParam) clearAppointmentParam();
   };
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['patient-record', clinicId, patientId] });
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['patient-record', clinicId, patientId] });
+    void queryClient.invalidateQueries({ queryKey: ['patient-record-access', clinicId, patientId] });
+  };
 
   const save = async (draft: RecordDraft) => {
     if (!editorState) return;

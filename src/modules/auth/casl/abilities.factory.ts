@@ -59,7 +59,7 @@ export class AbilitiesFactory {
       can('update', 'Patient', { userId: user.id });
       can('read', 'Appointment', { patientId: user.id });
       can('read', 'Clinic', { id: user.clinicId });
-      can('read', 'Evolution', { patientId: user.id });
+      // No record access yet: a patient portal would need its own audit.
       return build();
     }
 

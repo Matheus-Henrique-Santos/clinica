@@ -18,7 +18,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     to: '/evolutions',
     label: 'Prontuários',
     icon: ClipboardList,
-    roles: [UserRole.ADMIN, UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL],
+    roles: [UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL],
   },
   { to: '/professionals', label: 'Profissionais', icon: Stethoscope },
   { to: '/reports', label: 'Relatórios', icon: BarChart3 },

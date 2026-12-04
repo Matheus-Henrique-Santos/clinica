@@ -61,7 +61,7 @@ const VIEWS: { id: AgendaView; label: string }[] = [
 const SLOT_MINUTES = 30;
 
 /** Roles that open the patient's record (reception does not). */
-const CLINICAL_ROLES: readonly UserRole[] = [UserRole.ADMIN, UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL];
+const CLINICAL_ROLES: readonly UserRole[] = [UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL];
 
 const HIDDEN_BY_DEFAULT: ReadonlySet<AppointmentStatus> = new Set([AppointmentStatus.CANCELLED]);
 

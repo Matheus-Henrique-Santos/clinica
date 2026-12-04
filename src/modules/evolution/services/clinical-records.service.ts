@@ -8,14 +8,15 @@ import {
 import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { wallClock } from '../../availability/domain/zoned-time';
 import { AppointmentStatus } from '../../appointments/entities/appointment.entity';
+import { UserRole } from '../../auth/entities/user.entity';
 import { Clinic } from '../../clinics/entities/clinic.entity';
 import { Professional } from '../../professionals/entities/professional.entity';
 import { ClinicReferences } from '../../../shared/tenancy/clinic-references.service';
 import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
 import {
   ASSESSMENT_FIELDS,
-  contentHash,
   isBlank,
+  recordHash,
   RecordContent,
   RecordStatus,
   RecordType,
@@ -172,6 +173,7 @@ export class ClinicalRecordsService {
     user: AuthenticatedUser,
     id: string,
   ) {
+    assertMayReadHealthData(user);
     return this.dataSource.transaction(async (manager) => {
       const record = await this.load(manager, type, clinicId, id);
       await this.log(manager, user, {
@@ -261,15 +263,7 @@ export class ClinicalRecordsService {
       record.status = RecordStatus.SIGNED;
       record.signedAt = now;
       record.signedByUserId = user.id;
-      record.contentHash = contentHash(
-        fields,
-        record as unknown as RecordContent,
-        {
-          patientId: record.patientId,
-          professionalId: record.professionalId,
-          signedByUserId: user.id,
-        },
-      );
+      record.contentHash = recordHash(type, record, user.id);
       const saved = await manager.save(record);
       await this.log(manager, user, {
         clinicId,
@@ -282,7 +276,11 @@ export class ClinicalRecordsService {
     });
   }
 
-  /** Appends a correction to a signed record, attributed to its author. */
+  /**
+   * Appends a correction or complement to a signed record. Any professional
+   * of the clinic may add one (shared care); the addendum is attributed to
+   * whoever wrote it.
+   */
   async addAddendum(
     type: RecordType,
     clinicId: string,
@@ -401,6 +399,18 @@ export class ClinicalRecordsService {
       select: { id: true, timeZone: true },
     });
     return clinic.timeZone;
+  }
+}
+
+/**
+ * Platform admins pass the role and membership guards for operations, but
+ * health data is for the clinic's own staff only.
+ */
+export function assertMayReadHealthData(user: AuthenticatedUser) {
+  if (user.role === UserRole.ADMIN) {
+    throw new ForbiddenException(
+      'Administradores da plataforma não acessam dados de saúde',
+    );
   }
 }
 

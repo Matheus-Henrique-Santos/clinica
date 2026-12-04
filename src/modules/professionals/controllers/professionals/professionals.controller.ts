@@ -13,13 +13,21 @@ import { CreateProfessionalDto } from '../../dto/create-professional.dto';
 import { UpdateProfessionalDto } from '../../dto/update-professional.dto';
 import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membership.guard';
+import { RolesGuard } from '../../../../shared/guards/roles.guard';
+import { Roles } from '../../../../shared/decorators/roles.decorator';
+import { UserRole } from '../../../auth/entities/user.entity';
 
+/**
+ * Only the owner adds, edits or removes professionals: creating one hands
+ * out a login with access to the patient records.
+ */
 @Controller('clinics/:clinicId/professionals')
-@UseGuards(JwtAuthGuard, ClinicMembershipGuard)
+@UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 export class ProfessionalsController {
   constructor(private professionalsService: ProfessionalsService) {}
 
   @Post()
+  @Roles(UserRole.CLINIC_OWNER)
   async create(
     @Param('clinicId') clinicId: string,
     @Body() dto: CreateProfessionalDto,
@@ -38,6 +46,7 @@ export class ProfessionalsController {
   }
 
   @Put(':id')
+  @Roles(UserRole.CLINIC_OWNER)
   async update(
     @Param('clinicId') clinicId: string,
     @Param('id') id: string,
@@ -47,6 +56,7 @@ export class ProfessionalsController {
   }
 
   @Delete(':id')
+  @Roles(UserRole.CLINIC_OWNER)
   async delete(@Param('clinicId') clinicId: string, @Param('id') id: string) {
     return this.professionalsService.delete(id, clinicId);
   }

@@ -10,10 +10,11 @@ import {
   AppointmentStatus,
 } from '../../modules/appointments/entities/appointment.entity';
 import { Evolution } from '../../modules/evolution/entities/evolution.entity';
+import { randomUUID } from 'node:crypto';
 import {
-  contentHash,
+  recordHash,
   RecordStatus,
-  SOAP_FIELDS,
+  RecordType,
 } from '../../modules/evolution/domain/clinical-record';
 
 export const DEMO_CLINIC_NAME = 'Clínica ZenFisio (demonstração)';
@@ -244,26 +245,25 @@ async function createAgenda(
             plan: 'Terapia manual, exercícios terapêuticos e orientações domiciliares. Manter conduta.',
           };
           // Past sessions come signed, as a real record would be.
-          await manager.save(
-            Evolution,
-            manager.create(Evolution, {
-              clinicId,
-              appointmentId: appointment.id,
-              patientId: patient.id,
-              professionalId: professional.id,
-              evolutionDate: day.toISOString().slice(0, 10),
-              authorUserId: professional.userId,
-              ...content,
-              status: RecordStatus.SIGNED,
-              signedAt: endTime,
-              signedByUserId: professional.userId,
-              contentHash: contentHash(SOAP_FIELDS, content, {
-                patientId: patient.id,
-                professionalId: professional.id,
-                signedByUserId: professional.userId,
-              }),
-            }),
+          const evolution = manager.create(Evolution, {
+            id: randomUUID(),
+            clinicId,
+            appointmentId: appointment.id,
+            patientId: patient.id,
+            professionalId: professional.id,
+            evolutionDate: day.toISOString().slice(0, 10),
+            authorUserId: professional.userId,
+            ...content,
+            status: RecordStatus.SIGNED,
+            signedAt: endTime,
+            signedByUserId: professional.userId,
+          });
+          evolution.contentHash = recordHash(
+            RecordType.EVOLUTION,
+            evolution,
+            professional.userId,
           );
+          await manager.save(Evolution, evolution);
         }
       }
     }

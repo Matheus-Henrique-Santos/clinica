@@ -358,6 +358,54 @@ describe('Patient record (e2e)', () => {
     expect((await timeline()).evolutions[0].integrity).toBe('altered');
   });
 
+  it('keeps reception and platform admins out of health data', async () => {
+    const staff = async (name: string, role: string) => {
+      const account = await signUp(t, name);
+      await db.query(
+        `UPDATE "users" SET "role" = $1, "clinicId" = $2 WHERE "id" = $3`,
+        [role, clinic, account.userId],
+      );
+      return account.token;
+    };
+    const reception = await staff('Recepcao', 'receptionist');
+    const admin = await staff('Admin', 'admin');
+
+    for (const token of [reception, admin]) {
+      await t
+        .http()
+        .get(`/clinics/${clinic}/patients/${patient}/record`)
+        .set(auth(token))
+        .expect(403);
+      await t
+        .http()
+        .get(`/clinics/${clinic}/evolutions/${evolution}`)
+        .set(auth(token))
+        .expect(403);
+    }
+    await t
+      .http()
+      .post(`/clinics/${clinic}/assessments`)
+      .set(auth(reception))
+      .send({
+        patientId: patient,
+        kind: 'initial',
+        assessmentDate: '2027-03-01',
+      })
+      .expect(403);
+    // Nor can reception mint a professional login to get in.
+    await t
+      .http()
+      .post(`/clinics/${clinic}/professionals`)
+      .set(auth(reception))
+      .send({
+        firstName: 'Falso',
+        lastName: 'Fisio',
+        specialty: 'Fisioterapia',
+        email: 'falso@example.test',
+      })
+      .expect(403);
+  });
+
   it('shows the owner who opened or changed the record', async () => {
     await t
       .http()
