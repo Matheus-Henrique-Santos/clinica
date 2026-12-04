@@ -28,13 +28,17 @@ export function DashboardPage() {
   const statsRoles: UserRole[] = [UserRole.ADMIN, UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL, UserRole.RECEPTIONIST];
   const canSeeStats = user?.role && statsRoles.includes(user.role);
 
-  const today = new Date().toISOString().split('T')[0];
+  // Local day, not the UTC one: after 21:00 in Brazil UTC is already tomorrow.
+  const now = new Date();
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const today = dayStart.toISOString();
 
   const { data: todayAppointments } = useQuery({
     queryKey: ['appointments', clinicId, today, 'dashboard'],
     queryFn: () => appointmentsService.list(clinicId, {
-      startDate: `${today}T00:00:00.000Z`,
-      endDate: `${today}T23:59:59.999Z`,
+      startDate: dayStart.toISOString(),
+      endDate: dayEnd.toISOString(),
     }),
     enabled: !!clinicId && !!canSeeStats,
   });
