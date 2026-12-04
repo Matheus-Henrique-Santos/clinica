@@ -10,6 +10,11 @@ import {
   AppointmentStatus,
 } from '../../modules/appointments/entities/appointment.entity';
 import { Evolution } from '../../modules/evolution/entities/evolution.entity';
+import {
+  contentHash,
+  RecordStatus,
+  SOAP_FIELDS,
+} from '../../modules/evolution/domain/clinical-record';
 
 export const DEMO_CLINIC_NAME = 'Clínica ZenFisio (demonstração)';
 export const DEMO_PASSWORD = 'zenfisio-demo';
@@ -232,6 +237,13 @@ async function createAgenda(
         );
 
         if (status === AppointmentStatus.COMPLETED) {
+          const content = {
+            subjective: 'Paciente tolerou bem a sessão e relata melhora.',
+            objective: `Queixa principal: ${patient.diagnosis.toLowerCase()}.`,
+            assessment: null,
+            plan: 'Terapia manual, exercícios terapêuticos e orientações domiciliares. Manter conduta.',
+          };
+          // Past sessions come signed, as a real record would be.
           await manager.save(
             Evolution,
             manager.create(Evolution, {
@@ -239,11 +251,17 @@ async function createAgenda(
               appointmentId: appointment.id,
               patientId: patient.id,
               professionalId: professional.id,
-              evolutionDate: day,
-              findings: `Queixa principal: ${patient.diagnosis.toLowerCase()}.`,
-              treatment:
-                'Terapia manual, exercícios terapêuticos e orientações domiciliares.',
-              notes: 'Paciente tolerou bem a sessão. Manter conduta.',
+              evolutionDate: day.toISOString().slice(0, 10),
+              authorUserId: professional.userId,
+              ...content,
+              status: RecordStatus.SIGNED,
+              signedAt: endTime,
+              signedByUserId: professional.userId,
+              contentHash: contentHash(SOAP_FIELDS, content, {
+                patientId: patient.id,
+                professionalId: professional.id,
+                signedByUserId: professional.userId,
+              }),
             }),
           );
         }

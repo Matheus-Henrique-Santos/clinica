@@ -1,41 +1,42 @@
-import {
-  IsString,
-  IsOptional,
-  IsUUID,
-  IsDateString,
-  MaxLength,
-} from 'class-validator';
+import { PartialType, PickType } from '@nestjs/mapped-types';
+import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
+const FIELD_MAX = 8000;
+
+/**
+ * SOAP note of a session. Patient, professional and date come from the
+ * appointment, never from the body.
+ */
 export class CreateEvolutionDto {
   @IsUUID()
   appointmentId: string;
 
-  @IsUUID()
-  patientId: string;
-
-  @IsUUID()
-  professionalId: string;
-
-  @IsDateString()
-  evolutionDate: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(FIELD_MAX)
+  subjective?: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
-  findings?: string;
+  @MaxLength(FIELD_MAX)
+  objective?: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
-  diagnosis?: string;
+  @MaxLength(FIELD_MAX)
+  assessment?: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
-  treatment?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(5000)
-  notes?: string;
+  @MaxLength(FIELD_MAX)
+  plan?: string;
 }
+
+export class UpdateEvolutionDto extends PartialType(
+  PickType(CreateEvolutionDto, [
+    'subjective',
+    'objective',
+    'assessment',
+    'plan',
+  ] as const),
+) {}

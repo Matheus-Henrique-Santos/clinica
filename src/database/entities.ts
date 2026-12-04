@@ -5,6 +5,9 @@ import { Patient } from '../modules/patients/entities/patient.entity';
 import { Appointment } from '../modules/appointments/entities/appointment.entity';
 import { AppointmentSeries } from '../modules/appointments/entities/appointment-series.entity';
 import { Evolution } from '../modules/evolution/entities/evolution.entity';
+import { ClinicalAssessment } from '../modules/evolution/entities/clinical-assessment.entity';
+import { ClinicalAddendum } from '../modules/evolution/entities/clinical-addendum.entity';
+import { ClinicalAccessLog } from '../modules/evolution/entities/clinical-access-log.entity';
 import { ClinicHoliday } from '../modules/holidays/entities/clinic-holiday.entity';
 import { AppointmentType } from '../modules/availability/entities/appointment-type.entity';
 import { ProfessionalTimeOff } from '../modules/availability/entities/professional-time-off.entity';
@@ -21,6 +24,9 @@ export const entities = [
   Appointment,
   AppointmentSeries,
   Evolution,
+  ClinicalAssessment,
+  ClinicalAddendum,
+  ClinicalAccessLog,
   ClinicHoliday,
   AppointmentType,
   ProfessionalTimeOff,

@@ -10,7 +10,10 @@ describe('Clinic isolation (e2e)', () => {
   let t: TestApp;
   let ownerA: { token: string; email: string };
   let ownerB: { token: string; email: string };
-  const a = {} as Record<'clinic' | 'professional' | 'patient', string>;
+  const a = {} as Record<
+    'clinic' | 'professional' | 'professionalToken' | 'patient',
+    string
+  >;
   const b = {} as Record<
     'clinic' | 'professional' | 'patient' | 'appointment',
     string
@@ -34,7 +37,7 @@ describe('Clinic isolation (e2e)', () => {
 
   async function setUpClinic(token: string, name: string) {
     const clinic = await post(token, '/clinics', { name });
-    const professional = await post(
+    const professional = await post<Created & { tempPassword: string }>(
       token,
       `/clinics/${clinic.id}/professionals`,
       {
@@ -48,9 +51,18 @@ describe('Clinic isolation (e2e)', () => {
       firstName: 'Paciente',
       lastName: name,
     });
+    const login = await t
+      .http()
+      .post('/auth/login')
+      .send({
+        email: `prof.${clinic.id}@example.test`,
+        password: professional.tempPassword,
+      })
+      .expect(201);
     return {
       clinic: clinic.id,
       professional: professional.id,
+      professionalToken: (login.body as { access_token: string }).access_token,
       patient: patient.id,
     };
   }
@@ -92,16 +104,18 @@ describe('Clinic isolation (e2e)', () => {
     await t.http().get(`/clinics/${a.clinic}/patients`).expect(401);
   });
 
-  it.each(['patients', 'professionals', 'appointments', 'evolutions'])(
-    "forbids listing another clinic's %s",
-    async (resource) => {
-      await t
-        .http()
-        .get(`/clinics/${b.clinic}/${resource}`)
-        .set(auth(ownerA.token))
-        .expect(403);
-    },
-  );
+  it.each([
+    'patients',
+    'professionals',
+    'appointments',
+    'evolutions/00000000-0000-4000-8000-000000000000',
+  ])("forbids listing another clinic's %s", async (resource) => {
+    await t
+      .http()
+      .get(`/clinics/${b.clinic}/${resource}`)
+      .set(auth(ownerA.token))
+      .expect(403);
+  });
 
   it("answers 404 for another clinic's record under one's own clinic", async () => {
     await t
@@ -165,13 +179,8 @@ describe('Clinic isolation (e2e)', () => {
     await t
       .http()
       .post(`/clinics/${a.clinic}/evolutions`)
-      .set(auth(ownerA.token))
-      .send({
-        appointmentId: b.appointment,
-        patientId: b.patient,
-        professionalId: b.professional,
-        evolutionDate: '2027-01-11',
-      })
+      .set(auth(a.professionalToken))
+      .send({ appointmentId: b.appointment, subjective: 'x' })
       .expect(422);
   });
 

@@ -5,9 +5,9 @@ As permissões são definidas em `src/modules/auth/casl/abilities.factory.ts` (C
 | Papel | Pode |
 | --- | --- |
 | `admin` | Tudo (operação da plataforma) |
-| `clinic_owner` | Criar clínica; ler/alterar/excluir só a clínica de que é dono; gerenciar profissionais, pacientes e agenda da própria clínica |
-| `professional` | Ler a clínica, pacientes e agenda da clínica; alterar só os próprios agendamentos e o próprio cadastro; ler evoluções da clínica |
-| `receptionist` | Ler a clínica e os profissionais; gerenciar pacientes e agenda; **não** acessa evoluções (prontuário) |
+| `clinic_owner` | Criar clínica; ler/alterar/excluir só a clínica de que é dono; gerenciar profissionais, pacientes e agenda da própria clínica; ler o prontuário e a trilha de acesso (escreve só se também tiver perfil de profissional) |
+| `professional` | Ler a clínica, pacientes e agenda da clínica; alterar só os próprios agendamentos e o próprio cadastro; ler o prontuário dos pacientes da clínica; escrever evoluções dos **próprios** atendimentos e avaliações, editar e assinar só os próprios rascunhos, registrar adendos |
+| `receptionist` | Ler a clínica e os profissionais; gerenciar pacientes e agenda; **não** acessa o prontuário (evoluções, avaliações, adendos) |
 | `patient` | Ler e alterar o próprio cadastro; ler os próprios agendamentos e evoluções |
 
 ## Como o papel é atribuído
@@ -49,3 +49,9 @@ Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é
 | Buscar horários livres, ver tipos de atendimento e ausências | Todo membro da clínica |
 | Criar ou editar tipos de atendimento | Dono e recepção (`@Roles`) |
 | Registrar ou remover ausência de um profissional | Dono, recepção e o **próprio** profissional (regra no `TimeOffService`, porque depende do registro) |
+
+## Prontuário
+
+- Quem escreve é sempre o usuário do token: o profissional vinculado a ele na clínica. Paciente, profissional e data da evolução vêm do atendimento, nunca do corpo.
+- Rascunho: só o autor edita, assina ou descarta. Assinado: imutável — a API responde 409 e um trigger no PostgreSQL recusa `UPDATE`/`DELETE` mesmo fora da API. Correção é por adendo (qualquer profissional da clínica, com autoria registrada).
+- Toda leitura e escrita entra em `clinical_access_logs` (append-only, também protegido por trigger); o dono vê a trilha em `GET /clinics/:clinicId/patients/:patientId/record/access-log`.
