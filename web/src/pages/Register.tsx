@@ -4,7 +4,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button } from '../components/ui/Button';
-import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
+import { Card, CardHeader, CardContent } from '../components/ui/Card';
+import { Logo } from '../components/layout/Logo';
 import { Input } from '../components/ui/Input';
 import { Label } from '../components/ui/Label';
 import { authService } from '../services/auth.service';
@@ -54,16 +55,16 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-900 px-4">
-      <Card className="w-full max-w-md">
+    <div className="flex min-h-screen items-center justify-center bg-canvas bg-[radial-gradient(60rem_30rem_at_top,var(--color-primary-100),transparent)] px-4 py-10 dark:bg-[radial-gradient(60rem_30rem_at_top,var(--color-primary-950),transparent)]">
+      <Card className="w-full max-w-md rounded-panel shadow-overlay">
         <CardHeader>
-          <CardTitle className="text-center">ZenFisio</CardTitle>
-          <p className="text-center text-sm text-slate-500 dark:text-slate-400 mt-2">Crie sua conta</p>
+          <Logo className="justify-center text-xl" />
+          <p className="text-center text-sm text-fg-subtle mt-2">Crie sua conta</p>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {error && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700 dark:bg-red-950 dark:border-red-800 dark:text-red-200">
+              <div className="rounded-control border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 dark:bg-danger-950 dark:border-danger-800 dark:text-danger-200">
                 {error}
               </div>
             )}
@@ -76,7 +77,7 @@ export function RegisterPage() {
                   placeholder="João"
                   {...register('firstName')}
                 />
-                {errors.firstName && <p className="text-xs text-red-600 dark:text-red-400">{errors.firstName.message}</p>}
+                {errors.firstName && <p className="text-xs text-danger-600 dark:text-danger-400">{errors.firstName.message}</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="lastName">Sobrenome</Label>
@@ -85,7 +86,7 @@ export function RegisterPage() {
                   placeholder="Silva"
                   {...register('lastName')}
                 />
-                {errors.lastName && <p className="text-xs text-red-600 dark:text-red-400">{errors.lastName.message}</p>}
+                {errors.lastName && <p className="text-xs text-danger-600 dark:text-danger-400">{errors.lastName.message}</p>}
               </div>
             </div>
 
@@ -97,7 +98,7 @@ export function RegisterPage() {
                 type="email"
                 {...register('email')}
               />
-              {errors.email && <p className="text-sm text-red-600 dark:text-red-400">{errors.email.message}</p>}
+              {errors.email && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.email.message}</p>}
             </div>
 
             <div className="space-y-2">
@@ -108,7 +109,7 @@ export function RegisterPage() {
                 type="password"
                 {...register('password')}
               />
-              {errors.password && <p className="text-sm text-red-600 dark:text-red-400">{errors.password.message}</p>}
+              {errors.password && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.password.message}</p>}
             </div>
 
             <div className="space-y-2">
@@ -119,17 +120,17 @@ export function RegisterPage() {
                 type="password"
                 {...register('confirmPassword')}
               />
-              {errors.confirmPassword && <p className="text-sm text-red-600 dark:text-red-400">{errors.confirmPassword.message}</p>}
+              {errors.confirmPassword && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.confirmPassword.message}</p>}
             </div>
 
-            <Button className="w-full" disabled={isLoading}>
+            <Button type="submit" size="lg" className="w-full" loading={isLoading}>
               {isLoading ? 'Cadastrando...' : 'Cadastrar'}
             </Button>
           </form>
 
-          <div className="mt-4 text-center text-sm text-slate-600 dark:text-slate-400">
+          <div className="mt-4 text-center text-sm text-fg-muted">
             Já tem uma conta?{' '}
-            <Link to="/login" className="text-blue-600 hover:underline dark:text-blue-400">
+            <Link to="/login" className="font-semibold text-primary-700 hover:underline dark:text-primary-400">
               Faça login
             </Link>
           </div>

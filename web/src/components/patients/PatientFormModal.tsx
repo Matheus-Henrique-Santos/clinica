@@ -117,7 +117,7 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
           <div className="space-y-2">
             <Label htmlFor="firstName">Nome</Label>
             <Input id="firstName" {...register('firstName')} />
-            {errors.firstName && <p className="text-sm text-red-600 dark:text-red-400">{errors.firstName.message}</p>}
+            {errors.firstName && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.firstName.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="lastName">Sobrenome</Label>
@@ -128,7 +128,7 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
         <div className="space-y-2">
           <Label htmlFor="email">Email (opcional)</Label>
           <Input id="email" type="email" placeholder="Deixe em branco se ainda não tiver" {...register('email')} />
-          {errors.email && <p className="text-sm text-red-600 dark:text-red-400">{errors.email.message}</p>}
+          {errors.email && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.email.message}</p>}
         </div>
 
         <div className="grid grid-cols-2 gap-4">

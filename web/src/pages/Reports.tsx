@@ -5,6 +5,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { useAuth } from '../hooks/useAuth';
 import { reportsService, downloadFile } from '../services/reports.service';
+import { PageHeader } from '../components/layout/PageHeader';
 
 export function ReportsPage() {
   const { user } = useAuth();
@@ -63,13 +64,8 @@ export function ReportsPage() {
   ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="flex items-center gap-3 mb-8">
-        <BarChart3 className="h-8 w-8 text-blue-600 dark:text-blue-400" />
-        <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-          Relatórios
-        </h1>
-      </div>
+    <div>
+      <PageHeader title="Relatórios" icon={BarChart3} />
 
       <Card className="mb-8">
         <CardHeader>
@@ -78,7 +74,7 @@ export function ReportsPage() {
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              <label className="block text-sm font-medium text-fg-muted mb-2">
                 Data Inicial
               </label>
               <Input
@@ -88,7 +84,7 @@ export function ReportsPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              <label className="block text-sm font-medium text-fg-muted mb-2">
                 Data Final
               </label>
               <Input
@@ -103,12 +99,12 @@ export function ReportsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {reports.map((report) => (
-          <Card key={report.id} className="hover:shadow-md transition-shadow">
+          <Card key={report.id} className="transition-shadow hover:shadow-lg">
             <CardContent className="pt-6">
-              <h3 className="font-semibold text-slate-900 dark:text-white mb-2">
+              <h3 className="font-semibold text-fg mb-2">
                 {report.title}
               </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+              <p className="text-sm text-fg-muted mb-6">
                 {report.description}
               </p>
               <div className="space-y-2">
@@ -121,7 +117,7 @@ export function ReportsPage() {
                   {loadingReport === `${report.id}-excel` ? (
                     <Loader className="h-4 w-4 mr-2 animate-spin" />
                   ) : (
-                    <Download className="h-4 w-4 mr-2" />
+                    <Download aria-hidden="true" />
                   )}
                   Excel
                 </Button>
@@ -134,7 +130,7 @@ export function ReportsPage() {
                   {loadingReport === `${report.id}-pdf` ? (
                     <Loader className="h-4 w-4 mr-2 animate-spin" />
                   ) : (
-                    <Download className="h-4 w-4 mr-2" />
+                    <Download aria-hidden="true" />
                   )}
                   PDF
                 </Button>

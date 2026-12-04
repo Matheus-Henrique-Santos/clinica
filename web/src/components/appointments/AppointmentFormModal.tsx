@@ -13,6 +13,7 @@ import { patientsService } from '../../services/patients.service';
 import { professionalsService } from '../../services/professionals.service';
 import { toast } from '../../store/toastStore';
 import type { Appointment } from '../../types';
+import { Select } from '../../components/ui/Select';
 
 const appointmentSchema = z.object({
   patientId: z.string().optional(),
@@ -134,10 +135,9 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, onS
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="patientId">Paciente (opcional)</Label>
-          <select
+          <Select
             id="patientId"
             {...register('patientId')}
-            className="w-full h-10 px-3 py-2 border border-slate-200 rounded-md text-sm dark:bg-slate-950 dark:border-slate-800"
           >
             <option value="">Sem paciente definido (ex: contato via WhatsApp)</option>
             {patients?.map((p) => (
@@ -145,15 +145,14 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, onS
                 {p.firstName} {p.lastName}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="professionalId">Profissional</Label>
-          <select
+          <Select
             id="professionalId"
             {...register('professionalId')}
-            className="w-full h-10 px-3 py-2 border border-slate-200 rounded-md text-sm dark:bg-slate-950 dark:border-slate-800"
           >
             <option value="">Selecione...</option>
             {professionals?.map((p) => (
@@ -161,25 +160,25 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, onS
                 {p.firstName} {p.lastName} — {p.specialty}
               </option>
             ))}
-          </select>
-          {errors.professionalId && <p className="text-sm text-red-600 dark:text-red-400">{errors.professionalId.message}</p>}
+          </Select>
+          {errors.professionalId && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.professionalId.message}</p>}
         </div>
 
         <div className="grid grid-cols-3 gap-4">
           <div className="space-y-2">
             <Label htmlFor="date">Data</Label>
             <Input id="date" type="date" {...register('date')} />
-            {errors.date && <p className="text-sm text-red-600 dark:text-red-400">{errors.date.message}</p>}
+            {errors.date && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.date.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="startTime">Horário</Label>
             <Input id="startTime" type="time" {...register('startTime')} />
-            {errors.startTime && <p className="text-sm text-red-600 dark:text-red-400">{errors.startTime.message}</p>}
+            {errors.startTime && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.startTime.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="durationMinutes">Duração (min)</Label>
             <Input id="durationMinutes" type="number" step={15} {...register('durationMinutes')} />
-            {errors.durationMinutes && <p className="text-sm text-red-600 dark:text-red-400">{errors.durationMinutes.message}</p>}
+            {errors.durationMinutes && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.durationMinutes.message}</p>}
           </div>
         </div>
 

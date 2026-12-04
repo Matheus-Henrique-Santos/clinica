@@ -11,7 +11,7 @@ import { EvolutionsPage } from './pages/Evolutions';
 import { ClinicSetupPage } from './pages/ClinicSetup';
 import { NotFoundPage } from './pages/NotFound';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
-import { Header } from './components/common/Header';
+import { AppShell } from './components/layout/AppShell';
 import { Toaster } from './components/ui/Toaster';
 import { useAuth } from './hooks/useAuth';
 
@@ -21,12 +21,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
 
   return isAuthenticated ? (
-    <>
-      <Header />
-      <main className="min-h-[calc(100vh-4rem)]">
-        {children}
-      </main>
-    </>
+    <AppShell>{children}</AppShell>
   ) : (
     <>{children}</>
   );

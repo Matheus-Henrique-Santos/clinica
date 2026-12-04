@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { FileText, Plus, Search, Trash2 } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
+import { PageHeader } from '../components/layout/PageHeader';
 import { Input } from '../components/ui/Input';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EvolutionFormModal } from '../components/evolutions/EvolutionFormModal';
@@ -11,6 +12,8 @@ import { evolutionsService } from '../services/evolutions.service';
 import { toast } from '../store/toastStore';
 import { UserRole } from '../types';
 import type { Evolution } from '../types';
+import { CardGridSkeleton } from '../components/ui/Skeleton';
+import { EmptyState } from '../components/ui/EmptyState';
 
 export function EvolutionsPage() {
   const { user } = useAuth();
@@ -67,26 +70,24 @@ export function EvolutionsPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3">
-          <FileText className="h-8 w-8 text-blue-600 dark:text-blue-400" />
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            Prontuários
-          </h1>
-        </div>
-        {canCreate && (
-          <Button onClick={openCreate}>
-            <Plus className="h-5 w-5 mr-2" />
-            Novo Prontuário
-          </Button>
-        )}
-      </div>
+    <div>
+      <PageHeader
+        title="Prontuários"
+        icon={FileText}
+        actions={
+          canCreate && (
+            <Button onClick={openCreate}>
+              <Plus aria-hidden="true" />
+              Novo Prontuário
+            </Button>
+          )
+        }
+      />
 
       <Card className="mb-6">
         <CardContent className="pt-6">
           <div className="relative">
-            <Search className="absolute left-3 top-3 h-5 w-5 text-slate-400" />
+            <Search className="absolute left-3 top-3 h-5 w-5 text-fg-subtle" />
             <Input
               placeholder="Buscar em achados, diagnóstico, tratamento..."
               value={searchQuery}
@@ -99,33 +100,25 @@ export function EvolutionsPage() {
 
       <div className="space-y-4">
         {isLoading ? (
-          <Card>
-            <CardContent className="pt-6">
-              <p className="text-center text-slate-600 dark:text-slate-400">Carregando prontuários...</p>
-            </CardContent>
-          </Card>
+          <CardGridSkeleton count={3} />
         ) : isError ? (
           <Card>
             <CardContent className="pt-6">
-              <p className="text-center text-red-600 dark:text-red-400">Erro ao carregar prontuários. Tente novamente.</p>
+              <p className="text-center text-danger-600 dark:text-danger-400">Erro ao carregar prontuários. Tente novamente.</p>
             </CardContent>
           </Card>
         ) : filteredEvolutions?.length === 0 ? (
-          <Card>
-            <CardContent className="pt-6">
-              <p className="text-center text-slate-600 dark:text-slate-400">Nenhum prontuário encontrado</p>
-            </CardContent>
-          </Card>
+          <EmptyState icon={FileText} title="Nenhum prontuário encontrado" description="Ajuste os filtros ou cadastre um novo registro." />
         ) : (
           filteredEvolutions?.map((evolution) => (
-            <Card key={evolution.id} className="hover:shadow-md transition-shadow">
+            <Card key={evolution.id} className="transition-shadow hover:shadow-lg">
               <CardContent className="pt-6">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1">
-                    <h3 className="font-semibold text-slate-900 dark:text-white mb-2">
+                    <h3 className="font-semibold text-fg mb-2">
                       Consulta em {new Date(evolution.evolutionDate).toLocaleDateString('pt-BR')}
                     </h3>
-                    <div className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
+                    <div className="space-y-2 text-sm text-fg-muted">
                       {evolution.findings && (
                         <p><strong>Achados:</strong> {evolution.findings.substring(0, 200)}</p>
                       )}
@@ -148,7 +141,7 @@ export function EvolutionsPage() {
                         onClick={() => setDeletingEvolution(evolution)}
                         aria-label="Excluir prontuário"
                       >
-                        <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                        <Trash2 className="h-4 w-4 text-danger-600 dark:text-danger-400" />
                       </Button>
                     </div>
                   )}

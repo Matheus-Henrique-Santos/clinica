@@ -14,7 +14,7 @@ export function ProtectedRoute({ children, requireClinic = true }: ProtectedRout
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <p className="text-slate-600 dark:text-slate-400">Carregando...</p>
+          <p className="text-fg-muted">Carregando...</p>
         </div>
       </div>
     );
