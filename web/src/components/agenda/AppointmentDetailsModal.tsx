@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { CalendarClock, NotebookPen, Stethoscope, UserRound } from 'lucide-react';
+import { CalendarClock, NotebookPen, Repeat, Stethoscope, UserRound } from 'lucide-react';
+import { Input } from '../ui/Input';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { AppointmentStatus } from '../../types';
 import type { Appointment } from '../../types';
-import { isMovable, statusLabels, statusTones } from './agendaModel';
+import { apiErrorMessage, isMovable, statusLabels, statusTones } from './agendaModel';
 
 interface StatusAction {
   label: string;
@@ -29,6 +30,9 @@ export interface AppointmentDetailsModalProps {
   onClose: () => void;
   onEdit: (appointment: Appointment) => void;
   onChangeStatus: (appointment: Appointment, status: AppointmentStatus) => Promise<void>;
+  /** Package actions: this session and every later open one. */
+  onCancelFollowing?: (appointment: Appointment) => Promise<void>;
+  onRescheduleFollowing?: (appointment: Appointment, startTime: string) => Promise<void>;
 }
 
 function formatRange(appointment: Appointment): string {
@@ -46,9 +50,29 @@ export function AppointmentDetailsModal({
   onClose,
   onEdit,
   onChangeStatus,
+  onCancelFollowing,
+  onRescheduleFollowing,
 }: AppointmentDetailsModalProps) {
   const [pending, setPending] = useState<AppointmentStatus | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [seriesMode, setSeriesMode] = useState<'cancel' | 'move' | null>(null);
+  const [newTime, setNewTime] = useState('');
+  const [seriesBusy, setSeriesBusy] = useState(false);
+  const [seriesError, setSeriesError] = useState<string | null>(null);
+
+  const runSeries = async (action: () => Promise<void>) => {
+    setSeriesBusy(true);
+    setSeriesError(null);
+    try {
+      await action();
+      setSeriesMode(null);
+    } catch (error) {
+      // Inside the dialog: a toast behind it would not be announced.
+      setSeriesError(apiErrorMessage(error));
+    } finally {
+      setSeriesBusy(false);
+    }
+  };
 
   const run = async (status: AppointmentStatus) => {
     if (!appointment) return;
@@ -63,6 +87,8 @@ export function AppointmentDetailsModal({
 
   const close = () => {
     setConfirmCancel(false);
+    setSeriesMode(null);
+    setSeriesError(null);
     onClose();
   };
 
@@ -105,6 +131,63 @@ export function AppointmentDetailsModal({
             </div>
           )}
         </dl>
+
+        {appointment.seriesId && open && onCancelFollowing && onRescheduleFollowing && (
+          <section aria-label="Pacote de sessões" className="rounded-control border border-line bg-surface-muted/60 p-3">
+            <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-fg">
+              <Repeat className="size-4 text-primary-600 dark:text-primary-400" aria-hidden="true" />
+              Faz parte de um pacote de sessões
+            </p>
+            {seriesError && (
+              <p role="alert" className="mb-2 text-sm text-danger-700 dark:text-danger-300">
+                {seriesError}
+              </p>
+            )}
+            {seriesMode === 'cancel' ? (
+              <div className="space-y-2">
+                <p className="text-sm text-danger-800 dark:text-danger-200">Cancelar esta sessão e todas as seguintes ainda em aberto?</p>
+                <div className="flex justify-end gap-2">
+                  <Button variant="ghost" size="sm" onClick={() => setSeriesMode(null)} disabled={seriesBusy}>
+                    Voltar
+                  </Button>
+                  <Button variant="danger" size="sm" loading={seriesBusy} onClick={() => runSeries(() => onCancelFollowing(appointment))}>
+                    Cancelar as seguintes
+                  </Button>
+                </div>
+              </div>
+            ) : seriesMode === 'move' ? (
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newTime) void runSeries(() => onRescheduleFollowing(appointment, newTime));
+                }}
+              >
+                <div className="w-32">
+                  <label htmlFor="series-new-time" className="mb-1 block text-xs font-medium text-fg-muted">
+                    Novo horário
+                  </label>
+                  <Input id="series-new-time" type="time" step={300} required value={newTime} onChange={(e) => setNewTime(e.target.value)} />
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => setSeriesMode(null)} disabled={seriesBusy}>
+                  Voltar
+                </Button>
+                <Button type="submit" size="sm" loading={seriesBusy} disabled={!newTime}>
+                  Remarcar as seguintes
+                </Button>
+              </form>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => setSeriesMode('move')}>
+                  Mudar horário desta e das seguintes
+                </Button>
+                <Button variant="danger-soft" size="sm" onClick={() => setSeriesMode('cancel')}>
+                  Cancelar esta e as seguintes
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
 
         {confirmCancel ? (
           <div role="group" aria-label="Confirmar cancelamento" className="rounded-control border border-danger-200 bg-danger-50 p-3 dark:border-danger-800 dark:bg-danger-950">

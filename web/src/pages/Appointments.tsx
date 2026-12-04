@@ -43,6 +43,7 @@ import { appointmentsService } from '../services/appointments.service';
 import { patientsService } from '../services/patients.service';
 import { professionalsService } from '../services/professionals.service';
 import { scheduleService } from '../services/schedule.service';
+import { seriesService } from '../services/series.service';
 import { toast } from '../store/toastStore';
 import { AppointmentStatus } from '../types';
 import type { Appointment } from '../types';
@@ -425,6 +426,18 @@ export function AppointmentsPage() {
           setFormOpen(true);
         }}
         onChangeStatus={changeStatus}
+        onCancelFollowing={async (appointment) => {
+          const { cancelled } = await seriesService.cancelFollowing(clinicId, appointment.seriesId!, appointment.id);
+          toast.success(`${cancelled} sessões canceladas`);
+          setDetails(null);
+          refresh();
+        }}
+        onRescheduleFollowing={async (appointment, startTime) => {
+          const { moved } = await seriesService.rescheduleFollowing(clinicId, appointment.seriesId!, appointment.id, startTime);
+          toast.success(`${moved} sessões remarcadas para ${startTime}`);
+          setDetails(null);
+          refresh();
+        }}
       />
 
       <AppointmentFormModal

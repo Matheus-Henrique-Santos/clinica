@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { useController, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, Sparkles } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, Repeat, Sparkles } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
@@ -12,11 +12,13 @@ import { Select } from '../ui/Select';
 import { Textarea } from '../ui/Textarea';
 import { PatientPicker } from '../agenda/PatientPicker';
 import { FreeSlotPicker } from '../agenda/FreeSlotPicker';
+import { SeriesPanel } from '../agenda/SeriesPanel';
 import { apiErrorMessage, localDate, localTime, personName } from '../agenda/agendaModel';
 import { appointmentsService } from '../../services/appointments.service';
 import { patientsService } from '../../services/patients.service';
 import { professionalsService } from '../../services/professionals.service';
 import { scheduleService } from '../../services/schedule.service';
+import { seriesService, type SeriesRule } from '../../services/series.service';
 import { toast } from '../../store/toastStore';
 import type { Appointment } from '../../types';
 
@@ -82,6 +84,10 @@ function initialValues(appointment?: Appointment | null, draft?: AppointmentDraf
 export function AppointmentFormModal({ open, onClose, clinicId, appointment, draft, onSuccess }: AppointmentFormModalProps) {
   const isEditing = !!appointment;
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [repeat, setRepeat] = useState(false);
+  const [weekdays, setWeekdays] = useState<number[]>([]);
+  const [sessions, setSessions] = useState(10);
+  const queryClient = useQueryClient();
 
   const { data: patients = [] } = useQuery({
     queryKey: ['patients', clinicId],
@@ -118,6 +124,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
     if (open) {
       reset(initialValues(appointment, draft));
       setSubmitError(null);
+      setRepeat(false);
     }
   }, [open, appointment, draft, reset]);
 
@@ -132,6 +139,35 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
   const today = localDate(new Date());
   const selectedStart = date && startTime ? new Date(`${date}T${startTime}:00`).toISOString() : undefined;
 
+  const duration = Number(durationMinutes);
+  const seriesRule: SeriesRule | null =
+    repeat && professionalId && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(startTime) &&
+    weekdays.length > 0 && sessions >= 1 && sessions <= 60 && (!!appointmentTypeId || (duration >= 5 && duration % 5 === 0))
+      ? {
+          professionalId,
+          patientId: patientField.value || undefined,
+          appointmentTypeId: appointmentTypeId || undefined,
+          durationMinutes: appointmentTypeId ? undefined : duration,
+          startDate: date,
+          startTime,
+          weekdays,
+          sessions,
+        }
+      : null;
+  const seriesPreview = useQuery({
+    queryKey: ['series-preview', clinicId, seriesRule],
+    queryFn: () => seriesService.preview(clinicId, seriesRule!),
+    enabled: open && !!clinicId && !!seriesRule,
+  });
+
+  const toggleRepeat = (on: boolean) => {
+    setRepeat(on);
+    if (on && weekdays.length === 0 && date) {
+      const [y, m, d] = date.split('-').map(Number);
+      setWeekdays([new Date(y, m - 1, d).getDay()]);
+    }
+  };
+
   const onTypeChange = (typeId: string) => {
     setValue('appointmentTypeId', typeId);
     const type = appointmentTypes.find((t) => t.id === typeId);
@@ -142,6 +178,28 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
 
   const onSubmit = async (data: AppointmentFormData) => {
     setSubmitError(null);
+    if (repeat) {
+      const planned = seriesPreview.data?.occurrences.filter((o) => o.status === 'scheduled') ?? [];
+      if (!seriesRule || planned.length === 0) {
+        setSubmitError('Nenhuma sessão cabe com esses dias e horário. Ajuste e confira a prévia.');
+        return;
+      }
+      try {
+        await seriesService.create(clinicId, {
+          ...seriesRule,
+          notes: data.notes || undefined,
+          expectedStarts: planned.map((o) => o.start),
+        });
+        toast.success(`${planned.length} sessões agendadas`);
+        onSuccess();
+        onClose();
+      } catch (error) {
+        setSubmitError(apiErrorMessage(error));
+        // The agenda changed: show the fresh preview to confirm again.
+        void queryClient.invalidateQueries({ queryKey: ['series-preview', clinicId] });
+      }
+      return;
+    }
     const start = new Date(`${data.date}T${data.startTime}:00`);
     const end = new Date(start.getTime() + data.durationMinutes * 60000);
     // On edit, an emptied field is sent as null so the API clears it.
@@ -232,24 +290,53 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
           </Field>
         </div>
 
-        <section aria-labelledby="free-slots-title" className="rounded-card border border-line bg-surface-muted/60 p-4">
-          <h3 id="free-slots-title" className="mb-3 flex items-center gap-2 text-sm font-semibold text-fg">
-            <Sparkles className="size-4 text-primary-600 dark:text-primary-400" aria-hidden="true" />
-            Próximos horários livres
-          </h3>
-          <FreeSlotPicker
-            clinicId={clinicId}
-            professionalId={professionalId}
-            appointmentTypeId={appointmentTypeId || undefined}
-            durationMinutes={Number(durationMinutes) || undefined}
-            from={date && date > today ? date : today}
-            selectedStart={selectedStart}
-            onPick={(slot) => {
-              setValue('date', slot.date, { shouldValidate: true });
-              setValue('startTime', slot.time, { shouldValidate: true });
-            }}
-          />
-        </section>
+        {!isEditing && (
+          <label className="flex cursor-pointer items-center gap-3 rounded-card border border-line px-4 py-3 text-sm hover:bg-surface-muted">
+            <input type="checkbox" className="size-4 accent-primary-700" checked={repeat} onChange={(e) => toggleRepeat(e.target.checked)} />
+            <Repeat className="size-4 text-primary-600 dark:text-primary-400" aria-hidden="true" />
+            <span>
+              <span className="font-semibold text-fg">Repetir em pacote de sessões</span>
+              <span className="block text-xs text-fg-subtle">Ex.: 10 sessões, segundas e quartas no mesmo horário.</span>
+            </span>
+          </label>
+        )}
+
+        {repeat ? (
+          <section aria-labelledby="series-title" className="rounded-card border border-line bg-surface-muted/60 p-4">
+            <h3 id="series-title" className="mb-3 flex items-center gap-2 text-sm font-semibold text-fg">
+              <Repeat className="size-4 text-primary-600 dark:text-primary-400" aria-hidden="true" />
+              Pacote a partir da data escolhida
+            </h3>
+            <SeriesPanel
+              weekdays={weekdays}
+              onWeekdaysChange={setWeekdays}
+              sessions={sessions}
+              onSessionsChange={setSessions}
+              preview={seriesRule ? seriesPreview.data : undefined}
+              isLoading={!!seriesRule && seriesPreview.isLoading}
+              error={seriesPreview.isError ? apiErrorMessage(seriesPreview.error) : !professionalId ? 'Escolha o profissional para ver a prévia.' : undefined}
+            />
+          </section>
+        ) : (
+          <section aria-labelledby="free-slots-title" className="rounded-card border border-line bg-surface-muted/60 p-4">
+            <h3 id="free-slots-title" className="mb-3 flex items-center gap-2 text-sm font-semibold text-fg">
+              <Sparkles className="size-4 text-primary-600 dark:text-primary-400" aria-hidden="true" />
+              Próximos horários livres
+            </h3>
+            <FreeSlotPicker
+              clinicId={clinicId}
+              professionalId={professionalId}
+              appointmentTypeId={appointmentTypeId || undefined}
+              durationMinutes={Number(durationMinutes) || undefined}
+              from={date && date > today ? date : today}
+              selectedStart={selectedStart}
+              onPick={(slot) => {
+                setValue('date', slot.date, { shouldValidate: true });
+                setValue('startTime', slot.time, { shouldValidate: true });
+              }}
+            />
+          </section>
+        )}
 
         <Field label="Observações" error={errors.notes?.message}>
           <Textarea id="notes" rows={2} placeholder="Ex.: agendado pelo WhatsApp, trazer exames…" {...register('notes')} />
@@ -260,7 +347,11 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
             Cancelar
           </Button>
           <Button type="submit" loading={isSubmitting}>
-            {isEditing ? 'Salvar alterações' : 'Agendar'}
+            {isEditing
+              ? 'Salvar alterações'
+              : repeat && seriesPreview.data
+                ? `Agendar ${seriesPreview.data.scheduled} sessões`
+                : 'Agendar'}
           </Button>
         </div>
       </form>

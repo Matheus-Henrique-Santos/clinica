@@ -94,6 +94,8 @@ export interface Appointment {
   patientId?: string;
   roomId?: string;
   appointmentTypeId?: string | null;
+  /** Package of sessions this one belongs to. */
+  seriesId?: string | null;
   startTime: Date;
   endTime: Date;
   status: AppointmentStatus;
