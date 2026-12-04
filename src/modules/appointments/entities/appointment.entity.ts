@@ -68,11 +68,10 @@ export class Appointment {
   @Column({ nullable: true })
   healthInsuranceCode: string;
 
-  @Column({ default: false })
-  isRecurring: boolean;
-
-  @Column({ nullable: true })
-  recurringPattern: string; // 'weekly', 'biweekly', etc
+  /** Package this session belongs to, if booked as part of one. */
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  seriesId: string | null;
 
   @Column({ default: false })
   emailReminderSent: boolean;

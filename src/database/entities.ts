@@ -3,6 +3,7 @@ import { Clinic } from '../modules/clinics/entities/clinic.entity';
 import { Professional } from '../modules/professionals/entities/professional.entity';
 import { Patient } from '../modules/patients/entities/patient.entity';
 import { Appointment } from '../modules/appointments/entities/appointment.entity';
+import { AppointmentSeries } from '../modules/appointments/entities/appointment-series.entity';
 import { Evolution } from '../modules/evolution/entities/evolution.entity';
 import { ClinicHoliday } from '../modules/holidays/entities/clinic-holiday.entity';
 import { AppointmentType } from '../modules/availability/entities/appointment-type.entity';
@@ -18,6 +19,7 @@ export const entities = [
   Professional,
   Patient,
   Appointment,
+  AppointmentSeries,
   Evolution,
   ClinicHoliday,
   AppointmentType,

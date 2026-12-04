@@ -190,13 +190,51 @@ export class AvailabilityService {
       timeZone,
       from,
       to,
-      excludeAppointmentId: booking.excludeAppointmentId,
+      excludeAppointmentIds: booking.excludeAppointmentId
+        ? [booking.excludeAppointmentId]
+        : [],
     });
 
     const violation = bookingViolation(context, slot);
     if (violation) {
       throw toHttpError(violation);
     }
+  }
+
+  /**
+   * Rules for one professional over [from, to] (clinic's local dates), for
+   * callers that book several sessions at once. Call inside the booking
+   * transaction after {@link lockProfessionalAgenda}.
+   */
+  async contextFor(
+    manager: EntityManager,
+    clinicId: string,
+    professionalId: string,
+    period: {
+      from: CalendarDate;
+      to: CalendarDate;
+      excludeAppointmentIds?: string[];
+    },
+  ): Promise<AvailabilityContext> {
+    const timeZone = await this.timeZone(manager, clinicId);
+    const professional = await this.professional(
+      manager,
+      clinicId,
+      professionalId,
+    );
+    return this.context(manager, clinicId, professional, {
+      ...period,
+      timeZone,
+    });
+  }
+
+  /** Session length from an appointment type or an explicit duration. */
+  async durationFor(
+    manager: EntityManager,
+    clinicId: string,
+    query: Pick<AvailabilityQuery, 'appointmentTypeId' | 'durationMinutes'>,
+  ): Promise<number> {
+    return this.duration(manager, clinicId, query as AvailabilityQuery);
   }
 
   private async context(
@@ -207,7 +245,7 @@ export class AvailabilityService {
       timeZone: string;
       from: CalendarDate;
       to: CalendarDate;
-      excludeAppointmentId?: string;
+      excludeAppointmentIds?: string[];
     },
   ): Promise<AvailabilityContext> {
     const { timeZone, from, to } = period;
@@ -246,9 +284,9 @@ export class AvailabilityService {
             .andWhere('a.endTime > :rangeStart', { rangeStart }),
         ),
       );
-    if (period.excludeAppointmentId) {
-      busyQuery.andWhere('a.id != :excludeId', {
-        excludeId: period.excludeAppointmentId,
+    if (period.excludeAppointmentIds?.length) {
+      busyQuery.andWhere('a.id NOT IN (:...excludeIds)', {
+        excludeIds: period.excludeAppointmentIds,
       });
     }
     const busy = await busyQuery.getMany();

@@ -3,7 +3,6 @@ import {
   IsOptional,
   IsString,
   IsNumber,
-  IsBoolean,
   Min,
   ValidateIf,
 } from 'class-validator';
@@ -48,12 +47,4 @@ export class CreateAppointmentDto {
   @IsOptional()
   @IsString()
   healthInsuranceCode?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  isRecurring?: boolean;
-
-  @IsOptional()
-  @IsString()
-  recurringPattern?: string;
 }

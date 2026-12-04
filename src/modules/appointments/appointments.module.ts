@@ -7,15 +7,23 @@ import { AppointmentsController } from './controllers/appointments/appointments.
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AvailabilityModule } from '../availability/availability.module';
 import { AppointmentType } from '../availability/entities/appointment-type.entity';
+import { AppointmentSeries } from './entities/appointment-series.entity';
+import { AppointmentSeriesService } from './services/series/appointment-series.service';
+import { AppointmentSeriesController } from './controllers/series/appointment-series.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Appointment, Patient, AppointmentType]),
+    TypeOrmModule.forFeature([
+      Appointment,
+      AppointmentSeries,
+      Patient,
+      AppointmentType,
+    ]),
     NotificationsModule,
     AvailabilityModule,
   ],
-  providers: [AppointmentsService],
-  controllers: [AppointmentsController],
+  providers: [AppointmentsService, AppointmentSeriesService],
+  controllers: [AppointmentsController, AppointmentSeriesController],
   exports: [AppointmentsService],
 })
 export class AppointmentsModule {}
