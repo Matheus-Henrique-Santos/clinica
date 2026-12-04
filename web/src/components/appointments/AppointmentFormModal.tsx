@@ -144,10 +144,12 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
     setSubmitError(null);
     const start = new Date(`${data.date}T${data.startTime}:00`);
     const end = new Date(start.getTime() + data.durationMinutes * 60000);
+    // On edit, an emptied field is sent as null so the API clears it.
+    const empty = isEditing ? null : undefined;
     const payload = {
-      patientId: data.patientId || undefined,
+      patientId: data.patientId || empty,
       professionalId: data.professionalId,
-      appointmentTypeId: data.appointmentTypeId || undefined,
+      appointmentTypeId: data.appointmentTypeId || empty,
       startTime: start,
       endTime: end,
       notes: data.notes || undefined,
@@ -206,7 +208,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
                 ))}
             </Select>
           </Field>
-          <Field label="Tipo de atendimento" hint={selectedType ? `${selectedType.durationMinutes} minutos` : undefined}>
+          <Field label="Tipo de atendimento" hint={selectedType ? `Duração padrão: ${selectedType.durationMinutes} minutos` : undefined}>
             <Select id="appointmentTypeId" value={appointmentTypeId} onChange={(e) => onTypeChange(e.target.value)}>
               <option value="">Duração personalizada</option>
               {activeTypes.map((t) => (
@@ -226,7 +228,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
             <Input id="startTime" type="time" step={300} {...register('startTime')} />
           </Field>
           <Field label="Duração (min)" required error={errors.durationMinutes?.message} className="col-span-2 sm:col-span-1">
-            <Input id="durationMinutes" type="number" min={5} max={480} step={5} readOnly={!!selectedType} {...register('durationMinutes')} />
+            <Input id="durationMinutes" type="number" min={5} max={480} step={5} {...register('durationMinutes')} />
           </Field>
         </div>
 

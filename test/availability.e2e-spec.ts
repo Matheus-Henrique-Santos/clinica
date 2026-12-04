@@ -533,6 +533,41 @@ describe('Availability (e2e)', () => {
       ]);
     });
 
+    it('clears the patient of a booking when the agenda sends null', async () => {
+      const patient = await t
+        .http()
+        .post(`/clinics/${clinic}/patients`)
+        .set(auth(owner))
+        .send({ firstName: 'Paciente', lastName: 'Agenda' })
+        .expect(201);
+      const booked = await t
+        .http()
+        .post(`/clinics/${clinic}/appointments`)
+        .set(auth(owner))
+        .send({
+          professionalId: solo.id,
+          patientId: (patient.body as { id: string }).id,
+          startTime: '2027-04-07T11:00:00.000Z',
+          endTime: '2027-04-07T12:00:00.000Z',
+        })
+        .expect(201);
+      const id = (booked.body as { id: string }).id;
+
+      await t
+        .http()
+        .put(`/clinics/${clinic}/appointments/${id}`)
+        .set(auth(owner))
+        .send({ patientId: null })
+        .expect(200);
+
+      const after = await t
+        .http()
+        .get(`/clinics/${clinic}/appointments/${id}`)
+        .set(auth(owner))
+        .expect(200);
+      expect((after.body as { patientId: string | null }).patientId).toBeNull();
+    });
+
     it('rejects half-open, inverted or oversized windows', async () => {
       await list({ startDate: '2027-04-05T00:00:00.000Z' }).expect(400);
       await list({

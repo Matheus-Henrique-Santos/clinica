@@ -82,7 +82,12 @@ export function PatientPicker({ id, patients, value, onChange, ...aria }: Patien
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        onBlur={() => {
+          // Text that was not picked from the list is discarded, never kept
+          // on screen looking like a chosen patient.
+          setOpen(false);
+          setQuery('');
+        }}
         onKeyDown={onKeyDown}
         {...aria}
       />

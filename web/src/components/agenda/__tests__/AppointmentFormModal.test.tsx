@@ -114,6 +114,39 @@ describe('AppointmentFormModal', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('clears the patient of an existing booking and keeps a custom duration', async () => {
+    const update = vi.spyOn(appointmentsService, 'update').mockResolvedValue({} as Appointment);
+    renderForm({
+      appointment: {
+        id: 'a-1',
+        clinicId: 'c',
+        professionalId: 'pro-1',
+        patientId: 'pat-1',
+        appointmentTypeId: 'type-1',
+        startTime: new Date(2027, 2, 2, 8, 0),
+        endTime: new Date(2027, 2, 2, 9, 20),
+        status: 'confirmed',
+        isActive: true,
+        createdAt: new Date(),
+      },
+    });
+
+    const duration = screen.getByLabelText(/Duração/);
+    expect(duration).toHaveValue(80);
+    expect(duration).not.toHaveAttribute('readonly');
+
+    await screen.findByRole('option', { name: 'Pilates em grupo' });
+    expect(screen.getByRole('combobox', { name: 'Paciente' })).toHaveValue('João Araújo');
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(update).toHaveBeenCalledWith(
+      'c',
+      'a-1',
+      expect.objectContaining({ patientId: null, appointmentTypeId: 'type-1', endTime: new Date(2027, 2, 2, 9, 20) }),
+    );
+  });
+
   it('has no accessibility violations', async () => {
     renderForm({ draft: { start: new Date(2027, 2, 1, 9, 0), professionalId: 'pro-1' } });
     await screen.findByRole('group', { name: /abr/ });

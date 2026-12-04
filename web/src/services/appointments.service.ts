@@ -5,9 +5,10 @@ import { AppointmentStatus } from '../types';
 interface CreateAppointmentPayload {
   clinicId: string;
   professionalId: string;
-  patientId?: string;
+  /** `null` clears the field on update. */
+  patientId?: string | null;
   roomId?: string;
-  appointmentTypeId?: string;
+  appointmentTypeId?: string | null;
   startTime: Date;
   endTime: Date;
   notes?: string;

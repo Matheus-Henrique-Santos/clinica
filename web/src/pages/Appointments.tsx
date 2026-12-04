@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
@@ -21,6 +21,7 @@ import { Card } from '../components/ui/Card';
 import { Select } from '../components/ui/Select';
 import { AppointmentFormModal, type AppointmentDraft } from '../components/appointments/AppointmentFormModal';
 import { AppointmentDetailsModal } from '../components/agenda/AppointmentDetailsModal';
+import { reschedule } from '../components/agenda/reschedule';
 import {
   apiErrorMessage,
   businessHoursOf,
@@ -55,6 +56,8 @@ const VIEWS: { id: AgendaView; label: string }[] = [
   { id: 'dayGridMonth', label: 'Mês' },
   { id: 'listWeek', label: 'Lista' },
 ];
+
+const SLOT_MINUTES = 30;
 
 const HIDDEN_BY_DEFAULT: ReadonlySet<AppointmentStatus> = new Set([AppointmentStatus.CANCELLED]);
 
@@ -115,7 +118,10 @@ export function AppointmentsPage() {
         professionalId: professionalFilter || undefined,
       }),
     enabled: !!clinicId && !!range,
-    placeholderData: (previous) => previous,
+    // Keep the grid while paging dates, but never show (and let someone
+    // drag) another professional's bookings while a new filter loads.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey.at(-1) === professionalFilter ? previous : undefined,
   });
 
   const { data: holidays = [] } = useQuery({
@@ -184,13 +190,6 @@ export function AppointmentsPage() {
     queryClient.invalidateQueries({ queryKey: ['availability', clinicId] });
   }, [queryClient, clinicId]);
 
-  const move = useMutation({
-    mutationFn: ({ id, start, end }: { id: string; start: Date; end: Date }) =>
-      appointmentsService.update(clinicId, id, { startTime: start, endTime: end }),
-    onSuccess: () => toast.success('Agendamento remarcado'),
-    onSettled: refresh,
-  });
-
   const api = () => calendarRef.current?.getApi();
 
   const openNew = (next: AppointmentDraft | null) => {
@@ -202,11 +201,16 @@ export function AppointmentsPage() {
   const onSelect = (info: DateSelectArg) => {
     api()?.unselect();
     if (info.allDay) {
-      // A click on a month cell zooms into that day.
-      api()?.changeView('timeGridDay', info.start);
+      // A click on a month cell zooms into that day; the all-day row of the
+      // time grid is only for holiday labels.
+      if (info.view.type === 'dayGridMonth') {
+        api()?.changeView('timeGridDay', info.start);
+      }
       return;
     }
-    openNew({ start: info.start, end: info.end, professionalId: professionalFilter || undefined });
+    // A single click selects one 30-minute slot: keep the default duration.
+    const dragged = info.end.getTime() - info.start.getTime() > SLOT_MINUTES * 60_000;
+    openNew({ start: info.start, end: dragged ? info.end : undefined, professionalId: professionalFilter || undefined });
   };
 
   const onEventClick = (info: EventClickArg) => {
@@ -216,19 +220,14 @@ export function AppointmentsPage() {
     }
   };
 
-  const onEventChange = (info: EventChangeArg) => {
-    const { event, revert } = info;
-    if (!event.start || !event.end) {
-      revert();
-      return;
-    }
-    move.mutate(
-      { id: event.id, start: event.start, end: event.end },
+  const onEventChange = ({ event, revert }: EventChangeArg) => {
+    void reschedule(
+      { id: event.id, start: event.start, end: event.end, revert },
       {
-        onError: (error) => {
-          revert();
-          toast.error('Não foi possível remarcar', apiErrorMessage(error));
-        },
+        update: (id, start, end) => appointmentsService.update(clinicId, id, { startTime: start, endTime: end }),
+        onSuccess: () => toast.success('Agendamento remarcado'),
+        onError: (message) => toast.error('Não foi possível remarcar', message),
+        onSettled: refresh,
       },
     );
   };
@@ -400,6 +399,7 @@ export function AppointmentsPage() {
             selectMirror
             editable
             eventDurationEditable
+            eventInteractive
             selectAllow={(span) => span.allDay || !touchesClosedDay(span.start, span.end, closed)}
             eventAllow={(span) => !touchesClosedDay(span.start, span.end, closed)}
             select={onSelect}

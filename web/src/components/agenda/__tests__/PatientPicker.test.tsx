@@ -56,6 +56,16 @@ describe('PatientPicker', () => {
     expect(onChange).toHaveBeenLastCalledWith('');
   });
 
+  it('discards typed text that was not picked', async () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const input = screen.getByRole('combobox');
+    await userEvent.type(input, 'Fulano sem cadastro');
+    await userEvent.tab();
+    expect(input).toHaveValue('');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('closes only the list on Escape', async () => {
     const outer = vi.fn();
     render(

@@ -86,6 +86,15 @@ describe('AppointmentsPage', () => {
     expect(within(dialog).getByText('Confirmado')).toBeInTheDocument();
   });
 
+  it('lets keyboard users reach and open an appointment', async () => {
+    renderPage();
+    const event = (await screen.findByText('João Araújo')).closest('.fc-event') as HTMLElement;
+    expect(event).toHaveAttribute('tabindex', '0');
+    event.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('dialog', { name: 'João Araújo' })).toBeInTheDocument();
+  });
+
   it('switches views and filters by professional', async () => {
     renderPage();
     await screen.findByText('João Araújo');
