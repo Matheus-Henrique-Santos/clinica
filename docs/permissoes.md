@@ -1,0 +1,28 @@
+# Papéis e permissões
+
+As permissões são definidas em `src/modules/auth/casl/abilities.factory.ts` (CASL, `MongoAbility`) e cobertas por `abilities.factory.spec.ts`. O isolamento entre clínicas é garantido em duas camadas: `ClinicMembershipGuard` nas rotas `/clinics/:clinicId/...` e filtro por `clinicId` em todas as consultas dos serviços.
+
+| Papel | Pode |
+| --- | --- |
+| `admin` | Tudo (operação da plataforma) |
+| `clinic_owner` | Criar clínica; ler/alterar/excluir só a clínica de que é dono; gerenciar profissionais, pacientes e agenda da própria clínica |
+| `professional` | Ler a clínica, pacientes e agenda da clínica; alterar só os próprios agendamentos e o próprio cadastro; ler evoluções da clínica |
+| `receptionist` | Ler a clínica e os profissionais; gerenciar pacientes e agenda; **não** acessa evoluções (prontuário) |
+| `patient` | Ler e alterar o próprio cadastro; ler os próprios agendamentos e evoluções |
+
+## Como o papel é atribuído
+
+1. `POST /auth/register` sempre cria `patient` — o corpo da requisição não aceita `role` (o `ValidationPipe` recusa campos extras com 400).
+2. Quem cria uma clínica (`POST /clinics`) passa a ser `clinic_owner` dela.
+3. Profissionais e pacientes cadastrados pela clínica recebem conta vinculada àquela clínica.
+
+## Usando em um controller
+
+```ts
+@UseGuards(JwtAuthGuard, CaslGuard)
+@CheckAbility({
+  action: 'update',
+  subject: 'Clinic',
+  getSubject: (req) => subject('Clinic', { ownerUserId: req.user?.id }),
+})
+```
