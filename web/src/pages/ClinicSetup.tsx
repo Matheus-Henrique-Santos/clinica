@@ -47,21 +47,21 @@ export function ClinicSetupPage() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-900 px-4">
-      <Card className="w-full max-w-md">
+    <div className="flex min-h-screen items-center justify-center bg-canvas bg-[radial-gradient(60rem_30rem_at_top,var(--color-primary-100),transparent)] px-4 py-10 dark:bg-[radial-gradient(60rem_30rem_at_top,var(--color-primary-950),transparent)]">
+      <Card className="w-full max-w-md rounded-panel shadow-overlay">
         <CardHeader>
-          <div className="flex items-center gap-3 justify-center mb-2">
-            <Building2 className="h-8 w-8 text-blue-600 dark:text-blue-400" />
+          <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300">
+            <Building2 className="size-6" aria-hidden="true" />
           </div>
           <CardTitle className="text-center">Crie sua clínica</CardTitle>
-          <p className="text-center text-sm text-slate-500 dark:text-slate-400 mt-2">
+          <p className="text-center text-sm text-fg-subtle mt-2">
             Só o nome é obrigatório — o restante você pode completar depois.
           </p>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {error && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700 dark:bg-red-950 dark:border-red-800 dark:text-red-200">
+              <div className="rounded-control border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 dark:bg-danger-950 dark:border-danger-800 dark:text-danger-200">
                 {error}
               </div>
             )}
@@ -69,13 +69,13 @@ export function ClinicSetupPage() {
             <div className="space-y-2">
               <Label htmlFor="name">Nome da clínica</Label>
               <Input id="name" placeholder="Clínica ZenFisio" {...register('name')} />
-              {errors.name && <p className="text-sm text-red-600 dark:text-red-400">{errors.name.message}</p>}
+              {errors.name && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.name.message}</p>}
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input id="email" type="email" {...register('email')} />
-              {errors.email && <p className="text-sm text-red-600 dark:text-red-400">{errors.email.message}</p>}
+              {errors.email && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.email.message}</p>}
             </div>
 
             <div className="space-y-2">
@@ -88,7 +88,7 @@ export function ClinicSetupPage() {
               <Input id="address" {...register('address')} />
             </div>
 
-            <Button className="w-full" disabled={isSubmitting}>
+            <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
               {isSubmitting ? 'Criando...' : 'Criar clínica'}
             </Button>
           </form>

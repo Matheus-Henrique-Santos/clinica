@@ -2,7 +2,9 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Calendar, Users, FileText, BarChart3, Briefcase, UserRound, Clock } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
+import { buttonVariants } from '../components/ui/buttonVariants';
+import { Badge } from '../components/ui/Badge';
+import { PageHeader } from '../components/layout/PageHeader';
 import { useAuth } from '../hooks/useAuth';
 import { appointmentsService } from '../services/appointments.service';
 import { patientsService } from '../services/patients.service';
@@ -59,10 +61,10 @@ export function DashboardPage() {
     .slice(0, 5);
 
   const stats = [
-    { label: 'Agendamentos hoje', value: todayAppointments?.length ?? '—', icon: Calendar, accent: 'text-blue-600 dark:text-blue-400' },
-    { label: 'Pendentes de confirmação', value: pendingToday, icon: Clock, accent: 'text-amber-600 dark:text-amber-400' },
-    { label: 'Pacientes cadastrados', value: patients?.length ?? '—', icon: UserRound, accent: 'text-green-600 dark:text-green-400' },
-    { label: 'Profissionais ativos', value: professionals?.length ?? '—', icon: Briefcase, accent: 'text-purple-600 dark:text-purple-400' },
+    { label: 'Agendamentos hoje', value: todayAppointments?.length ?? '—', icon: Calendar, accent: 'bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300' },
+    { label: 'Pendentes de confirmação', value: pendingToday, icon: Clock, accent: 'bg-warning-50 text-warning-700 dark:bg-warning-950 dark:text-warning-300' },
+    { label: 'Pacientes cadastrados', value: patients?.length ?? '—', icon: UserRound, accent: 'bg-success-50 text-success-700 dark:bg-success-950 dark:text-success-300' },
+    { label: 'Profissionais ativos', value: professionals?.length ?? '—', icon: Briefcase, accent: 'bg-accent-50 text-accent-700 dark:bg-accent-950 dark:text-accent-300' },
   ];
 
   const navigationCards = [
@@ -106,15 +108,11 @@ export function DashboardPage() {
   const visibleCards = navigationCards.filter(card => card.roles.includes(user?.role as UserRole));
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-          Bem-vindo, {user?.firstName}!
-        </h1>
-        <p className="text-slate-600 dark:text-slate-400 mt-2">
-          Gerencie sua clínica e agendamentos de forma fácil
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title={`Olá, ${user?.firstName ?? ''}!`}
+        description="Resumo do dia e atalhos da clínica."
+      />
 
       {canSeeStats && (
         <>
@@ -124,11 +122,11 @@ export function DashboardPage() {
               return (
                 <Card key={stat.label}>
                   <CardContent className="pt-6">
-                    <div className="flex items-center justify-between mb-2">
-                      <Icon className={`h-5 w-5 ${stat.accent}`} />
-                    </div>
-                    <p className="text-2xl font-bold text-slate-900 dark:text-white">{stat.value}</p>
-                    <p className="text-sm text-slate-600 dark:text-slate-400">{stat.label}</p>
+                    <span className={`mb-4 flex size-10 items-center justify-center rounded-xl ${stat.accent}`}>
+                      <Icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <p className="text-3xl font-bold tracking-tight text-fg">{stat.value}</p>
+                    <p className="text-sm text-fg-muted">{stat.label}</p>
                   </CardContent>
                 </Card>
               );
@@ -138,30 +136,28 @@ export function DashboardPage() {
           <Card className="mb-8">
             <CardContent className="pt-6">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Próximos agendamentos de hoje</h2>
-                <Link to="/appointments">
-                  <Button variant="outline" size="sm">Ver agenda completa</Button>
+                <h2 className="text-lg font-semibold text-fg">Próximos agendamentos de hoje</h2>
+                <Link to="/appointments" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                  Ver agenda completa
                 </Link>
               </div>
               {!nextAppointments || nextAppointments.length === 0 ? (
-                <p className="text-sm text-slate-600 dark:text-slate-400">Nenhum agendamento pendente ou confirmado para hoje.</p>
+                <p className="text-sm text-fg-muted">Nenhum agendamento pendente ou confirmado para hoje.</p>
               ) : (
                 <div className="space-y-2">
                   {nextAppointments.map((a) => (
-                    <div key={a.id} className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800 last:border-0">
+                    <div key={a.id} className="flex items-center justify-between py-2 border-b border-line last:border-0">
                       <div className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-slate-900 dark:text-white w-14">
+                        <span className="text-sm font-medium text-fg w-14">
                           {new Date(a.startTime).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                         </span>
-                        <span className="text-sm text-slate-600 dark:text-slate-400">
+                        <span className="text-sm text-fg-muted">
                           {a.patientId ? (patientNameById.get(a.patientId) || 'Paciente') : 'Contato pendente'}
                           {' · '}
                           {professionalNameById.get(a.professionalId) || 'Profissional'}
                         </span>
                       </div>
-                      <span className="text-xs px-2 py-1 rounded-full font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        {statusLabels[a.status]}
-                      </span>
+                      <Badge>{statusLabels[a.status]}</Badge>
                     </div>
                   ))}
                 </div>
@@ -175,23 +171,23 @@ export function DashboardPage() {
         {visibleCards.map((card) => {
           const Icon = card.icon;
           return (
-            <Card key={card.href} className="hover:shadow-md transition-shadow">
+            <Card key={card.href} className="transition-shadow hover:shadow-lg">
               <CardContent className="pt-6">
                 <div className="flex items-start justify-between mb-4">
                   <div>
-                    <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+                    <h3 className="text-lg font-semibold text-fg">
                       {card.title}
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                    <p className="text-sm text-fg-muted mt-1">
                       {card.description}
                     </p>
                   </div>
-                  <Icon className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300">
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
                 </div>
-                <Link to={card.href}>
-                  <Button variant="outline" className="w-full">
-                    Acessar
-                  </Button>
+                <Link to={card.href} className={buttonVariants({ variant: 'outline', className: 'w-full' })}>
+                  Acessar
                 </Link>
               </CardContent>
             </Card>

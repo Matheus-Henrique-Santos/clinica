@@ -13,6 +13,7 @@ import { appointmentsService } from '../../services/appointments.service';
 import { patientsService } from '../../services/patients.service';
 import { toast } from '../../store/toastStore';
 import type { Evolution } from '../../types';
+import { Select } from '../../components/ui/Select';
 
 const evolutionSchema = z.object({
   appointmentId: z.string().min(1, 'Selecione uma consulta'),
@@ -131,10 +132,9 @@ export function EvolutionFormModal({ open, onClose, clinicId, evolution, onSucce
         {!isEditing && (
           <div className="space-y-2">
             <Label htmlFor="appointmentId">Consulta</Label>
-            <select
+            <Select
               id="appointmentId"
               {...register('appointmentId')}
-              className="w-full h-10 px-3 py-2 border border-slate-200 rounded-md text-sm dark:bg-slate-950 dark:border-slate-800"
             >
               <option value="">Selecione...</option>
               {appointmentsWithPatient?.map((a) => (
@@ -142,10 +142,10 @@ export function EvolutionFormModal({ open, onClose, clinicId, evolution, onSucce
                   {new Date(a.startTime).toLocaleString('pt-BR')} — {patientNameById.get(a.patientId!) || 'Paciente'}
                 </option>
               ))}
-            </select>
-            {errors.appointmentId && <p className="text-sm text-red-600 dark:text-red-400">{errors.appointmentId.message}</p>}
+            </Select>
+            {errors.appointmentId && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.appointmentId.message}</p>}
             {appointmentsWithPatient?.length === 0 && (
-              <p className="text-sm text-amber-600 dark:text-amber-400">
+              <p className="text-sm text-warning-700 dark:text-warning-400">
                 Nenhuma consulta com paciente definido encontrada. Vincule um paciente ao agendamento primeiro.
               </p>
             )}
@@ -155,7 +155,7 @@ export function EvolutionFormModal({ open, onClose, clinicId, evolution, onSucce
         <div className="space-y-2">
           <Label htmlFor="evolutionDate">Data da Evolução</Label>
           <Input id="evolutionDate" type="date" {...register('evolutionDate')} />
-          {errors.evolutionDate && <p className="text-sm text-red-600 dark:text-red-400">{errors.evolutionDate.message}</p>}
+          {errors.evolutionDate && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.evolutionDate.message}</p>}
         </div>
 
         <div className="space-y-2">

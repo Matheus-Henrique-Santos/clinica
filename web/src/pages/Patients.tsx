@@ -10,6 +10,9 @@ import { useAuth } from '../hooks/useAuth';
 import { patientsService } from '../services/patients.service';
 import { toast } from '../store/toastStore';
 import type { Patient } from '../types';
+import { PageHeader } from '../components/layout/PageHeader';
+import { CardGridSkeleton } from '../components/ui/Skeleton';
+import { EmptyState } from '../components/ui/EmptyState';
 
 export function PatientsPage() {
   const { user } = useAuth();
@@ -50,24 +53,22 @@ export function PatientsPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3">
-          <Users className="h-8 w-8 text-blue-600 dark:text-blue-400" />
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            Pacientes
-          </h1>
-        </div>
-        <Button onClick={openCreate}>
-          <Plus className="h-5 w-5 mr-2" />
+    <div>
+      <PageHeader
+        title="Pacientes"
+        icon={Users}
+        actions={
+          <Button onClick={openCreate}>
+          <Plus aria-hidden="true" />
           Novo Paciente
         </Button>
-      </div>
+        }
+      />
 
       <Card className="mb-6">
         <CardContent className="pt-6">
           <div className="relative">
-            <Search className="absolute left-3 top-3 h-5 w-5 text-slate-400" />
+            <Search className="absolute left-3 top-3 h-5 w-5 text-fg-subtle" />
             <Input
               placeholder="Buscar por nome ou CPF..."
               value={searchQuery}
@@ -80,38 +81,30 @@ export function PatientsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {isLoading ? (
-          <Card>
-            <CardContent className="pt-6">
-              <p className="text-center text-slate-600 dark:text-slate-400">Carregando pacientes...</p>
-            </CardContent>
-          </Card>
+          <CardGridSkeleton count={3} className="md:col-span-2 lg:col-span-3" />
         ) : isError ? (
           <Card className="md:col-span-2 lg:col-span-3">
             <CardContent className="pt-6">
-              <p className="text-center text-red-600 dark:text-red-400">Erro ao carregar pacientes. Tente novamente.</p>
+              <p className="text-center text-danger-600 dark:text-danger-400">Erro ao carregar pacientes. Tente novamente.</p>
             </CardContent>
           </Card>
         ) : patients?.length === 0 ? (
-          <Card className="md:col-span-2 lg:col-span-3">
-            <CardContent className="pt-6">
-              <p className="text-center text-slate-600 dark:text-slate-400">Nenhum paciente encontrado</p>
-            </CardContent>
-          </Card>
+          <EmptyState icon={Users} title="Nenhum paciente encontrado" description="Ajuste os filtros ou cadastre um novo registro." className="md:col-span-2 lg:col-span-3" />
         ) : (
           patients?.map((patient) => (
-            <Card key={patient.id} className="hover:shadow-md transition-shadow">
+            <Card key={patient.id} className="transition-shadow hover:shadow-lg">
               <CardContent className="pt-6">
                 <div className="flex items-start justify-between gap-2 mb-2">
-                  <h3 className="font-semibold text-slate-900 dark:text-white">
+                  <h3 className="font-semibold text-fg">
                     {patient.firstName} {patient.lastName}
                   </h3>
                   {(!patient.cpf || !patient.dateOfBirth) && (
-                    <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+                    <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-warning-100 text-warning-800 dark:bg-warning-900 dark:text-warning-200">
                       Cadastro incompleto
                     </span>
                   )}
                 </div>
-                <div className="space-y-1 text-sm text-slate-600 dark:text-slate-400 mb-4">
+                <div className="space-y-1 text-sm text-fg-muted mb-4">
                   {patient.email && <p>📧 {patient.email}</p>}
                   {patient.phone && <p>📱 {patient.phone}</p>}
                   {patient.cpf && <p>📋 CPF: {patient.cpf}</p>}
@@ -132,7 +125,7 @@ export function PatientsPage() {
                     onClick={() => setDeletingPatient(patient)}
                     aria-label="Excluir paciente"
                   >
-                    <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                    <Trash2 className="h-4 w-4 text-danger-600 dark:text-danger-400" />
                   </Button>
                 </div>
               </CardContent>

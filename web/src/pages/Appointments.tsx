@@ -4,6 +4,8 @@ import { Calendar, Plus, UserRound } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { Label } from '../components/ui/Label';
+import { Badge, type BadgeProps } from '../components/ui/Badge';
 import { AppointmentFormModal } from '../components/appointments/AppointmentFormModal';
 import { useAuth } from '../hooks/useAuth';
 import { appointmentsService } from '../services/appointments.service';
@@ -12,6 +14,10 @@ import { professionalsService } from '../services/professionals.service';
 import { toast } from '../store/toastStore';
 import { AppointmentStatus } from '../types';
 import type { Appointment } from '../types';
+import { PageHeader } from '../components/layout/PageHeader';
+import { Select } from '../components/ui/Select';
+import { CardGridSkeleton } from '../components/ui/Skeleton';
+import { EmptyState } from '../components/ui/EmptyState';
 
 const nextStatusActions: Partial<Record<AppointmentStatus, { label: string; status: AppointmentStatus; variant: 'default' | 'destructive' }[]>> = {
   [AppointmentStatus.PENDING]: [
@@ -94,52 +100,51 @@ export function AppointmentsPage() {
     },
   });
 
-  const statusColors: Record<AppointmentStatus, string> = {
-    [AppointmentStatus.PENDING]: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
-    [AppointmentStatus.CONFIRMED]: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-    [AppointmentStatus.COMPLETED]: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-    [AppointmentStatus.CANCELLED]: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
-    [AppointmentStatus.NO_SHOW]: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200',
-    [AppointmentStatus.NO_SHOW_WITHOUT_WARNING]: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200',
-    [AppointmentStatus.RESCHEDULED]: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
+  const statusTones: Record<AppointmentStatus, BadgeProps['tone']> = {
+    [AppointmentStatus.PENDING]: 'warning',
+    [AppointmentStatus.CONFIRMED]: 'primary',
+    [AppointmentStatus.COMPLETED]: 'success',
+    [AppointmentStatus.CANCELLED]: 'danger',
+    [AppointmentStatus.NO_SHOW]: 'neutral',
+    [AppointmentStatus.NO_SHOW_WITHOUT_WARNING]: 'neutral',
+    [AppointmentStatus.RESCHEDULED]: 'accent',
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3">
-          <Calendar className="h-8 w-8 text-blue-600 dark:text-blue-400" />
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            Agenda
-          </h1>
-        </div>
-        <Button onClick={() => { setEditingAppointment(null); setFormOpen(true); }}>
-          <Plus className="h-5 w-5 mr-2" />
+    <div>
+      <PageHeader
+        title="Agenda"
+        icon={Calendar}
+        actions={
+          <Button onClick={() => { setEditingAppointment(null); setFormOpen(true); }}>
+          <Plus aria-hidden="true" />
           Novo Agendamento
         </Button>
-      </div>
+        }
+      />
 
       <Card className="mb-6">
         <CardContent className="pt-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              <Label htmlFor="filter-date" className="mb-2 block">
                 Data
-              </label>
+              </Label>
               <Input
+                id="filter-date"
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              <Label htmlFor="filter-status" className="mb-2 block">
                 Status
-              </label>
-              <select
+              </Label>
+              <Select
+                id="filter-status"
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(e.target.value as AppointmentStatus | '')}
-                className="w-full px-3 py-2 border border-slate-200 rounded-md dark:bg-slate-950 dark:border-slate-800"
               >
                 <option value="">Todos</option>
                 {Object.values(AppointmentStatus).map((status) => (
@@ -147,7 +152,7 @@ export function AppointmentsPage() {
                     {statusLabels[status]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         </CardContent>
@@ -155,61 +160,51 @@ export function AppointmentsPage() {
 
       <div className="space-y-4">
         {isLoading ? (
-          <Card>
-            <CardContent className="pt-6">
-              <p className="text-center text-slate-600 dark:text-slate-400">Carregando agendamentos...</p>
-            </CardContent>
-          </Card>
+          <CardGridSkeleton count={3} />
         ) : isError ? (
           <Card>
             <CardContent className="pt-6">
-              <p className="text-center text-red-600 dark:text-red-400">Erro ao carregar agendamentos. Tente novamente.</p>
+              <p className="text-center text-danger-600 dark:text-danger-400">Erro ao carregar agendamentos. Tente novamente.</p>
             </CardContent>
           </Card>
         ) : appointments?.length === 0 ? (
-          <Card>
-            <CardContent className="pt-6">
-              <p className="text-center text-slate-600 dark:text-slate-400">Nenhum agendamento encontrado</p>
-            </CardContent>
-          </Card>
+          <EmptyState icon={Calendar} title="Nenhum agendamento encontrado" description="Ajuste os filtros ou cadastre um novo registro." />
         ) : (
           appointments?.map((appointment: Appointment) => (
-            <Card key={appointment.id} className="hover:shadow-md transition-shadow">
+            <Card key={appointment.id} className="transition-shadow hover:shadow-lg">
               <CardContent className="pt-6">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
-                      <h3 className="font-semibold text-slate-900 dark:text-white">
+                      <h3 className="font-semibold text-fg">
                         {new Date(appointment.startTime).toLocaleTimeString('pt-BR', {
                           hour: '2-digit',
                           minute: '2-digit',
                         })}
                       </h3>
-                      <span className={`text-xs px-2 py-1 rounded-full font-medium ${statusColors[appointment.status]}`}>
+                      <Badge tone={statusTones[appointment.status]} dot>
                         {statusLabels[appointment.status]}
-                      </span>
+                      </Badge>
                       {!appointment.patientId && (
-                        <span className="text-xs px-2 py-1 rounded-full font-medium bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                          Sem paciente definido
-                        </span>
+                        <Badge tone="warning">Sem paciente definido</Badge>
                       )}
                     </div>
-                    <p className="text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <UserRound className="h-4 w-4 text-slate-400" />
+                    <p className="text-sm text-fg flex items-center gap-1.5">
+                      <UserRound className="h-4 w-4 text-fg-subtle" />
                       {appointment.patientId ? (patientNameById.get(appointment.patientId) || 'Paciente') : 'Contato pendente'}
-                      <span className="text-slate-400">·</span>
+                      <span className="text-fg-subtle">·</span>
                       {professionalNameById.get(appointment.professionalId) || 'Profissional'}
                     </p>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                    <p className="text-sm text-fg-muted mt-1">
                       Duração: {Math.round((new Date(appointment.endTime).getTime() - new Date(appointment.startTime).getTime()) / 60000)} minutos
                     </p>
                     {appointment.notes && (
-                      <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                        💬 {appointment.notes}
+                      <p className="text-sm text-fg-muted mt-1">
+                        {appointment.notes}
                       </p>
                     )}
                   </div>
-                  <div className="flex flex-col gap-2 shrink-0">
+                  <div className="flex shrink-0 flex-wrap justify-end gap-2 sm:max-w-[16rem]">
                     {(appointment.status === AppointmentStatus.PENDING || appointment.status === AppointmentStatus.CONFIRMED) && (
                       <Button
                         variant="outline"
@@ -222,7 +217,7 @@ export function AppointmentsPage() {
                     {nextStatusActions[appointment.status]?.map((action) => (
                       <Button
                         key={action.status}
-                        variant={action.variant === 'destructive' ? 'destructive' : 'outline'}
+                        variant={action.variant === 'destructive' ? 'danger-soft' : 'outline'}
                         size="sm"
                         disabled={statusMutation.isPending}
                         onClick={() => statusMutation.mutate({ appointmentId: appointment.id, status: action.status })}

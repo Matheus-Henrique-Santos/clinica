@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { SlidersHorizontal } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
+import { cn } from '../../utils/cn';
 import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
 import { professionalsService } from '../../services/professionals.service';
@@ -165,25 +166,25 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
           <div className="space-y-2">
             <Label htmlFor="firstName">Nome</Label>
             <Input id="firstName" {...register('firstName')} />
-            {errors.firstName && <p className="text-sm text-red-600 dark:text-red-400">{errors.firstName.message}</p>}
+            {errors.firstName && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.firstName.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="lastName">Sobrenome</Label>
             <Input id="lastName" {...register('lastName')} />
-            {errors.lastName && <p className="text-sm text-red-600 dark:text-red-400">{errors.lastName.message}</p>}
+            {errors.lastName && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.lastName.message}</p>}
           </div>
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <Input id="email" type="email" {...register('email')} />
-          {errors.email && <p className="text-sm text-red-600 dark:text-red-400">{errors.email.message}</p>}
+          {errors.email && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.email.message}</p>}
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="specialty">Especialidade</Label>
           <Input id="specialty" placeholder="Fisioterapia Ortopédica" {...register('specialty')} />
-          {errors.specialty && <p className="text-sm text-red-600 dark:text-red-400">{errors.specialty.message}</p>}
+          {errors.specialty && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.specialty.message}</p>}
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -205,11 +206,13 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
                 key={day.value}
                 type="button"
                 onClick={() => toggleWorkDay(day.value)}
-                className={`px-3 py-1.5 rounded-md text-sm font-medium border transition-colors ${
+                aria-pressed={workDays.includes(day.value)}
+                className={cn(
+                  'rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
                   workDays.includes(day.value)
-                    ? 'bg-blue-600 border-blue-600 text-white dark:bg-blue-700 dark:border-blue-700'
-                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 dark:bg-slate-950 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-900'
-                }`}
+                    ? 'border-primary-700 bg-primary-700 text-white dark:border-primary-500 dark:bg-primary-500 dark:text-primary-950'
+                    : 'border-line bg-surface text-fg-muted hover:bg-surface-muted',
+                )}
               >
                 {day.label}
               </button>
@@ -231,30 +234,30 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
         <button
           type="button"
           onClick={() => setCustomizeSchedule((v) => !v)}
-          className="flex items-center gap-2 text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
+          className="flex items-center gap-2 text-sm font-medium text-primary-700 dark:text-primary-400 hover:underline"
         >
           <SlidersHorizontal className="h-4 w-4" />
           {customizeSchedule ? 'Usar mesmo horário todos os dias' : 'Personalizar horário por dia'}
         </button>
 
         {customizeSchedule && (
-          <div className="space-y-2 rounded-md border border-slate-200 dark:border-slate-800 p-3">
+          <div className="space-y-2 rounded-md border border-line p-3">
             {workDays.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">Selecione ao menos um dia de trabalho acima.</p>
+              <p className="text-sm text-fg-subtle">Selecione ao menos um dia de trabalho acima.</p>
             ) : (
               workDays.map((day) => {
                 const dayLabel = WEEK_DAYS.find((d) => d.value === day)?.label || day;
                 const schedule = perDaySchedule[day] || { start: globalStart, end: globalEnd };
                 return (
                   <div key={day} className="flex items-center gap-3">
-                    <span className="w-10 text-sm font-medium text-slate-700 dark:text-slate-300">{dayLabel}</span>
+                    <span className="w-10 text-sm font-medium text-fg-muted">{dayLabel}</span>
                     <Input
                       type="time"
                       value={schedule.start}
                       onChange={(e) => updateDaySchedule(day, 'start', e.target.value)}
                       className="flex-1"
                     />
-                    <span className="text-slate-400">até</span>
+                    <span className="text-fg-subtle">até</span>
                     <Input
                       type="time"
                       value={schedule.end}

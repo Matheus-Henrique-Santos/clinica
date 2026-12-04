@@ -9,6 +9,9 @@ import { useAuth } from '../hooks/useAuth';
 import { professionalsService } from '../services/professionals.service';
 import { toast } from '../store/toastStore';
 import type { Professional } from '../types';
+import { PageHeader } from '../components/layout/PageHeader';
+import { CardGridSkeleton } from '../components/ui/Skeleton';
+import { EmptyState } from '../components/ui/EmptyState';
 
 export function ProfessionalsPage() {
   const { user } = useAuth();
@@ -48,50 +51,40 @@ export function ProfessionalsPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3">
-          <Briefcase className="h-8 w-8 text-blue-600 dark:text-blue-400" />
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            Profissionais
-          </h1>
-        </div>
-        <Button onClick={openCreate}>
-          <Plus className="h-5 w-5 mr-2" />
+    <div>
+      <PageHeader
+        title="Profissionais"
+        icon={Briefcase}
+        actions={
+          <Button onClick={openCreate}>
+          <Plus aria-hidden="true" />
           Novo Profissional
         </Button>
-      </div>
+        }
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {isLoading ? (
-          <Card>
-            <CardContent className="pt-6">
-              <p className="text-center text-slate-600 dark:text-slate-400">Carregando profissionais...</p>
-            </CardContent>
-          </Card>
+          <CardGridSkeleton count={3} className="md:col-span-2 lg:col-span-3" />
         ) : isError ? (
           <Card className="md:col-span-2 lg:col-span-3">
             <CardContent className="pt-6">
-              <p className="text-center text-red-600 dark:text-red-400">Erro ao carregar profissionais. Tente novamente.</p>
+              <p className="text-center text-danger-600 dark:text-danger-400">Erro ao carregar profissionais. Tente novamente.</p>
             </CardContent>
           </Card>
         ) : professionals?.length === 0 ? (
-          <Card className="md:col-span-2 lg:col-span-3">
-            <CardContent className="pt-6">
-              <p className="text-center text-slate-600 dark:text-slate-400">Nenhum profissional encontrado</p>
-            </CardContent>
-          </Card>
+          <EmptyState icon={Briefcase} title="Nenhum profissional encontrado" description="Ajuste os filtros ou cadastre um novo registro." className="md:col-span-2 lg:col-span-3" />
         ) : (
           professionals?.map((professional) => (
-            <Card key={professional.id} className="hover:shadow-md transition-shadow">
+            <Card key={professional.id} className="transition-shadow hover:shadow-lg">
               <CardContent className="pt-6">
-                <h3 className="font-semibold text-slate-900 dark:text-white mb-1">
+                <h3 className="font-semibold text-fg mb-1">
                   {professional.firstName} {professional.lastName}
                 </h3>
-                <p className="text-sm text-blue-600 dark:text-blue-400 font-medium mb-3">
+                <p className="text-sm text-primary-700 dark:text-primary-400 font-medium mb-3">
                   {professional.specialty}
                 </p>
-                <div className="space-y-1 text-sm text-slate-600 dark:text-slate-400 mb-4">
+                <div className="space-y-1 text-sm text-fg-muted mb-4">
                   <p>📧 {professional.email}</p>
                   <p>📱 {professional.phone}</p>
                   {professional.licenseNumber && <p>🏥 CREFITO: {professional.licenseNumber}</p>}
@@ -107,7 +100,7 @@ export function ProfessionalsPage() {
                     onClick={() => setDeletingProfessional(professional)}
                     aria-label="Excluir profissional"
                   >
-                    <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                    <Trash2 className="h-4 w-4 text-danger-600 dark:text-danger-400" />
                   </Button>
                 </div>
               </CardContent>

@@ -18,18 +18,27 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Confirmar',
-  isLoading,
+  isLoading = false,
 }: ConfirmDialogProps) {
   return (
-    <Modal open={open} onClose={onClose} title={title} description={description}>
-      <div className="flex justify-end gap-3 mt-2">
-        <Button variant="outline" onClick={onClose} disabled={isLoading}>
-          Cancelar
-        </Button>
-        <Button variant="destructive" onClick={onConfirm} disabled={isLoading}>
-          {isLoading ? 'Aguarde...' : confirmLabel}
-        </Button>
-      </div>
+    <Modal
+      open={open}
+      onClose={() => !isLoading && onClose()}
+      title={title}
+      description={description}
+      className="max-w-md"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={isLoading}>
+            Cancelar
+          </Button>
+          <Button variant="danger" onClick={onConfirm} loading={isLoading}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-fg-muted">Esta ação não pode ser desfeita.</p>
     </Modal>
   );
 }
