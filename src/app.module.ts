@@ -27,7 +27,14 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
       envFilePath: '.env',
     }),
     TypeOrmModule.forRoot(databaseConfig()),
-    TypeOrmModule.forFeature([User, Clinic, Professional, Patient, Appointment, Evolution]),
+    TypeOrmModule.forFeature([
+      User,
+      Clinic,
+      Professional,
+      Patient,
+      Appointment,
+      Evolution,
+    ]),
     BullModule.forRoot({
       redis: {
         host: process.env.REDIS_HOST || 'localhost',

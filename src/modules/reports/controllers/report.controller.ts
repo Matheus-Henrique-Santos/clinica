@@ -1,11 +1,4 @@
-import {
-  Controller,
-  Get,
-  Param,
-  Query,
-  UseGuards,
-  Res,
-} from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards, Res } from '@nestjs/common';
 import type { Response as ExpressResponse } from 'express';
 import { ReportService } from '../services/report.service';
 import { ExcelExportService } from '../services/excel-export.service';
@@ -38,10 +31,12 @@ export class ReportController {
       status,
     );
 
-    const buffer = await this.excelExportService.generateAppointmentsReport(report);
+    const buffer =
+      await this.excelExportService.generateAppointmentsReport(report);
 
     res!.set({
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': `attachment; filename="agendamentos_${new Date().getTime()}.xlsx"`,
     });
 
@@ -63,7 +58,8 @@ export class ReportController {
       status,
     );
 
-    const buffer = await this.pdfExportService.generateAppointmentsReport(report);
+    const buffer =
+      await this.pdfExportService.generateAppointmentsReport(report);
 
     res!.set({
       'Content-Type': 'application/pdf',
@@ -86,10 +82,12 @@ export class ReportController {
       new Date(endDate),
     );
 
-    const buffer = await this.excelExportService.generateFinancialReport(report);
+    const buffer =
+      await this.excelExportService.generateFinancialReport(report);
 
     res!.set({
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': `attachment; filename="financeiro_${new Date().getTime()}.xlsx"`,
     });
 
@@ -132,10 +130,12 @@ export class ReportController {
       new Date(endDate),
     );
 
-    const buffer = await this.excelExportService.generateAppointmentsReport(report);
+    const buffer =
+      await this.excelExportService.generateAppointmentsReport(report);
 
     res!.set({
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': `attachment; filename="profissionais_${new Date().getTime()}.xlsx"`,
     });
 
@@ -155,7 +155,8 @@ export class ReportController {
       new Date(endDate),
     );
 
-    const buffer = await this.pdfExportService.generateAppointmentsReport(report);
+    const buffer =
+      await this.pdfExportService.generateAppointmentsReport(report);
 
     res!.set({
       'Content-Type': 'application/pdf',

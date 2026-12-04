@@ -19,7 +19,11 @@ export class EmailService {
     },
   });
 
-  async sendAppointmentReminder(to: string, patientName: string, appointmentDate: Date) {
+  async sendAppointmentReminder(
+    to: string,
+    patientName: string,
+    appointmentDate: Date,
+  ) {
     const formattedDate = appointmentDate.toLocaleDateString('pt-BR', {
       weekday: 'long',
       year: 'numeric',
@@ -45,7 +49,11 @@ export class EmailService {
     });
   }
 
-  async sendAppointmentConfirmation(to: string, patientName: string, appointmentDate: Date) {
+  async sendAppointmentConfirmation(
+    to: string,
+    patientName: string,
+    appointmentDate: Date,
+  ) {
     const formattedDate = appointmentDate.toLocaleDateString('pt-BR', {
       weekday: 'long',
       year: 'numeric',
@@ -91,7 +99,10 @@ export class EmailService {
   private async send(payload: EmailPayload) {
     try {
       if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-        console.warn('SMTP não configurado. Email seria enviado para:', payload.to);
+        console.warn(
+          'SMTP não configurado. Email seria enviado para:',
+          payload.to,
+        );
         return { sent: false, reason: 'SMTP not configured' };
       }
 
@@ -103,7 +114,10 @@ export class EmailService {
       return { sent: true, messageId: result.messageId };
     } catch (error) {
       console.error('Erro ao enviar email:', error);
-      return { sent: false, error: error.message };
+      return {
+        sent: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 }

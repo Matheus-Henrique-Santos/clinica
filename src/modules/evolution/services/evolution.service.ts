@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Evolution } from '../entities/evolution.entity';
 import { CreateEvolutionDto } from '../dto/create-evolution.dto';
 import { UpdateEvolutionDto } from '../dto/update-evolution.dto';
@@ -58,10 +58,13 @@ export class EvolutionService {
     }
 
     if (filters?.startDate && filters?.endDate) {
-      query = query.andWhere('evolution.evolutionDate BETWEEN :startDate AND :endDate', {
-        startDate: filters.startDate,
-        endDate: filters.endDate,
-      });
+      query = query.andWhere(
+        'evolution.evolutionDate BETWEEN :startDate AND :endDate',
+        {
+          startDate: filters.startDate,
+          endDate: filters.endDate,
+        },
+      );
     }
 
     return query.orderBy('evolution.evolutionDate', 'DESC').getMany();

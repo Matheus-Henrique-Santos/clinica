@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
@@ -22,7 +26,9 @@ export class PatientsService {
     let tempPassword: string | undefined;
 
     if (!userId && dto.email) {
-      const existingUser = await this.usersRepository.findOne({ where: { email: dto.email } });
+      const existingUser = await this.usersRepository.findOne({
+        where: { email: dto.email },
+      });
 
       if (existingUser) {
         userId = existingUser.id;
@@ -42,7 +48,9 @@ export class PatientsService {
     }
 
     if (userId) {
-      const existingProfile = await this.patientsRepository.findOne({ where: { userId, clinicId } });
+      const existingProfile = await this.patientsRepository.findOne({
+        where: { userId, clinicId },
+      });
       if (existingProfile) {
         throw new ConflictException('Este usuário já é paciente nesta clínica');
       }

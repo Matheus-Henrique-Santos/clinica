@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 
+export type ReportRow = Record<string, unknown>;
+
 export interface ReportData {
   title: string;
   date: string;
   columns: string[];
-  data: any[];
+  data: ReportRow[];
 }
 
 @Injectable()
@@ -70,7 +72,7 @@ export class ExcelExportService {
     return (await workbook.xlsx.writeBuffer()) as unknown as Buffer;
   }
 
-  private calculateTotals(data: any[]): Record<string, number> {
+  private calculateTotals(data: ReportRow[]): Record<string, number> {
     const totals: Record<string, number> = {};
 
     data.forEach((row) => {

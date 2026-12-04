@@ -21,7 +21,10 @@ export class EvolutionController {
   constructor(private evolutionService: EvolutionService) {}
 
   @Post()
-  async create(@Param('clinicId') clinicId: string, @Body() dto: CreateEvolutionDto) {
+  async create(
+    @Param('clinicId') clinicId: string,
+    @Body() dto: CreateEvolutionDto,
+  ) {
     return this.evolutionService.create(dto, clinicId);
   }
 

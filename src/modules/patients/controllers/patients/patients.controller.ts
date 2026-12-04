@@ -1,4 +1,14 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { PatientsService } from '../../services/patients/patients.service';
 import { CreatePatientDto } from '../../dto/create-patient.dto';
 import { UpdatePatientDto } from '../../dto/update-patient.dto';
@@ -11,7 +21,10 @@ export class PatientsController {
   constructor(private patientsService: PatientsService) {}
 
   @Post()
-  async create(@Param('clinicId') clinicId: string, @Body() dto: CreatePatientDto) {
+  async create(
+    @Param('clinicId') clinicId: string,
+    @Body() dto: CreatePatientDto,
+  ) {
     return this.patientsService.create(dto, clinicId);
   }
 

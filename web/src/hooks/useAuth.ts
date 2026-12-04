@@ -10,7 +10,7 @@ export function useAuth() {
       const profile = await authService.getProfile();
       setUser(profile);
       return profile;
-    } catch (error) {
+    } catch {
       logout();
       return null;
     }

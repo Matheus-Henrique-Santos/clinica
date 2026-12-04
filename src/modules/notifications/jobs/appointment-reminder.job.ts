@@ -29,7 +29,9 @@ export class AppointmentReminderJob {
       console.log(`[Job] Lembrete enviado com sucesso: ${result.messageId}`);
       return { success: true, messageId: result.messageId };
     } else {
-      throw new Error(`Falha ao enviar email: ${result.reason || result.error}`);
+      throw new Error(
+        `Falha ao enviar email: ${result.reason || result.error}`,
+      );
     }
   }
 
@@ -49,12 +51,16 @@ export class AppointmentReminderJob {
       console.log(`[Job] Confirmação enviada com sucesso: ${result.messageId}`);
       return { success: true, messageId: result.messageId };
     } else {
-      throw new Error(`Falha ao enviar email: ${result.reason || result.error}`);
+      throw new Error(
+        `Falha ao enviar email: ${result.reason || result.error}`,
+      );
     }
   }
 
   @Process('send-cancellation')
-  async sendCancellation(job: Job<Omit<AppointmentReminderData, 'appointmentDate'>>) {
+  async sendCancellation(
+    job: Job<Omit<AppointmentReminderData, 'appointmentDate'>>,
+  ) {
     const { patientName, patientEmail } = job.data;
 
     console.log(`[Job] Enviando cancelamento para ${patientEmail}...`);
@@ -65,10 +71,14 @@ export class AppointmentReminderJob {
     );
 
     if (result.sent) {
-      console.log(`[Job] Cancelamento enviado com sucesso: ${result.messageId}`);
+      console.log(
+        `[Job] Cancelamento enviado com sucesso: ${result.messageId}`,
+      );
       return { success: true, messageId: result.messageId };
     } else {
-      throw new Error(`Falha ao enviar email: ${result.reason || result.error}`);
+      throw new Error(
+        `Falha ao enviar email: ${result.reason || result.error}`,
+      );
     }
   }
 }

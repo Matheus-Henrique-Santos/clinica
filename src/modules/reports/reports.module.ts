@@ -9,9 +9,7 @@ import { PdfExportService } from './services/pdf-export.service';
 import { ReportController } from './controllers/report.controller';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Appointment, Patient, Professional]),
-  ],
+  imports: [TypeOrmModule.forFeature([Appointment, Patient, Professional])],
   providers: [ReportService, ExcelExportService, PdfExportService],
   controllers: [ReportController],
   exports: [ReportService],

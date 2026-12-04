@@ -17,7 +17,8 @@ export class NotificationService {
   ) {}
 
   async scheduleReminder(data: AppointmentNotificationData, delayMs?: number) {
-    const delay = delayMs || this.calculateReminderDelay(new Date(data.appointmentDate));
+    const delay =
+      delayMs || this.calculateReminderDelay(new Date(data.appointmentDate));
 
     const job = await this.appointmentQueue.add('send-reminder', data, {
       delay,
@@ -28,7 +29,9 @@ export class NotificationService {
       },
     });
 
-    console.log(`[Reminder] Agendado para ${new Date(Date.now() + delay)}: ${job.id}`);
+    console.log(
+      `[Reminder] Agendado para ${new Date(Date.now() + delay).toISOString()}: ${job.id}`,
+    );
     return job;
   }
 

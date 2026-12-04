@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
@@ -22,13 +26,17 @@ export class ProfessionalsService {
     let tempPassword: string | undefined;
 
     if (!userId && dto.email) {
-      const existingUser = await this.usersRepository.findOne({ where: { email: dto.email } });
+      const existingUser = await this.usersRepository.findOne({
+        where: { email: dto.email },
+      });
 
       if (existingUser) {
         userId = existingUser.id;
         await this.usersRepository.update(existingUser.id, {
           clinicId,
-          ...(existingUser.role === UserRole.PATIENT ? { role: UserRole.PROFESSIONAL } : {}),
+          ...(existingUser.role === UserRole.PATIENT
+            ? { role: UserRole.PROFESSIONAL }
+            : {}),
         });
       } else {
         tempPassword = randomBytes(6).toString('hex');
@@ -46,9 +54,13 @@ export class ProfessionalsService {
     }
 
     if (userId) {
-      const existingProfile = await this.professionalsRepository.findOne({ where: { userId, clinicId } });
+      const existingProfile = await this.professionalsRepository.findOne({
+        where: { userId, clinicId },
+      });
       if (existingProfile) {
-        throw new ConflictException('Este usuário já é profissional nesta clínica');
+        throw new ConflictException(
+          'Este usuário já é profissional nesta clínica',
+        );
       }
       await this.usersRepository.update(userId, { clinicId });
     }

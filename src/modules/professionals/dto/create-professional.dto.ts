@@ -1,4 +1,12 @@
-import { IsString, IsOptional, IsArray, IsUUID, IsEmail, IsObject, ValidateIf } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsArray,
+  IsUUID,
+  IsEmail,
+  IsObject,
+  ValidateIf,
+} from 'class-validator';
 
 export class CreateProfessionalDto {
   @IsOptional()

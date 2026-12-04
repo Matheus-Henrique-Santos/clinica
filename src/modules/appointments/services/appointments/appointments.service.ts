@@ -1,7 +1,15 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, And } from 'typeorm';
-import { Appointment, AppointmentStatus } from '../../entities/appointment.entity';
+import { Repository, Between } from 'typeorm';
+import {
+  Appointment,
+  AppointmentStatus,
+} from '../../entities/appointment.entity';
 import { CreateAppointmentDto } from '../../dto/create-appointment.dto';
 import { UpdateAppointmentDto } from '../../dto/update-appointment.dto';
 import { ChangeStatusDto } from '../../dto/change-status.dto';
@@ -23,7 +31,9 @@ export class AppointmentsService {
     const endTime = new Date(dto.endTime);
 
     if (startTime >= endTime) {
-      throw new BadRequestException('Horário de início deve ser antes do término');
+      throw new BadRequestException(
+        'Horário de início deve ser antes do término',
+      );
     }
 
     // Verificar conflito de horário
@@ -74,18 +84,25 @@ export class AppointmentsService {
     }
 
     if (filters?.roomId) {
-      query = query.andWhere('appointment.roomId = :roomId', { roomId: filters.roomId });
+      query = query.andWhere('appointment.roomId = :roomId', {
+        roomId: filters.roomId,
+      });
     }
 
     if (filters?.status) {
-      query = query.andWhere('appointment.status = :status', { status: filters.status });
+      query = query.andWhere('appointment.status = :status', {
+        status: filters.status,
+      });
     }
 
     if (filters?.startDate && filters?.endDate) {
-      query = query.andWhere('appointment.startTime BETWEEN :startDate AND :endDate', {
-        startDate: filters.startDate,
-        endDate: filters.endDate,
-      });
+      query = query.andWhere(
+        'appointment.startTime BETWEEN :startDate AND :endDate',
+        {
+          startDate: filters.startDate,
+          endDate: filters.endDate,
+        },
+      );
     }
 
     return query.orderBy('appointment.startTime', 'ASC').getMany();
@@ -111,7 +128,9 @@ export class AppointmentsService {
       const endTime = new Date(dto.endTime || appointment.endTime);
 
       if (startTime >= endTime) {
-        throw new BadRequestException('Horário de início deve ser antes do término');
+        throw new BadRequestException(
+          'Horário de início deve ser antes do término',
+        );
       }
 
       // Verificar conflito, excluindo este agendamento
@@ -136,8 +155,15 @@ export class AppointmentsService {
     const appointment = await this.findById(id, clinicId);
 
     const validTransitions: Record<AppointmentStatus, AppointmentStatus[]> = {
-      [AppointmentStatus.PENDING]: [AppointmentStatus.CONFIRMED, AppointmentStatus.CANCELLED],
-      [AppointmentStatus.CONFIRMED]: [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW],
+      [AppointmentStatus.PENDING]: [
+        AppointmentStatus.CONFIRMED,
+        AppointmentStatus.CANCELLED,
+      ],
+      [AppointmentStatus.CONFIRMED]: [
+        AppointmentStatus.COMPLETED,
+        AppointmentStatus.CANCELLED,
+        AppointmentStatus.NO_SHOW,
+      ],
       [AppointmentStatus.COMPLETED]: [],
       [AppointmentStatus.CANCELLED]: [],
       [AppointmentStatus.NO_SHOW]: [],
@@ -199,8 +225,16 @@ export class AppointmentsService {
     date: Date,
     slotDuration: number = 60, // minutos
   ) {
-    const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-    const dayEnd = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+    const dayStart = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+    );
+    const dayEnd = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate() + 1,
+    );
 
     const appointments = await this.appointmentsRepository.find({
       where: {
@@ -262,19 +296,26 @@ export class AppointmentsService {
       professionalId,
     });
 
-    query = query.andWhere('appointment.startTime < :endTime AND appointment.endTime > :startTime', {
-      startTime,
-      endTime,
-    });
+    query = query.andWhere(
+      'appointment.startTime < :endTime AND appointment.endTime > :startTime',
+      {
+        startTime,
+        endTime,
+      },
+    );
 
     if (excludeAppointmentId) {
-      query = query.andWhere('appointment.id != :excludeId', { excludeId: excludeAppointmentId });
+      query = query.andWhere('appointment.id != :excludeId', {
+        excludeId: excludeAppointmentId,
+      });
     }
 
     const conflict = await query.getOne();
 
     if (conflict) {
-      throw new ConflictException('Horário indisponível: profissional já tem agendamento');
+      throw new ConflictException(
+        'Horário indisponível: profissional já tem agendamento',
+      );
     }
 
     // Se tiver sala específica, verificar conflito na sala também
@@ -290,19 +331,26 @@ export class AppointmentsService {
             confirmed: AppointmentStatus.CONFIRMED,
           },
         )
-        .andWhere('appointment.startTime < :endTime AND appointment.endTime > :startTime', {
-          startTime,
-          endTime,
-        });
+        .andWhere(
+          'appointment.startTime < :endTime AND appointment.endTime > :startTime',
+          {
+            startTime,
+            endTime,
+          },
+        );
 
       if (excludeAppointmentId) {
-        roomQuery.andWhere('appointment.id != :excludeId', { excludeId: excludeAppointmentId });
+        roomQuery.andWhere('appointment.id != :excludeId', {
+          excludeId: excludeAppointmentId,
+        });
       }
 
       const roomConflict = await roomQuery.getOne();
 
       if (roomConflict) {
-        throw new ConflictException('Horário indisponível: sala já está ocupada');
+        throw new ConflictException(
+          'Horário indisponível: sala já está ocupada',
+        );
       }
     }
   }

@@ -1,10 +1,18 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Put,
+  Delete,
+  Body,
+  Param,
+  UseGuards,
+} from '@nestjs/common';
 import { ProfessionalsService } from '../../services/professionals/professionals.service';
 import { CreateProfessionalDto } from '../../dto/create-professional.dto';
 import { UpdateProfessionalDto } from '../../dto/update-professional.dto';
 import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membership.guard';
-import { CurrentUser } from '../../../../shared/decorators/current-user.decorator';
 
 @Controller('clinics/:clinicId/professionals')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard)

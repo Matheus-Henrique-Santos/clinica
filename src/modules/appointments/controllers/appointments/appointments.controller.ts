@@ -8,7 +8,6 @@ import {
   Param,
   Query,
   UseGuards,
-  ParseDatePipe,
 } from '@nestjs/common';
 import { AppointmentsService } from '../../services/appointments/appointments.service';
 import { CreateAppointmentDto } from '../../dto/create-appointment.dto';
@@ -24,7 +23,10 @@ export class AppointmentsController {
   constructor(private appointmentsService: AppointmentsService) {}
 
   @Post()
-  async create(@Param('clinicId') clinicId: string, @Body() dto: CreateAppointmentDto) {
+  async create(
+    @Param('clinicId') clinicId: string,
+    @Body() dto: CreateAppointmentDto,
+  ) {
     return this.appointmentsService.create(dto, clinicId);
   }
 
