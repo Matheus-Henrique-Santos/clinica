@@ -89,6 +89,7 @@ export function AppointmentDetailsModal({
     setConfirmCancel(false);
     setSeriesMode(null);
     setSeriesError(null);
+    setNewTime('');
     onClose();
   };
 

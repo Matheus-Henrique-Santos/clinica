@@ -25,6 +25,9 @@ import {
   lockProfessionalAgenda,
 } from '../../../availability/services/availability.service';
 import { Clinic } from '../../../clinics/entities/clinic.entity';
+import { NotificationService } from '../../../notifications/services/notification.service';
+import { Patient } from '../../../patients/entities/patient.entity';
+import { AppointmentsService } from '../appointments/appointments.service';
 import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
 import {
   CreateSeriesDto,
@@ -63,6 +66,8 @@ export class AppointmentSeriesService {
     private readonly dataSource: DataSource,
     private readonly availability: AvailabilityService,
     private readonly references: ClinicReferences,
+    private readonly appointments: AppointmentsService,
+    private readonly notifications: NotificationService,
   ) {}
 
   async preview(
@@ -165,19 +170,34 @@ export class AppointmentSeriesService {
     return { ...series, appointments };
   }
 
-  /** Cancels the given session and every later open one of the package. */
-  async cancelFollowing(clinicId: string, id: string, dto: SeriesFollowingDto) {
-    return this.dataSource.transaction(async (manager) => {
-      const { following } = await this.following(manager, clinicId, id, dto);
-      if (following.length > 0) {
-        await manager.update(
-          Appointment,
-          { id: In(following.map((a) => a.id)), clinicId },
-          { status: AppointmentStatus.CANCELLED },
-        );
-      }
-      return { cancelled: following.length };
-    });
+  /**
+   * Cancels the given session and every later open one of the package and
+   * tells the patient once (not one e-mail per session).
+   */
+  async cancelFollowing(
+    clinicId: string,
+    id: string,
+    dto: SeriesFollowingDto,
+    now = new Date(),
+  ) {
+    const { series, following } = await this.dataSource.transaction(
+      async (manager) => {
+        const found = await this.following(manager, clinicId, id, dto, now);
+        if (found.following.length > 0) {
+          await manager.update(
+            Appointment,
+            { id: In(found.following.map((a) => a.id)), clinicId },
+            { status: AppointmentStatus.CANCELLED },
+          );
+        }
+        return found;
+      },
+    );
+
+    if (following.length > 0 && series.patientId) {
+      await this.notifyCancellation(clinicId, series.patientId, following[0]);
+    }
+    return { cancelled: following.length };
   }
 
   /**
@@ -189,6 +209,7 @@ export class AppointmentSeriesService {
     clinicId: string,
     id: string,
     dto: RescheduleSeriesDto,
+    now = new Date(),
   ) {
     return this.dataSource.transaction(async (manager) => {
       const { series, following } = await this.following(
@@ -196,9 +217,16 @@ export class AppointmentSeriesService {
         clinicId,
         id,
         dto,
+        now,
       );
       if (following.length === 0) {
         return { moved: 0 };
+      }
+      // Only the package professional's agenda is locked and checked here.
+      if (following.some((a) => a.professionalId !== series.professionalId)) {
+        throw new UnprocessableEntityException(
+          'Há sessões deste pacote com outro profissional. Remarque essas sessões individualmente.',
+        );
       }
 
       const timeZone = await this.timeZone(manager, clinicId);
@@ -221,7 +249,8 @@ export class AppointmentSeriesService {
         series.professionalId,
         {
           from: moves[0].date,
-          to: moves[moves.length - 1].date,
+          // One day of margin: a late session may run past midnight.
+          to: addDays(moves[moves.length - 1].date, 1),
           excludeAppointmentIds: following.map((a) => a.id),
         },
       );
@@ -230,7 +259,10 @@ export class AppointmentSeriesService {
       const refused: string[] = [];
       for (const move of moves) {
         const slot = { start: move.start.getTime(), end: move.end.getTime() };
-        const violation = bookingViolation({ ...context, busy }, slot);
+        const violation =
+          slot.start < now.getTime()
+            ? ({ kind: 'past' } as const)
+            : bookingViolation({ ...context, busy }, slot);
         if (violation) {
           const [y, m, d] = move.date.split('-');
           refused.push(`${d}/${m}/${y}: ${skipReasonText(violation)}`);
@@ -246,12 +278,25 @@ export class AppointmentSeriesService {
       }
 
       for (const move of moves) {
+        await this.appointments.assertRoomFree(
+          manager,
+          clinicId,
+          move.appointment.roomId,
+          { startTime: move.start, endTime: move.end },
+          move.appointment.id,
+        );
         await manager.update(
           Appointment,
           { id: move.appointment.id, clinicId },
           { startTime: move.start, endTime: move.end },
         );
       }
+      // The rule now describes the remaining sessions.
+      await manager.update(
+        AppointmentSeries,
+        { id: series.id, clinicId },
+        { startTime: dto.startTime },
+      );
       return { moved: moves.length };
     });
   }
@@ -289,6 +334,7 @@ export class AppointmentSeriesService {
     clinicId: string,
     id: string,
     dto: SeriesFollowingDto,
+    now: Date,
   ) {
     const series = await manager.findOne(AppointmentSeries, {
       where: { id, clinicId },
@@ -310,13 +356,37 @@ export class AppointmentSeriesService {
       where: {
         clinicId,
         seriesId: id,
-        startTime: MoreThanOrEqual(from.startTime),
+        // Sessions already started are history, not "following".
+        startTime: MoreThanOrEqual(from.startTime > now ? from.startTime : now),
         status: In(ACTIVE_STATUSES),
       },
       order: { startTime: 'ASC' },
       lock: { mode: 'pessimistic_write' },
     });
     return { series, following };
+  }
+
+  private async notifyCancellation(
+    clinicId: string,
+    patientId: string,
+    first: Appointment,
+  ) {
+    const patient = await this.dataSource.manager.findOne(Patient, {
+      where: { id: patientId, clinicId },
+    });
+    if (!patient?.email) {
+      return;
+    }
+    try {
+      await this.notifications.scheduleCancellation(
+        first.id,
+        patient.firstName,
+        patient.email,
+      );
+    } catch (error) {
+      // Like single cancellations: a mail failure never undoes the change.
+      console.error('Erro ao agendar notificação de cancelamento:', error);
+    }
   }
 
   private async checkReferences(clinicId: string, dto: SeriesRuleDto) {

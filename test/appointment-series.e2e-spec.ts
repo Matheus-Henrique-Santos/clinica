@@ -230,6 +230,74 @@ describe('Appointment series (e2e)', () => {
     ).toEqual(['pending', 'pending', 'cancelled', 'cancelled']);
   });
 
+  it('refuses a bulk move when a session went to another professional', async () => {
+    const other = (
+      (
+        await t
+          .http()
+          .post(`/clinics/${clinic}/professionals`)
+          .set(auth(owner))
+          .send({
+            firstName: 'Bruno',
+            lastName: 'Outro',
+            specialty: 'Fisioterapia',
+            email: `bruno.${Date.now()}@example.test`,
+            workDays: ['monday'],
+            workStartTime: '08:00',
+            workEndTime: '12:00',
+          })
+          .expect(201)
+      ).body as { id: string }
+    ).id;
+    const june = {
+      ...rule,
+      startDate: '2027-06-07',
+      weekdays: [1],
+      sessions: 2,
+    };
+    const planned = (
+      (await preview(june).expect(200)).body as Preview
+    ).occurrences.filter((o) => o.status === 'scheduled');
+    const created = await t
+      .http()
+      .post(`/clinics/${clinic}/appointment-series`)
+      .set(auth(owner))
+      .send({
+        ...june,
+        professionalId: professional,
+        expectedStarts: planned.map((o) => o.start),
+      })
+      .expect(201);
+    const id = (created.body as { series: { id: string } }).series.id;
+    const [first, second] = (await listSeries(id)).appointments;
+
+    await t
+      .http()
+      .put(`/clinics/${clinic}/appointments/${second.id}`)
+      .set(auth(owner))
+      .send({ professionalId: other })
+      .expect(200);
+
+    await t
+      .http()
+      .post(`/clinics/${clinic}/appointment-series/${id}/reschedule`)
+      .set(auth(owner))
+      .send({ fromAppointmentId: first.id, startTime: '10:00' })
+      .expect(422);
+  });
+
+  it('rejects a patient or appointment type outside the clinic', async () => {
+    await preview({
+      ...rule,
+      patientId: '00000000-0000-4000-8000-000000000001',
+    }).expect(422);
+    await preview({
+      ...rule,
+      durationMinutes: undefined,
+      appointmentTypeId: '00000000-0000-4000-8000-000000000002',
+    }).expect(422);
+  });
+
   it('validates the rule and keeps other clinics out', async () => {
     await preview({ ...rule, weekdays: [7] }).expect(400);
     await preview({ ...rule, sessions: 0 }).expect(400);

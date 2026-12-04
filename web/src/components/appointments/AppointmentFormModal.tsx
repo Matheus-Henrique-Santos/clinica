@@ -125,6 +125,8 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
       reset(initialValues(appointment, draft));
       setSubmitError(null);
       setRepeat(false);
+      setWeekdays([]);
+      setSessions(10);
     }
   }, [open, appointment, draft, reset]);
 
@@ -314,7 +316,15 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
               onSessionsChange={setSessions}
               preview={seriesRule ? seriesPreview.data : undefined}
               isLoading={!!seriesRule && seriesPreview.isLoading}
-              error={seriesPreview.isError ? apiErrorMessage(seriesPreview.error) : !professionalId ? 'Escolha o profissional para ver a prévia.' : undefined}
+              error={
+                !professionalId
+                  ? 'Escolha o profissional para ver a prévia.'
+                  : !(sessions >= 1 && sessions <= 60)
+                    ? 'Informe de 1 a 60 sessões.'
+                    : seriesPreview.isError
+                      ? apiErrorMessage(seriesPreview.error)
+                      : undefined
+              }
             />
           </section>
         ) : (
@@ -346,7 +356,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
           <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
             Cancelar
           </Button>
-          <Button type="submit" loading={isSubmitting}>
+          <Button type="submit" loading={isSubmitting} disabled={repeat && (!seriesRule || seriesPreview.isFetching)}>
             {isEditing
               ? 'Salvar alterações'
               : repeat && seriesPreview.data

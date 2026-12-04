@@ -331,8 +331,11 @@ export class AppointmentsService {
     return type;
   }
 
-  /** Rooms take one appointment at a time, whoever the professional is. */
-  private async assertRoomFree(
+  /**
+   * Rooms take one appointment at a time, whoever the professional is.
+   * Call after the professional's agenda lock.
+   */
+  async assertRoomFree(
     manager: EntityManager,
     clinicId: string,
     roomId: string | null | undefined,
