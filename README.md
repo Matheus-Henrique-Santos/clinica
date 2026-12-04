@@ -11,8 +11,8 @@ Sistema de gestão para clínicas de fisioterapia: agenda de atendimentos, cadas
 | Camada | Tecnologias |
 | --- | --- |
 | API | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, CASL, Bull (Redis), Nodemailer, ExcelJS, PDFKit |
-| Web | React 19, Vite, Tailwind CSS 4, TanStack Query, Zustand, React Hook Form + Zod, React Router |
-| Qualidade | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, GitHub Actions |
+| Web | React 19, Vite, Tailwind CSS 4 (tokens próprios), Radix Dialog, TanStack Query, Zustand, React Hook Form + Zod, React Router |
+| Qualidade | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, Vitest + Testing Library + axe-core, GitHub Actions |
 | Infra local | Docker Compose: PostgreSQL 16 + pgvector, Redis, Mailpit |
 
 ## Arquitetura
@@ -47,6 +47,7 @@ Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuth
 - **Vincular conta nunca "rouba" usuário.** Cadastrar paciente ou profissional com um e-mail já existente só vincula a conta se ela estiver livre ou já for da mesma clínica; conta de outra clínica ou de administrador responde 409. Quem já pertence a uma clínica não abre outra.
 - **Schema só por migrations.** `synchronize` fica desligado em todos os ambientes; o CI falha se as entidades divergirem das migrations (`npm run migration:check`).
 - **Configuração validada no boot.** Variáveis de ambiente são validadas com class-validator; a API não sobe com configuração inválida e, em produção, recusa `JWT_SECRET` curto ou de exemplo.
+- **Interface com design system próprio.** Paleta teal + coral em tokens, cantos arredondados, Plus Jakarta Sans e modo escuro; uma única cor de botão primário e componentes acessíveis (Radix Dialog, `Field` com `aria-*`) testados com axe-core. Guia em [docs/design-system.md](docs/design-system.md).
 - **Notificação não derruba a operação.** Falha ao enfileirar e-mail é registrada, e a mudança de status continua valendo.
 
 ## Como rodar
@@ -87,7 +88,7 @@ npm run lint        # ESLint sem warnings
 npm run typecheck   # tsc
 npm test            # testes unitários (Jest)
 npm run test:e2e    # e2e em PostgreSQL real (banco zenfisio_test, recriado a cada suíte)
-cd web && npm run lint && npm run build
+cd web && npm run lint && npm test && npm run build
 ```
 
 O CI roda os mesmos comandos em todo push e pull request; o job de e2e sobe PostgreSQL (pgvector) e Redis como serviços, roda a suíte de isolamento entre clínicas e confere entidades × migrations.
