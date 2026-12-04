@@ -502,6 +502,52 @@ describe('Availability (e2e)', () => {
     });
   });
 
+  describe('agenda listing', () => {
+    const list = (query: Record<string, string>) =>
+      t
+        .http()
+        .get(`/clinics/${clinic}/appointments`)
+        .query(query)
+        .set(auth(owner));
+
+    it('returns every appointment that overlaps the window', async () => {
+      const morning = await book(
+        solo.id,
+        '2027-04-05T11:00:00.000Z',
+        '2027-04-05T12:00:00.000Z',
+      ).expect(201);
+      await book(
+        solo.id,
+        '2027-04-06T11:00:00.000Z',
+        '2027-04-06T12:00:00.000Z',
+      ).expect(201);
+
+      const listed = await list({
+        professionalId: solo.id,
+        startDate: '2027-04-05T11:30:00.000Z',
+        endDate: '2027-04-06T11:00:00.000Z',
+      }).expect(200);
+
+      expect((listed.body as { id: string }[]).map((a) => a.id)).toEqual([
+        (morning.body as { id: string }).id,
+      ]);
+    });
+
+    it('rejects half-open, inverted or oversized windows', async () => {
+      await list({ startDate: '2027-04-05T00:00:00.000Z' }).expect(400);
+      await list({
+        startDate: '2027-04-06T00:00:00.000Z',
+        endDate: '2027-04-05T00:00:00.000Z',
+      }).expect(400);
+      await list({
+        startDate: '2027-01-01T00:00:00.000Z',
+        endDate: '2027-04-01T00:00:00.000Z',
+      }).expect(400);
+      await list({ status: 'unknown' }).expect(400);
+      await list({ professionalId: 'not-a-uuid' }).expect(400);
+    });
+  });
+
   it('validates working hours on the professional', async () => {
     await t
       .http()

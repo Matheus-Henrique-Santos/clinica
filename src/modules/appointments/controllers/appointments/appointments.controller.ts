@@ -15,7 +15,7 @@ import { UpdateAppointmentDto } from '../../dto/update-appointment.dto';
 import { ChangeStatusDto } from '../../dto/change-status.dto';
 import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membership.guard';
-import { AppointmentStatus } from '../../entities/appointment.entity';
+import { ListAppointmentsQuery } from '../../dto/list-appointments.query';
 
 @Controller('clinics/:clinicId/appointments')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard)
@@ -33,21 +33,9 @@ export class AppointmentsController {
   @Get()
   async findAll(
     @Param('clinicId') clinicId: string,
-    @Query('patientId') patientId?: string,
-    @Query('professionalId') professionalId?: string,
-    @Query('status') status?: AppointmentStatus,
-    @Query('roomId') roomId?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
+    @Query() query: ListAppointmentsQuery,
   ) {
-    return this.appointmentsService.findAll(clinicId, {
-      patientId,
-      professionalId,
-      status,
-      roomId,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
-    });
+    return this.appointmentsService.findAll(clinicId, query);
   }
 
   @Get(':id')

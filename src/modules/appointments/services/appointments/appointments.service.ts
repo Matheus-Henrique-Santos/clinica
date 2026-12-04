@@ -14,6 +14,10 @@ import {
 import { CreateAppointmentDto } from '../../dto/create-appointment.dto';
 import { UpdateAppointmentDto } from '../../dto/update-appointment.dto';
 import { ChangeStatusDto } from '../../dto/change-status.dto';
+import {
+  ListAppointmentsQuery,
+  MAX_LIST_RANGE_DAYS,
+} from '../../dto/list-appointments.query';
 import { NotificationService } from '../../../notifications/services/notification.service';
 import { Patient } from '../../../patients/entities/patient.entity';
 import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
@@ -69,53 +73,52 @@ export class AppointmentsService {
     });
   }
 
-  async findAll(
-    clinicId: string,
-    filters?: {
-      patientId?: string;
-      professionalId?: string;
-      startDate?: Date;
-      endDate?: Date;
-      status?: AppointmentStatus;
-      roomId?: string;
-    },
-  ) {
-    let query = this.appointmentsRepository.createQueryBuilder('appointment');
+  /**
+   * Lists the clinic's appointments, optionally within a time window.
+   * A window selects every appointment that overlaps it (start < end and
+   * end > start) and may span at most {@link MAX_LIST_RANGE_DAYS} days.
+   */
+  async findAll(clinicId: string, filters: ListAppointmentsQuery = {}) {
+    const query = this.appointmentsRepository
+      .createQueryBuilder('appointment')
+      .where('appointment.clinicId = :clinicId', { clinicId });
 
-    query = query.where('appointment.clinicId = :clinicId', { clinicId });
-
-    if (filters?.patientId) {
-      query = query.andWhere('appointment.patientId = :patientId', {
+    if (filters.patientId) {
+      query.andWhere('appointment.patientId = :patientId', {
         patientId: filters.patientId,
       });
     }
 
-    if (filters?.professionalId) {
-      query = query.andWhere('appointment.professionalId = :professionalId', {
+    if (filters.professionalId) {
+      query.andWhere('appointment.professionalId = :professionalId', {
         professionalId: filters.professionalId,
       });
     }
 
-    if (filters?.roomId) {
-      query = query.andWhere('appointment.roomId = :roomId', {
+    if (filters.roomId) {
+      query.andWhere('appointment.roomId = :roomId', {
         roomId: filters.roomId,
       });
     }
 
-    if (filters?.status) {
-      query = query.andWhere('appointment.status = :status', {
+    if (filters.status) {
+      query.andWhere('appointment.status = :status', {
         status: filters.status,
       });
     }
 
-    if (filters?.startDate && filters?.endDate) {
-      query = query.andWhere(
-        'appointment.startTime BETWEEN :startDate AND :endDate',
-        {
-          startDate: filters.startDate,
-          endDate: filters.endDate,
-        },
-      );
+    if (filters.startDate && filters.endDate) {
+      const from = new Date(filters.startDate);
+      const to = new Date(filters.endDate);
+      const span = (to.getTime() - from.getTime()) / 86_400_000;
+      if (span <= 0 || span > MAX_LIST_RANGE_DAYS) {
+        throw new BadRequestException(
+          `O período deve terminar depois do início e cobrir no máximo ${MAX_LIST_RANGE_DAYS} dias`,
+        );
+      }
+      query
+        .andWhere('appointment.startTime < :to', { to })
+        .andWhere('appointment.endTime > :from', { from });
     }
 
     return query.orderBy('appointment.startTime', 'ASC').getMany();
