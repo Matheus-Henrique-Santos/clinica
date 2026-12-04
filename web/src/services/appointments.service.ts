@@ -12,9 +12,35 @@ interface CreateAppointmentPayload {
   notes?: string;
 }
 
-interface GetAvailableSlotsParams {
+export interface AvailabilityParams {
+  professionalId: string;
+  /** First local day searched (YYYY-MM-DD); defaults to today. */
+  from?: string;
+  days?: number;
+  durationMinutes?: number;
+  appointmentTypeId?: string;
+  stepMinutes?: number;
+  limit?: number;
+}
+
+export interface AvailableSlot {
+  start: string;
+  end: string;
   date: string;
-  duration: number;
+  time: string;
+  /** Places still open at this time (capacity − already booked). */
+  remaining: number;
+}
+
+export interface Availability {
+  professionalId: string;
+  timeZone: string;
+  from: string;
+  to: string;
+  durationMinutes: number;
+  capacity: number;
+  scheduleConfigured: boolean;
+  slots: AvailableSlot[];
 }
 
 interface UpdateStatusPayload {
@@ -76,11 +102,9 @@ export const appointmentsService = {
     await api.delete(`/clinics/${clinicId}/appointments/${appointmentId}`);
   },
 
-  async getAvailableSlots(clinicId: string, professionalId: string, params: GetAvailableSlotsParams) {
-    const response = await api.get<any[]>(
-      `/clinics/${clinicId}/appointments/available-slots/${professionalId}`,
-      { params }
-    );
+  /** Next free slots: skips holidays, closures, time off and full times. */
+  async availability(clinicId: string, params: AvailabilityParams) {
+    const response = await api.get<Availability>(`/clinics/${clinicId}/availability`, { params });
     return response.data;
   },
 };

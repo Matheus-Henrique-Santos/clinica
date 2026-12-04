@@ -8,6 +8,7 @@ import { Button } from '../ui/Button';
 import { cn } from '../../utils/cn';
 import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
+import { Field } from '../ui/Field';
 import { professionalsService } from '../../services/professionals.service';
 import { toast } from '../../store/toastStore';
 import type { Professional } from '../../types';
@@ -34,9 +35,15 @@ const professionalSchema = z.object({
   phone: z.string().optional(),
   workStartTime: z.string().optional(),
   workEndTime: z.string().optional(),
+  maxConcurrentAppointments: z.coerce
+    .number({ message: 'Informe um número' })
+    .int('Use um número inteiro')
+    .min(1, 'Mínimo 1')
+    .max(20, 'Máximo 20'),
 });
 
-type ProfessionalFormData = z.infer<typeof professionalSchema>;
+type ProfessionalFormInput = z.input<typeof professionalSchema>;
+type ProfessionalFormData = z.output<typeof professionalSchema>;
 
 export interface ProfessionalFormModalProps {
   open: boolean;
@@ -58,7 +65,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
     reset,
     watch,
     formState: { errors, isSubmitting },
-  } = useForm<ProfessionalFormData>({
+  } = useForm<ProfessionalFormInput, unknown, ProfessionalFormData>({
     resolver: zodResolver(professionalSchema),
   });
 
@@ -82,6 +89,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
               phone: professional.phone || '',
               workStartTime: professional.workStartTime || '',
               workEndTime: professional.workEndTime || '',
+              maxConcurrentAppointments: professional.maxConcurrentAppointments ?? 1,
             }
           : {
               firstName: '',
@@ -92,6 +100,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
               phone: '',
               workStartTime: '08:00',
               workEndTime: '18:00',
+              maxConcurrentAppointments: 1,
             }
       );
     }
@@ -161,7 +170,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
       }
       className="max-w-2xl"
     >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label htmlFor="firstName">Nome</Label>
@@ -197,6 +206,15 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
             <Input id="phone" {...register('phone')} />
           </div>
         </div>
+
+        <Field
+          label="Atendimentos simultâneos"
+          hint="Quantos pacientes este profissional atende no mesmo horário (ex.: 3 no Pilates em grupo). Use 1 para não sobrepor."
+          error={errors.maxConcurrentAppointments?.message}
+          className="max-w-xs"
+        >
+          <Input type="number" min={1} max={20} step={1} {...register('maxConcurrentAppointments')} />
+        </Field>
 
         <div className="space-y-2">
           <Label>Dias de Trabalho</Label>

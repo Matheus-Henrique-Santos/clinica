@@ -47,6 +47,8 @@ export interface Professional {
   workStartTime?: string;
   workEndTime?: string;
   workSchedule?: Record<string, { start: string; end: string }> | null;
+  /** Patients seen at the same time (1 = no overlap). */
+  maxConcurrentAppointments?: number;
   isActive: boolean;
 }
 
