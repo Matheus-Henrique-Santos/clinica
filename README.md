@@ -1,98 +1,93 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# ZenFisio
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+[![CI](https://github.com/Matheus-Henrique-Santos/clinica/actions/workflows/ci.yml/badge.svg)](https://github.com/Matheus-Henrique-Santos/clinica/actions/workflows/ci.yml)
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+Sistema de gestão para clínicas de fisioterapia: agenda de atendimentos, cadastro de pacientes e profissionais, prontuário (evoluções), lembretes por e-mail e relatórios em Excel/PDF. Multi-clínica: cada usuário pertence a uma clínica e só enxerga os dados dela.
 
-## Description
+> Projeto em evolução ativa. O que já existe e o que vem a seguir está no [ROADMAP](ROADMAP.md).
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Stack
 
-## Project setup
+| Camada | Tecnologias |
+| --- | --- |
+| API | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, CASL, Bull (Redis), Nodemailer, ExcelJS, PDFKit |
+| Web | React 19, Vite, Tailwind CSS 4, TanStack Query, Zustand, React Hook Form + Zod, React Router |
+| Qualidade | ESLint (type-checked) + Prettier, Jest, oxlint, GitHub Actions |
 
-```bash
-$ npm install
+## Arquitetura
+
+```mermaid
+flowchart LR
+  web[Web React/Vite] -->|REST + JWT| api[API NestJS]
+  api --> pg[(PostgreSQL)]
+  api --> redis[(Redis / Bull)]
+  redis --> worker[Jobs de lembrete] --> smtp[SMTP]
 ```
 
-## Compile and run the project
+A API é organizada por módulos de domínio em `src/modules`:
+
+| Módulo | Responsabilidade |
+| --- | --- |
+| `auth` | Cadastro, login, JWT e regras de permissão (CASL) |
+| `clinics` | Clínica e dono; quem cria a clínica vira `clinic_owner` |
+| `professionals` / `patients` | Cadastros vinculados à clínica, com conta de acesso opcional |
+| `appointments` | Agenda: conflito de profissional e de sala, transições de status |
+| `evolution` | Prontuário: evoluções por paciente e por atendimento |
+| `notifications` | Fila Bull com confirmação, cancelamento e lembrete 24 h antes |
+| `reports` | Relatórios de agenda, financeiro e por profissional em Excel/PDF |
+
+Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuthGuard` + `ClinicMembershipGuard`, que recusa (403) qualquer `clinicId` diferente do vínculo do usuário. As consultas dos serviços também filtram por `clinicId`, então um id de outra clínica responde 404. Os papéis e o que cada um pode fazer estão em [docs/permissoes.md](docs/permissoes.md).
+
+### Decisões
+
+- **Cadastro público sempre cria paciente.** O papel nunca vem do cliente; vira `clinic_owner` só quem cria uma clínica, e os demais papéis são atribuídos dentro da clínica.
+- **Agenda sem sobreposição por padrão.** Profissional e sala não podem ter dois atendimentos ativos (pendente/confirmado) com intervalo sobreposto. A capacidade simultânea configurável está no roadmap.
+- **Status com transições explícitas** (`pending → confirmed → completed/no_show`, cancelamento antes da conclusão); "excluir" um agendamento cancela, não apaga.
+- **Notificação não derruba a operação.** Falha ao enfileirar e-mail é registrada, e a mudança de status continua valendo.
+
+## Como rodar
+
+Pré-requisitos: Node 22+, PostgreSQL 14+ e Redis.
 
 ```bash
-# development
-$ npm run start
+# API
+cp .env.example .env          # ajuste credenciais do banco e JWT_SECRET
+npm ci
+npm run start:dev             # http://localhost:3000
 
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+# Web
+cd web
+cp .env.example .env.local    # VITE_API_URL=http://localhost:3000
+npm ci
+npm run dev                   # http://localhost:5173
 ```
 
-## Run tests
+> Docker Compose com Postgres, Redis e Mailpit, migrations e dados fictícios chegam no item C2 do roadmap.
+
+## Qualidade
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm run lint        # ESLint sem warnings
+npm run typecheck   # tsc
+npm test            # testes unitários (Jest)
+cd web && npm run lint && npm run build
 ```
 
-## Deployment
+O CI roda os mesmos comandos em todo push e pull request.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## Principais rotas da API
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| POST | `/auth/register`, `/auth/login` | Cadastro e login (retorna `access_token`) |
+| GET | `/auth/profile` | Usuário autenticado |
+| POST/GET/PUT/DELETE | `/clinics`, `/clinics/:id` | Clínicas do dono |
+| CRUD | `/clinics/:clinicId/patients` | Pacientes (`/search` para busca) |
+| CRUD | `/clinics/:clinicId/professionals` | Profissionais |
+| CRUD | `/clinics/:clinicId/appointments` | Agenda; `PUT /:id/status` muda status; `GET /available-slots/:professionalId` lista horários livres |
+| CRUD | `/clinics/:clinicId/evolutions` | Evoluções; filtros por paciente e por atendimento |
+| GET | `/clinics/:clinicId/reports/{appointments,financial,professionals}/{excel,pdf}` | Relatórios |
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+## Licença
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Código de uso pessoal e de portfólio; todos os direitos reservados.
