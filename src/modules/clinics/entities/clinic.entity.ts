@@ -44,6 +44,10 @@ export class Clinic {
   @Column({ nullable: true })
   address: string;
 
+  /** Close on national optional days (Carnaval, Corpus Christi). */
+  @Column({ default: true })
+  observesOptionalHolidays: boolean;
+
   @Column({ default: true })
   isActive: boolean;
 

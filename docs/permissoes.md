@@ -26,3 +26,18 @@ As permissões são definidas em `src/modules/auth/casl/abilities.factory.ts` (C
   getSubject: (req) => subject('Clinic', { ownerUserId: req.user?.id }),
 })
 ```
+
+## Restrição por papel numa rota
+
+Para regras simples de papel, sem condição sobre o registro, use `@Roles(...)` com o `RolesGuard` depois do `ClinicMembershipGuard`. Rotas sem `@Roles` continuam abertas a todo membro da clínica; `admin` sempre passa.
+
+```ts
+@UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
+export class HolidaysController {
+  @Post('custom')
+  @Roles(UserRole.CLINIC_OWNER, UserRole.RECEPTIONIST)
+  create() {}
+}
+```
+
+Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é visível a todo membro, mas só dono e recepção cadastram feriados locais e bloqueios.

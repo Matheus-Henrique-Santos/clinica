@@ -1,4 +1,11 @@
-import { IsString, IsEmail, IsOptional, IsNumber, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsString,
+  IsEmail,
+  IsOptional,
+  IsNumber,
+  Min,
+} from 'class-validator';
 
 export class CreateClinicDto {
   @IsString()
@@ -34,4 +41,9 @@ export class CreateClinicDto {
   @IsNumber()
   @Min(1)
   numberOfPatients?: number;
+
+  /** Close on Carnaval and Corpus Christi (national optional days). */
+  @IsOptional()
+  @IsBoolean()
+  observesOptionalHolidays?: boolean;
 }

@@ -16,6 +16,7 @@ import { PatientsModule } from './modules/patients/patients.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { EvolutionModule } from './modules/evolution/evolution.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { HolidaysModule } from './modules/holidays/holidays.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
@@ -39,6 +40,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     EvolutionModule,
     ReportsModule,
     NotificationsModule,
+    HolidaysModule,
   ],
   controllers: [AppController],
   providers: [AppService],

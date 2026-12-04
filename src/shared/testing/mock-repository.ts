@@ -15,6 +15,7 @@ export type RepositoryMock<T extends ObjectLiteral> = {
       | 'findOne'
       | 'create'
       | 'save'
+      | 'remove'
       | 'update'
       | 'count'
       | 'createQueryBuilder'
@@ -49,6 +50,7 @@ export function createRepositoryMock<
     save: jest.fn((entity: Partial<T> & { id?: string }) =>
       Promise.resolve({ ...entity, id: entity.id ?? `id-${++sequence}` }),
     ),
+    remove: jest.fn((entity: T) => Promise.resolve(entity)),
     update: jest.fn().mockResolvedValue({ affected: 1 }),
     count: jest.fn().mockResolvedValue(0),
     createQueryBuilder: jest.fn(() => queryBuilder),

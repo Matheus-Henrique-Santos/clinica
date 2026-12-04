@@ -34,6 +34,7 @@ A API é organizada por módulos de domínio em `src/modules`:
 | `professionals` / `patients` | Cadastros vinculados à clínica, com conta de acesso opcional |
 | `appointments` | Agenda: conflito de profissional e de sala, transições de status |
 | `evolution` | Prontuário: evoluções por paciente e por atendimento |
+| `holidays` | Calendário de feriados nacionais (calculados localmente a partir da Páscoa), feriados locais e bloqueios da clínica |
 | `notifications` | Fila Bull com confirmação, cancelamento e lembrete 24 h antes |
 | `reports` | Relatórios de agenda, financeiro e por profissional em Excel/PDF |
 
@@ -48,6 +49,7 @@ Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuth
 - **Schema só por migrations.** `synchronize` fica desligado em todos os ambientes; o CI falha se as entidades divergirem das migrations (`npm run migration:check`).
 - **Configuração validada no boot.** Variáveis de ambiente são validadas com class-validator; a API não sobe com configuração inválida e, em produção, recusa `JWT_SECRET` curto ou de exemplo.
 - **Interface com design system próprio.** Paleta teal + coral em tokens, cantos arredondados, Plus Jakarta Sans e modo escuro; uma única cor de botão primário e componentes acessíveis (Radix Dialog, `Field` com `aria-*`) testados com axe-core. Guia em [docs/design-system.md](docs/design-system.md).
+- **Feriados calculados, não baixados.** Os nacionais fixos (incluindo 20 de novembro desde 2024) e os móveis (Carnaval, Sexta-feira Santa e Corpus Christi, a partir da data da Páscoa pelo algoritmo de Meeus/Jones/Butcher) são calculados no código, sem API externa, e testados ano a ano. Datas de feriado são datas civis `AAAA-MM-DD`, nunca instantes com fuso. Carnaval e Corpus Christi são ponto facultativo: cada clínica escolhe se fecha (`observesOptionalHolidays`). Feriados estaduais/municipais (podem repetir todo ano) e bloqueios por período são cadastrados pelo dono ou pela recepção.
 - **Notificação não derruba a operação.** Falha ao enfileirar e-mail é registrada, e a mudança de status continua valendo.
 
 ## Como rodar
@@ -103,6 +105,8 @@ O CI roda os mesmos comandos em todo push e pull request; o job de e2e sobe Post
 | CRUD | `/clinics/:clinicId/patients` | Pacientes (`/search` para busca) |
 | CRUD | `/clinics/:clinicId/professionals` | Profissionais |
 | CRUD | `/clinics/:clinicId/appointments` | Agenda; `PUT /:id/status` muda status; `GET /available-slots/:professionalId` lista horários livres |
+| GET | `/clinics/:clinicId/holidays?from=AAAA-MM-DD&to=AAAA-MM-DD` | Feriados e bloqueios dia a dia com `closed` (até 400 dias por consulta) |
+| CRUD | `/clinics/:clinicId/holidays/custom` | Feriados estaduais/municipais e bloqueios da clínica (escrita: dono e recepção) |
 | CRUD | `/clinics/:clinicId/evolutions` | Evoluções; filtros por paciente e por atendimento |
 | GET | `/clinics/:clinicId/reports/{appointments,financial,professionals}/{excel,pdf}` | Relatórios |
 
