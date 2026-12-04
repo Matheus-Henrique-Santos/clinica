@@ -79,6 +79,19 @@ export interface Booking {
 }
 
 /**
+ * Transaction-scoped lock that serialises every change to one
+ * professional's agenda (bookings, moves, time off).
+ */
+export async function lockProfessionalAgenda(
+  manager: EntityManager,
+  professionalId: string,
+): Promise<void> {
+  await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+    `professional:${professionalId}`,
+  ]);
+}
+
+/**
  * Answers "when can this professional see a patient?" and guards every
  * booking against the same rules: clinic closed days, working hours, time
  * off and simultaneous-appointment capacity.
@@ -161,9 +174,7 @@ export class AvailabilityService {
     clinicId: string,
     booking: Booking,
   ): Promise<void> {
-    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-      `professional:${booking.professionalId}`,
-    ]);
+    await lockProfessionalAgenda(manager, booking.professionalId);
 
     const timeZone = await this.timeZone(manager, clinicId);
     const professional = await this.professional(

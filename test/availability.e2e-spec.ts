@@ -394,6 +394,114 @@ describe('Availability (e2e)', () => {
     });
   });
 
+  describe('review hardening', () => {
+    const appointmentUrl = (id: string) =>
+      `/clinics/${clinic}/appointments/${id}`;
+
+    it('edits notes of an appointment now under time off without re-checking it', async () => {
+      const booked = await book(
+        solo.id,
+        '2027-03-15T12:00:00.000Z',
+        '2027-03-15T13:00:00.000Z',
+      ).expect(201);
+      await t
+        .http()
+        .post(`/clinics/${clinic}/professionals/${solo.id}/time-off`)
+        .set(auth(owner))
+        .send({
+          startsAt: '2027-03-15T03:00:00.000Z',
+          endsAt: '2027-03-16T03:00:00.000Z',
+          reason: 'Atestado',
+        })
+        .expect(201);
+
+      // The web form resends start and end on every save.
+      await t
+        .http()
+        .put(appointmentUrl((booked.body as { id: string }).id))
+        .set(auth(owner))
+        .send({
+          notes: 'Remarcar',
+          startTime: '2027-03-15T12:00:00.000Z',
+          endTime: '2027-03-15T13:00:00.000Z',
+        })
+        .expect(200);
+    });
+
+    it('does not move cancelled appointments', async () => {
+      const booked = await book(
+        solo.id,
+        '2027-03-16T12:00:00.000Z',
+        '2027-03-16T13:00:00.000Z',
+      ).expect(201);
+      const url = appointmentUrl((booked.body as { id: string }).id);
+      await t.http().delete(url).set(auth(owner)).expect(200);
+
+      await t
+        .http()
+        .put(url)
+        .set(auth(owner))
+        .send({ startTime: '2027-03-16T13:00:00.000Z' })
+        .expect(422);
+    });
+
+    it('lets only one of two professionals take the same room at once', async () => {
+      const room = '6f1c1f8e-2b7a-4c55-9a43-0d9a9c3d1e01';
+      const results = await Promise.all(
+        [solo.id, pilates.id].map((professionalId) =>
+          t
+            .http()
+            .post(`/clinics/${clinic}/appointments`)
+            .set(auth(owner))
+            .send({
+              professionalId,
+              roomId: room,
+              startTime: '2027-03-17T12:00:00.000Z',
+              endTime: '2027-03-17T13:00:00.000Z',
+            }),
+        ),
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    });
+
+    it("rejects another clinic's appointment type even with an explicit end", async () => {
+      const foreign = await t
+        .http()
+        .post(`/clinics/${otherClinic}/appointment-types`)
+        .set(auth(otherOwner))
+        .send({ name: 'Externo', durationMinutes: 30 })
+        .expect(201);
+
+      await t
+        .http()
+        .post(`/clinics/${clinic}/appointments`)
+        .set(auth(owner))
+        .send({
+          professionalId: solo.id,
+          appointmentTypeId: (foreign.body as { id: string }).id,
+          startTime: '2027-03-18T12:00:00.000Z',
+          endTime: '2027-03-18T13:00:00.000Z',
+        })
+        .expect(422);
+    });
+
+    it('requires instants with an explicit offset', async () => {
+      await t
+        .http()
+        .post(`/clinics/${clinic}/professionals/${solo.id}/time-off`)
+        .set(auth(owner))
+        .send({
+          startsAt: '2027-04-01',
+          endsAt: '2027-04-10',
+          reason: 'Férias',
+        })
+        .expect(400);
+      await book(solo.id, '2027-03-18T09:00:00', '2027-03-18T10:00:00').expect(
+        400,
+      );
+    });
+  });
+
   it('validates working hours on the professional', async () => {
     await t
       .http()

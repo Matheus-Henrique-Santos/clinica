@@ -34,6 +34,9 @@ describe('AppointmentsService', () => {
   let manager: {
     create: jest.Mock;
     save: jest.Mock;
+    query: jest.Mock;
+    findOne: jest.Mock;
+    update: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
   let service: AppointmentsService;
@@ -75,6 +78,9 @@ describe('AppointmentsService', () => {
       save: jest.fn((entity: { id?: string }) =>
         Promise.resolve({ ...entity, id: entity.id ?? 'apt-new' }),
       ),
+      query: jest.fn().mockResolvedValue([]),
+      findOne: jest.fn().mockResolvedValue(existing()),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
       createQueryBuilder: jest.fn(() => appointments.queryBuilder),
     };
     const dataSource = {
@@ -167,6 +173,10 @@ describe('AppointmentsService', () => {
       await expect(
         service.create({ ...slot, roomId: 'room-1' }, 'clinic-a'),
       ).rejects.toThrow('sala já está ocupada');
+      expect(manager.query).toHaveBeenCalledWith(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        ['room:room-1'],
+      );
       expect(manager.save).not.toHaveBeenCalled();
     });
 
@@ -306,13 +316,22 @@ describe('AppointmentsService', () => {
       expect(appointments.save).not.toHaveBeenCalled();
     });
 
-    it('edits notes without re-checking the agenda', async () => {
+    it('edits notes without re-checking the agenda, even with the same times resent', async () => {
       appointments.findOne.mockResolvedValue(existing());
 
-      await service.update('apt-1', { notes: 'Trazer exames' }, 'clinic-a');
+      await service.update(
+        'apt-1',
+        {
+          notes: 'Trazer exames',
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+        },
+        'clinic-a',
+      );
 
       expect(availability.assertBookable).not.toHaveBeenCalled();
-      expect(appointments.save).toHaveBeenCalledWith(
+      expect(appointments.update).toHaveBeenCalledWith(
+        { id: 'apt-1', clinicId: 'clinic-a' },
         expect.objectContaining({ notes: 'Trazer exames' }),
       );
     });
@@ -349,6 +368,53 @@ describe('AppointmentsService', () => {
         'clinic-a',
         expect.objectContaining({ professionalId: 'pro-2' }),
       );
+    });
+
+    it('refuses to move a cancelled appointment', async () => {
+      appointments.findOne.mockResolvedValue(
+        existing({ status: AppointmentStatus.CANCELLED }),
+      );
+
+      await expect(
+        service.update(
+          'apt-1',
+          { startTime: '2026-12-08T17:00:00.000Z' },
+          'clinic-a',
+        ),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('does not revive an appointment cancelled while the move waited for the lock', async () => {
+      appointments.findOne.mockResolvedValue(existing());
+      manager.findOne.mockResolvedValue(
+        existing({ status: AppointmentStatus.CANCELLED }),
+      );
+
+      await expect(
+        service.update(
+          'apt-1',
+          { startTime: '2026-12-08T17:00:00.000Z' },
+          'clinic-a',
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(manager.findOne).toHaveBeenCalledWith(Appointment, {
+        where: { id: 'apt-1', clinicId: 'clinic-a' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('checks the appointment type even when the end is given', async () => {
+      appointments.findOne.mockResolvedValue(existing());
+
+      await expect(
+        service.update(
+          'apt-1',
+          { appointmentTypeId: 'type-x', endTime: '2026-12-07T14:30:00.000Z' },
+          'clinic-a',
+        ),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
     });
   });
 });

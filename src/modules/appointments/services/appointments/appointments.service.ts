@@ -134,7 +134,7 @@ export class AppointmentsService {
   }
 
   async update(id: string, dto: UpdateAppointmentDto, clinicId: string) {
-    const appointment = await this.findById(id, clinicId);
+    const current = await this.findById(id, clinicId);
 
     if (dto.professionalId) {
       await this.references.professional(clinicId, dto.professionalId);
@@ -143,29 +143,43 @@ export class AppointmentsService {
       await this.references.patient(clinicId, dto.patientId);
     }
 
-    const reschedules =
-      dto.startTime !== undefined ||
-      dto.endTime !== undefined ||
-      dto.appointmentTypeId !== undefined ||
-      (dto.professionalId !== undefined &&
-        dto.professionalId !== appointment.professionalId) ||
-      (dto.roomId !== undefined && dto.roomId !== appointment.roomId);
-
-    if (!reschedules) {
-      Object.assign(appointment, dto);
-      return this.appointmentsRepository.save(appointment);
-    }
-
-    const startTime = new Date(dto.startTime ?? appointment.startTime);
+    const startTime = dto.startTime
+      ? new Date(dto.startTime)
+      : current.startTime;
     const endTime =
       dto.endTime || dto.appointmentTypeId
         ? await this.resolveEnd(clinicId, dto, startTime)
         : new Date(
             startTime.getTime() +
-              (appointment.endTime.getTime() - appointment.startTime.getTime()),
+              (current.endTime.getTime() - current.startTime.getTime()),
           );
-    const professionalId = dto.professionalId ?? appointment.professionalId;
-    const roomId = dto.roomId ?? appointment.roomId;
+    const professionalId = dto.professionalId ?? current.professionalId;
+    const roomId = 'roomId' in dto ? (dto.roomId ?? null) : current.roomId;
+
+    // The web form resends start/end on every save: only a real change of
+    // time, professional or room goes through the booking rules again.
+    const moved =
+      startTime.getTime() !== current.startTime.getTime() ||
+      endTime.getTime() !== current.endTime.getTime() ||
+      professionalId !== current.professionalId ||
+      (roomId ?? null) !== (current.roomId ?? null);
+
+    const changes: Partial<Appointment> = {
+      ...dto,
+      startTime,
+      endTime,
+    };
+
+    if (!moved) {
+      await this.appointmentsRepository.update({ id, clinicId }, changes);
+      return this.findById(id, clinicId);
+    }
+
+    if (!ACTIVE_STATUSES.includes(current.status)) {
+      throw new UnprocessableEntityException(
+        'Só agendamentos pendentes ou confirmados podem ser remarcados',
+      );
+    }
 
     return this.dataSource.transaction(async (manager) => {
       await this.availability.assertBookable(manager, clinicId, {
@@ -182,8 +196,20 @@ export class AppointmentsService {
         id,
       );
 
-      Object.assign(appointment, dto, { startTime, endTime });
-      return manager.save(appointment);
+      // Re-read under a row lock: a cancel that committed while we waited
+      // for the agenda lock must not be undone by this move.
+      const fresh = await manager.findOne(Appointment, {
+        where: { id, clinicId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!fresh || !ACTIVE_STATUSES.includes(fresh.status)) {
+        throw new ConflictException(
+          'O agendamento foi cancelado ou concluído enquanto era remarcado',
+        );
+      }
+
+      await manager.update(Appointment, { id, clinicId }, changes);
+      return { ...fresh, ...changes };
     });
   }
 
@@ -255,24 +281,23 @@ export class AppointmentsService {
     return this.appointmentsRepository.save(appointment);
   }
 
-  /** End from `endTime`, or start + the appointment type's duration. */
+  /**
+   * End from `endTime`, or start + the appointment type's duration. A type
+   * sent along with `endTime` is still checked against the clinic.
+   */
   private async resolveEnd(
     clinicId: string,
     dto: { endTime?: string; appointmentTypeId?: string },
     startTime: Date,
   ): Promise<Date> {
+    const type = dto.appointmentTypeId
+      ? await this.appointmentType(clinicId, dto.appointmentTypeId)
+      : null;
+
     let endTime: Date;
     if (dto.endTime) {
       endTime = new Date(dto.endTime);
-    } else if (dto.appointmentTypeId) {
-      const type = await this.typesRepository.findOne({
-        where: { id: dto.appointmentTypeId, clinicId, isActive: true },
-      });
-      if (!type) {
-        throw new UnprocessableEntityException(
-          'Tipo de atendimento não encontrado nesta clínica',
-        );
-      }
+    } else if (type) {
       endTime = new Date(startTime.getTime() + type.durationMinutes * 60_000);
     } else {
       throw new BadRequestException(
@@ -288,6 +313,21 @@ export class AppointmentsService {
     return endTime;
   }
 
+  private async appointmentType(
+    clinicId: string,
+    id: string,
+  ): Promise<AppointmentType> {
+    const type = await this.typesRepository.findOne({
+      where: { id, clinicId, isActive: true },
+    });
+    if (!type) {
+      throw new UnprocessableEntityException(
+        'Tipo de atendimento não encontrado nesta clínica',
+      );
+    }
+    return type;
+  }
+
   /** Rooms take one appointment at a time, whoever the professional is. */
   private async assertRoomFree(
     manager: EntityManager,
@@ -299,6 +339,10 @@ export class AppointmentsService {
     if (!roomId) {
       return;
     }
+    // Taken after the professional lock, always in this order.
+    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `room:${roomId}`,
+    ]);
     const query = manager
       .createQueryBuilder(Appointment, 'appointment')
       .where('appointment.clinicId = :clinicId', { clinicId })

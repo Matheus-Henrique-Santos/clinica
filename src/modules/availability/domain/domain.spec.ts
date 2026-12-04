@@ -89,6 +89,37 @@ describe('weekly schedule', () => {
     );
   });
 
+  it('reads legacy values leniently instead of failing', () => {
+    const schedule = weeklySchedule({
+      workDays: ['Monday', ' friday '],
+      workStartTime: '8:00',
+      workEndTime: '12:00:00',
+    });
+    expect(schedule).toEqual(
+      new Map([
+        [1, { start: 480, end: 720 }],
+        [5, { start: 480, end: 720 }],
+      ]),
+    );
+  });
+
+  it('treats an unusable schedule as not configured', () => {
+    expect(
+      weeklySchedule({
+        workDays: ['segunda'],
+        workStartTime: '08:00',
+        workEndTime: '12:00',
+      }),
+    ).toBeNull();
+    expect(
+      weeklySchedule({
+        workDays: ['monday'],
+        workStartTime: '8h',
+        workEndTime: '12h',
+      }),
+    ).toBeNull();
+  });
+
   it('ignores overrides for days the professional does not work', () => {
     const schedule = weeklySchedule({
       workDays: ['monday'],

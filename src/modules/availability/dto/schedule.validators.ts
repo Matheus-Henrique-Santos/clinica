@@ -1,4 +1,4 @@
-import { ValidateBy, ValidationOptions } from 'class-validator';
+import { isISO8601, ValidateBy, ValidationOptions } from 'class-validator';
 import { isTimeOfDay, minutesOfDay } from '../domain/time-of-day';
 import { WEEKDAY_NAMES, WeekdayName } from '../domain/weekly-schedule';
 
@@ -67,6 +67,30 @@ export function IsAfterTimeOf(property: string, options?: ValidationOptions) {
           return minutesOfDay(value) > minutesOfDay(start);
         },
         defaultMessage: () => `$property deve ser após ${property}`,
+      },
+    },
+    options,
+  );
+}
+
+const EXPLICIT_OFFSET = /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * A date-time with an explicit offset (`Z` or `±HH:MM`). Date-only or
+ * offset-less values would be read in the server's time zone, so a
+ * vacation typed as "2027-01-20" could end the day before in São Paulo.
+ */
+export function IsInstant(options?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: 'isInstant',
+      validator: {
+        validate: (value: unknown) =>
+          typeof value === 'string' &&
+          isISO8601(value, { strict: true }) &&
+          EXPLICIT_OFFSET.test(value),
+        defaultMessage: () =>
+          '$property deve ser data e hora ISO 8601 com fuso (ex.: 2027-01-20T09:00:00-03:00)',
       },
     },
     options,

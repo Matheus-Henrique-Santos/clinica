@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, LessThan, MoreThan, Repository } from 'typeorm';
+import { DataSource, In, LessThan, MoreThan, Repository } from 'typeorm';
 import { Appointment } from '../../appointments/entities/appointment.entity';
 import { UserRole } from '../../auth/entities/user.entity';
 import { Clinic } from '../../clinics/entities/clinic.entity';
@@ -15,7 +15,10 @@ import type { AuthenticatedUser } from '../../../shared/types/authenticated-user
 import { zonedInstant } from '../domain/zoned-time';
 import { CreateTimeOffDto, TimeOffRangeQuery } from '../dto/time-off.dto';
 import { ProfessionalTimeOff } from '../entities/professional-time-off.entity';
-import { ACTIVE_STATUSES } from './availability.service';
+import {
+  ACTIVE_STATUSES,
+  lockProfessionalAgenda,
+} from './availability.service';
 
 /** Longest single absence (vacation, leave) that one entry may cover. */
 export const MAX_TIME_OFF_DAYS = 366;
@@ -36,11 +39,10 @@ export class TimeOffService {
   constructor(
     @InjectRepository(ProfessionalTimeOff)
     private readonly timeOff: Repository<ProfessionalTimeOff>,
-    @InjectRepository(Appointment)
-    private readonly appointments: Repository<Appointment>,
     @InjectRepository(Clinic)
     private readonly clinics: Repository<Clinic>,
     private readonly references: ClinicReferences,
+    private readonly dataSource: DataSource,
   ) {}
 
   async list(
@@ -94,28 +96,33 @@ export class TimeOffService {
       );
     }
 
-    const saved = await this.timeOff.save(
-      this.timeOff.create({
-        clinicId,
-        professionalId,
-        startsAt,
-        endsAt,
-        reason: dto.reason.trim(),
-        createdByUserId: user.id,
-      }),
-    );
+    // Same lock as bookings: no appointment can slip in between saving the
+    // absence and counting what it overlaps.
+    return this.dataSource.transaction(async (manager) => {
+      await lockProfessionalAgenda(manager, professionalId);
+      const saved = await manager.save(
+        manager.create(ProfessionalTimeOff, {
+          clinicId,
+          professionalId,
+          startsAt,
+          endsAt,
+          reason: dto.reason.trim(),
+          createdByUserId: user.id,
+        }),
+      );
 
-    const conflictingAppointments = await this.appointments.count({
-      where: {
-        clinicId,
-        professionalId,
-        status: In(ACTIVE_STATUSES),
-        startTime: LessThan(endsAt),
-        endTime: MoreThan(startsAt),
-      },
+      const conflictingAppointments = await manager.count(Appointment, {
+        where: {
+          clinicId,
+          professionalId,
+          status: In(ACTIVE_STATUSES),
+          startTime: LessThan(endsAt),
+          endTime: MoreThan(startsAt),
+        },
+      });
+
+      return { ...saved, conflictingAppointments };
     });
-
-    return { ...saved, conflictingAppointments };
   }
 
   async remove(

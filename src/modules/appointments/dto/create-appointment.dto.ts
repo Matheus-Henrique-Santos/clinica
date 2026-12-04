@@ -1,6 +1,5 @@
 import {
   IsUUID,
-  IsISO8601,
   IsOptional,
   IsString,
   IsNumber,
@@ -8,6 +7,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { IsInstant } from '../../availability/dto/schedule.validators';
 
 export class CreateAppointmentDto {
   @IsOptional()
@@ -17,7 +17,7 @@ export class CreateAppointmentDto {
   @IsUUID()
   professionalId: string;
 
-  @IsISO8601()
+  @IsInstant()
   startTime: string;
 
   /** Optional when `appointmentTypeId` is given: end = start + duration. */
@@ -25,7 +25,7 @@ export class CreateAppointmentDto {
     (dto: CreateAppointmentDto) =>
       !dto.appointmentTypeId || dto.endTime !== undefined,
   )
-  @IsISO8601()
+  @IsInstant()
   endTime?: string;
 
   @IsOptional()
