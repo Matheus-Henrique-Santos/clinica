@@ -5,7 +5,7 @@ import { LogOut, Menu, X } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Logo } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
-import { NAV_ITEMS } from './navigation';
+import { canSeeNavItem, NAV_ITEMS } from './navigation';
 import { useAuth } from '../../hooks/useAuth';
 import { cn } from '../../utils/cn';
 
@@ -31,7 +31,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav aria-label="Principal" className="flex-1 space-y-1 px-3 py-4">
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+        {NAV_ITEMS.filter((item) => canSeeNavItem(item, user?.role)).map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}

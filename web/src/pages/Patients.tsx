@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { Users, Plus, Search, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { FileHeart, Users, Plus, Search, Trash2 } from 'lucide-react';
+import { buttonVariants } from '../components/ui/buttonVariants';
+import { canSeeChart } from '../components/layout/navigation';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -16,6 +19,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 
 export function PatientsPage() {
   const { user } = useAuth();
+  const seesChart = canSeeChart(user?.role);
   const clinicId = user?.clinicId || '';
   const queryClient = useQueryClient();
 
@@ -119,6 +123,15 @@ export function PatientsPage() {
                   <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(patient)}>
                     Ver Detalhes
                   </Button>
+                  {seesChart && (
+                    <Link
+                      to={`/patients/${patient.id}/record`}
+                      className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'flex-1' })}
+                    >
+                      <FileHeart aria-hidden="true" />
+                      Prontuário
+                    </Link>
+                  )}
                   <Button
                     variant="outline"
                     size="icon"

@@ -102,19 +102,76 @@ export interface Appointment {
   createdAt: Date;
 }
 
-export interface Evolution {
+export type RecordStatus = 'draft' | 'signed';
+/** `verified`: content matches the hash stored at signing. */
+export type RecordIntegrity = 'unsigned' | 'verified' | 'mismatch';
+
+export interface ClinicalAddendum {
+  id: string;
+  authorUserId: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+
+interface SignableRecord {
   id: string;
   clinicId: string;
-  appointmentId: string;
   patientId: string;
   professionalId: string;
-  evolutionDate: Date;
-  findings?: string;
-  diagnosis?: string;
-  treatment?: string;
-  notes?: string;
-  attachments?: string[];
-  isActive: boolean;
+  authorUserId: string | null;
+  status: RecordStatus;
+  signedAt: string | null;
+  painLevel: number | null;
+  integrity: RecordIntegrity;
+  addenda: ClinicalAddendum[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Session note in SOAP format. */
+export interface Evolution extends SignableRecord {
+  appointmentId: string;
+  /** Session day, `YYYY-MM-DD`. */
+  evolutionDate: string;
+  subjective: string | null;
+  objective: string | null;
+  assessment: string | null;
+  plan: string | null;
+  notes: string | null;
+}
+
+export type AssessmentKind = 'initial' | 'reassessment';
+
+/** Anamnesis and physical assessment. */
+export interface PatientAssessment extends SignableRecord {
+  appointmentId: string | null;
+  kind: AssessmentKind;
+  assessmentDate: string;
+  chiefComplaint: string | null;
+  historyOfPresentIllness: string | null;
+  pastHistory: string | null;
+  medications: string | null;
+  physicalExam: string | null;
+  functionalDiagnosis: string | null;
+  goals: string | null;
+  treatmentPlan: string | null;
+}
+
+export interface PatientChart {
+  patient: { id: string; firstName: string; lastName?: string; dateOfBirth: string | null };
+  assessments: PatientAssessment[];
+  evolutions: Evolution[];
+}
+
+export interface AccessLogEntry {
+  id: string;
+  action: 'list' | 'view' | 'create' | 'update' | 'sign' | 'addendum' | 'discard';
+  recordType: 'evolution' | 'assessment' | 'patient_record';
+  recordId: string | null;
+  createdAt: string;
+  userId: string;
+  userName: string;
 }
 
 export interface AuthResponse {

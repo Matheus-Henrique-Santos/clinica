@@ -5,6 +5,7 @@ import { LoginPage } from './pages/Login';
 import { RegisterPage } from './pages/Register';
 import { DashboardPage } from './pages/Dashboard';
 import { PatientsPage } from './pages/Patients';
+import { PatientRecordPage } from './pages/PatientRecord';
 import { ProfessionalsPage } from './pages/Professionals';
 import { ReportsPage } from './pages/Reports';
 import { EvolutionsPage } from './pages/Evolutions';
@@ -96,6 +97,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <EvolutionsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/patients/:patientId/record"
+              element={
+                <ProtectedRoute>
+                  <PatientRecordPage />
                 </ProtectedRoute>
               }
             />

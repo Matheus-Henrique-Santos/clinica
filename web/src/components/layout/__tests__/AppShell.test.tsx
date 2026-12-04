@@ -10,7 +10,7 @@ const logout = vi.fn();
 
 vi.mock('../../../hooks/useAuth', () => ({
   useAuth: () => ({
-    user: { firstName: 'Ana', lastName: 'Souza', email: 'ana@zenfisio.dev' },
+    user: { firstName: 'Ana', lastName: 'Souza', email: 'ana@zenfisio.dev', role: 'clinic_owner' },
     isAuthenticated: true,
     isLoading: false,
     logout,

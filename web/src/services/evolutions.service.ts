@@ -1,64 +1,55 @@
 import api from './api';
-import type { Evolution } from '../types';
+import type { ClinicalAddendum, Evolution, RecordStatus } from '../types';
 
-interface CreateEvolutionPayload {
-  appointmentId: string;
-  patientId: string;
-  professionalId: string;
-  evolutionDate: Date;
-  findings?: string;
-  diagnosis?: string;
-  treatment?: string;
-  notes?: string;
+export interface EvolutionContent {
+  subjective?: string | null;
+  objective?: string | null;
+  assessment?: string | null;
+  plan?: string | null;
+  painLevel?: number | null;
+  notes?: string | null;
 }
 
+export interface EvolutionFilters {
+  patientId?: string;
+  professionalId?: string;
+  appointmentId?: string;
+  status?: RecordStatus;
+  from?: string;
+  to?: string;
+}
+
+const base = (clinicId: string) => `/clinics/${clinicId}/evolutions`;
+
+/** SOAP session notes; patient, professional and date come from the appointment. */
 export const evolutionsService = {
-  async list(clinicId: string) {
-    const response = await api.get<Evolution[]>(`/clinics/${clinicId}/evolutions`);
+  async list(clinicId: string, filters?: EvolutionFilters) {
+    const response = await api.get<Evolution[]>(base(clinicId), { params: filters });
     return response.data;
   },
 
-  async getByPatient(clinicId: string, patientId: string) {
-    const response = await api.get<Evolution[]>(
-      `/clinics/${clinicId}/evolutions/patient/${patientId}`
-    );
+  async create(clinicId: string, appointmentId: string, content: EvolutionContent) {
+    const response = await api.post<Evolution>(base(clinicId), { appointmentId, ...content });
     return response.data;
   },
 
-  async getByAppointment(clinicId: string, appointmentId: string) {
-    const response = await api.get<Evolution>(
-      `/clinics/${clinicId}/evolutions/appointment/${appointmentId}`
-    );
+  async update(clinicId: string, id: string, content: EvolutionContent) {
+    const response = await api.put<Evolution>(`${base(clinicId)}/${id}`, content);
     return response.data;
   },
 
-  async getById(clinicId: string, evolutionId: string) {
-    const response = await api.get<Evolution>(
-      `/clinics/${clinicId}/evolutions/${evolutionId}`
-    );
+  async sign(clinicId: string, id: string) {
+    const response = await api.post<Evolution>(`${base(clinicId)}/${id}/sign`);
     return response.data;
   },
 
-  async create(clinicId: string, payload: CreateEvolutionPayload) {
-    const response = await api.post<Evolution>(
-      `/clinics/${clinicId}/evolutions`,
-      {
-        ...payload,
-        evolutionDate: new Date(payload.evolutionDate).toISOString(),
-      }
-    );
+  async addAddendum(clinicId: string, id: string, text: string) {
+    const response = await api.post<ClinicalAddendum>(`${base(clinicId)}/${id}/addenda`, { text });
     return response.data;
   },
 
-  async update(clinicId: string, evolutionId: string, payload: Partial<CreateEvolutionPayload>) {
-    const response = await api.put<Evolution>(
-      `/clinics/${clinicId}/evolutions/${evolutionId}`,
-      payload
-    );
-    return response.data;
-  },
-
-  async delete(clinicId: string, evolutionId: string) {
-    await api.delete(`/clinics/${clinicId}/evolutions/${evolutionId}`);
+  /** Only drafts can be discarded. */
+  async discard(clinicId: string, id: string) {
+    await api.delete(`${base(clinicId)}/${id}`);
   },
 };

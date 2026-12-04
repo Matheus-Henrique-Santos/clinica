@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Matheus-Henrique-Santos/clinica/actions/workflows/ci.yml/badge.svg)](https://github.com/Matheus-Henrique-Santos/clinica/actions/workflows/ci.yml)
 
-Sistema de gestão para clínicas de fisioterapia: agenda de atendimentos, cadastro de pacientes e profissionais, prontuário (evoluções), lembretes por e-mail e relatórios em Excel/PDF. Multi-clínica: cada usuário pertence a uma clínica e só enxerga os dados dela.
+Sistema de gestão para clínicas de fisioterapia: agenda de atendimentos, cadastro de pacientes e profissionais, prontuário com anamnese e evoluções SOAP assinadas, lembretes por e-mail e relatórios em Excel/PDF. Multi-clínica: cada usuário pertence a uma clínica e só enxerga os dados dela.
 
 > Projeto em evolução ativa. O que já existe e o que vem a seguir está no [ROADMAP](ROADMAP.md).
 
@@ -34,7 +34,7 @@ A API é organizada por módulos de domínio em `src/modules`:
 | `professionals` / `patients` | Cadastros vinculados à clínica, com conta de acesso opcional |
 | `appointments` | Agenda: marcação, remarcação, conflito de sala e transições de status |
 | `availability` | Jornada semanal, ausências, tipos de atendimento, capacidade simultânea e busca dos próximos horários livres |
-| `evolution` | Prontuário: evoluções por paciente e por atendimento |
+| `clinical-records` | Prontuário: avaliações (anamnese), evoluções SOAP, assinatura imutável, adendos e trilha de acesso (LGPD) |
 | `holidays` | Calendário de feriados nacionais (calculados localmente a partir da Páscoa), feriados locais e bloqueios da clínica |
 | `notifications` | Fila Bull com confirmação, cancelamento e lembrete 24 h antes |
 | `reports` | Relatórios de agenda, financeiro e por profissional em Excel/PDF |
@@ -114,9 +114,20 @@ O CI roda os mesmos comandos em todo push e pull request; o job de e2e sobe Post
 | GET/POST/DELETE | `/clinics/:clinicId/professionals/:id/time-off` | Férias e ausências; o POST informa quantos atendimentos ativos caem no período |
 | GET | `/clinics/:clinicId/holidays?from=AAAA-MM-DD&to=AAAA-MM-DD` | Feriados e bloqueios dia a dia com `closed` (até 400 dias por consulta) |
 | CRUD | `/clinics/:clinicId/holidays/custom` | Feriados estaduais/municipais e bloqueios da clínica (escrita: dono e recepção) |
-| CRUD | `/clinics/:clinicId/evolutions` | Evoluções; filtros por paciente e por atendimento |
+| CRUD | `/clinics/:clinicId/evolutions` | Evoluções SOAP (rascunho do autor); filtros por paciente, profissional, situação e período |
+| POST | `/clinics/:clinicId/evolutions/:id/sign` · `/addenda` | Assina (congela + SHA-256) ou registra adendo em evolução assinada |
+| CRUD | `/clinics/:clinicId/patients/:patientId/assessments` · `/clinics/:clinicId/assessments/:id` | Avaliação inicial e reavaliações, com `sign` e `addenda` |
+| GET | `/clinics/:clinicId/patients/:patientId/record` | Prontuário completo do paciente |
+| GET | `/clinics/:clinicId/patients/:patientId/record/access-log` | Trilha de acesso (só o dono) |
 | GET | `/clinics/:clinicId/reports/{appointments,financial,professionals}/{excel,pdf}` | Relatórios |
 
 ## Licença
 
 Código de uso pessoal e de portfólio; todos os direitos reservados.
+
+## Prontuário e LGPD
+
+- **Rascunho → assinado.** Avaliações e evoluções nascem como rascunho visível só para o autor. Assinar exige as seções obrigatórias (S, O, A e P na evolução) e grava um SHA-256 do conteúdo; cada leitura recalcula o hash e devolve `integrity: verified | mismatch`.
+- **Imutável de verdade.** Registro assinado não muda pela API (409) nem por SQL: triggers no Postgres recusam `UPDATE`/`DELETE` de linha assinada, de adendos e da trilha de acesso. Correção é adendo, com autor e horário.
+- **Dados vêm do agendamento.** Paciente, profissional e data da evolução saem do atendimento do próprio profissional, nunca do corpo da requisição.
+- **Trilha de acesso.** Cada listagem, leitura e alteração grava quem, o quê e quando (LGPD, art. 37); o dono da clínica consulta por paciente. Recepção e pacientes não acessam o prontuário. Detalhes em [docs/permissoes.md](docs/permissoes.md).

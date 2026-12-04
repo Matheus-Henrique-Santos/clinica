@@ -1,173 +1,144 @@
-import { useState, useMemo } from 'react';
-import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { FileText, Plus, Search, Trash2 } from 'lucide-react';
-import { Card, CardContent } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FileText, NotebookPen, Plus } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
-import { Input } from '../components/ui/Input';
-import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { EvolutionFormModal } from '../components/evolutions/EvolutionFormModal';
+import { Button } from '../components/ui/Button';
+import { Card, CardContent } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Field } from '../components/ui/Field';
+import { Select } from '../components/ui/Select';
+import { CardGridSkeleton } from '../components/ui/Skeleton';
+import { EvolutionFormModal } from '../components/clinical/EvolutionFormModal';
+import { EvolutionCard } from '../components/clinical/RecordCards';
 import { useAuth } from '../hooks/useAuth';
 import { evolutionsService } from '../services/evolutions.service';
-import { toast } from '../store/toastStore';
-import { UserRole } from '../types';
-import type { Evolution } from '../types';
-import { CardGridSkeleton } from '../components/ui/Skeleton';
-import { EmptyState } from '../components/ui/EmptyState';
+import { patientsService } from '../services/patients.service';
+import { UserRole, type Evolution, type RecordStatus } from '../types';
 
+const STATUS_FILTERS: { value: '' | RecordStatus; label: string }[] = [
+  { value: '', label: 'Todas' },
+  { value: 'draft', label: 'Meus rascunhos' },
+  { value: 'signed', label: 'Assinadas' },
+];
+
+/**
+ * Latest session notes of the clinic. Drafts are private to their author,
+ * so "Meus rascunhos" is the professional's to-do list.
+ */
 export function EvolutionsPage() {
   const { user } = useAuth();
-  const clinicId = user?.clinicId || '';
+  const clinicId = user?.clinicId ?? '';
   const queryClient = useQueryClient();
 
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingEvolution, setEditingEvolution] = useState<Evolution | null>(null);
-  const [deletingEvolution, setDeletingEvolution] = useState<Evolution | null>(null);
+  const [status, setStatus] = useState<'' | RecordStatus>('');
+  const [patientId, setPatientId] = useState('');
+  const [form, setForm] = useState<{ open: boolean; evolution: Evolution | null }>({ open: false, evolution: null });
 
+  const filters = { status: status || undefined, patientId: patientId || undefined };
   const { data: evolutions, isLoading, isError } = useQuery({
-    queryKey: ['evolutions', clinicId],
-    queryFn: () => evolutionsService.list(clinicId),
+    queryKey: ['evolutions', clinicId, filters],
+    queryFn: () => evolutionsService.list(clinicId, filters),
+    enabled: !!clinicId,
+  });
+  const { data: patients } = useQuery({
+    queryKey: ['patients', clinicId],
+    queryFn: () => patientsService.list(clinicId),
     enabled: !!clinicId,
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => evolutionsService.delete(clinicId, id),
-    onSuccess: () => {
-      toast.success('Prontuário removido');
-      queryClient.invalidateQueries({ queryKey: ['evolutions', clinicId] });
-      setDeletingEvolution(null);
-    },
-    onError: (err: any) => {
-      toast.error('Erro ao remover prontuário', err.response?.data?.message?.toString());
-    },
-  });
-
-  const filteredEvolutions = useMemo(() => {
-    if (!evolutions) return evolutions;
-    if (!searchQuery.trim()) return evolutions;
-    const q = searchQuery.toLowerCase();
-    return evolutions.filter((e) =>
-      [e.findings, e.diagnosis, e.treatment, e.notes].some((field) => field?.toLowerCase().includes(q))
-    );
-  }, [evolutions, searchQuery]);
-
-  const canCreate = user?.role && (
-    user.role === UserRole.PROFESSIONAL ||
-    user.role === UserRole.CLINIC_OWNER ||
-    user.role === UserRole.ADMIN ||
-    user.role === UserRole.RECEPTIONIST
+  const patientName = useMemo(
+    () => new Map(patients?.map((p) => [p.id, `${p.firstName} ${p.lastName ?? ''}`.trim()])),
+    [patients],
   );
-
-  const openCreate = () => {
-    setEditingEvolution(null);
-    setFormOpen(true);
-  };
-
-  const openEdit = (evolution: Evolution) => {
-    setEditingEvolution(evolution);
-    setFormOpen(true);
-  };
+  const writes = user?.role === UserRole.PROFESSIONAL || user?.role === UserRole.CLINIC_OWNER;
 
   return (
     <div>
       <PageHeader
         title="Prontuários"
+        description="Evoluções SOAP das sessões. Assinadas não mudam; correções entram como adendo."
         icon={FileText}
         actions={
-          canCreate && (
-            <Button onClick={openCreate}>
+          writes && (
+            <Button onClick={() => setForm({ open: true, evolution: null })}>
               <Plus aria-hidden="true" />
-              Novo Prontuário
+              Nova evolução
             </Button>
           )
         }
       />
 
       <Card className="mb-6">
-        <CardContent className="pt-6">
-          <div className="relative">
-            <Search className="absolute left-3 top-3 h-5 w-5 text-fg-subtle" />
-            <Input
-              placeholder="Buscar em achados, diagnóstico, tratamento..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
-          </div>
+        <CardContent className="grid gap-4 pt-6 sm:grid-cols-[1fr_16rem]">
+          <Field label="Paciente">
+            <Select value={patientId} onChange={(e) => setPatientId(e.target.value)}>
+              <option value="">Todos os pacientes</option>
+              {patients?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {patientName.get(p.id)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Situação">
+            <Select value={status} onChange={(e) => setStatus(e.target.value as '' | RecordStatus)}>
+              {STATUS_FILTERS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </CardContent>
       </Card>
 
       <div className="space-y-4">
         {isLoading ? (
-          <CardGridSkeleton count={3} />
+          <CardGridSkeleton count={3} className="md:grid-cols-1 lg:grid-cols-1" />
         ) : isError ? (
           <Card>
             <CardContent className="pt-6">
-              <p className="text-center text-danger-600 dark:text-danger-400">Erro ao carregar prontuários. Tente novamente.</p>
+              <p role="alert" className="text-center text-danger-600 dark:text-danger-400">
+                Erro ao carregar as evoluções. Tente novamente.
+              </p>
             </CardContent>
           </Card>
-        ) : filteredEvolutions?.length === 0 ? (
-          <EmptyState icon={FileText} title="Nenhum prontuário encontrado" description="Ajuste os filtros ou cadastre um novo registro." />
+        ) : !evolutions?.length ? (
+          <EmptyState
+            icon={NotebookPen}
+            title="Nenhuma evolução encontrada"
+            description="Ajuste os filtros ou registre a evolução de uma sessão atendida."
+          />
         ) : (
-          filteredEvolutions?.map((evolution) => (
-            <Card key={evolution.id} className="transition-shadow hover:shadow-lg">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1">
-                    <h3 className="font-semibold text-fg mb-2">
-                      Consulta em {new Date(evolution.evolutionDate).toLocaleDateString('pt-BR')}
-                    </h3>
-                    <div className="space-y-2 text-sm text-fg-muted">
-                      {evolution.findings && (
-                        <p><strong>Achados:</strong> {evolution.findings.substring(0, 200)}</p>
-                      )}
-                      {evolution.diagnosis && (
-                        <p><strong>Diagnóstico:</strong> {evolution.diagnosis.substring(0, 200)}</p>
-                      )}
-                      {evolution.treatment && (
-                        <p><strong>Tratamento:</strong> {evolution.treatment.substring(0, 200)}</p>
-                      )}
-                    </div>
-                  </div>
-                  {canCreate && (
-                    <div className="flex gap-2 shrink-0">
-                      <Button variant="outline" size="sm" onClick={() => openEdit(evolution)}>
-                        Editar
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        onClick={() => setDeletingEvolution(evolution)}
-                        aria-label="Excluir prontuário"
-                      >
-                        <Trash2 className="h-4 w-4 text-danger-600 dark:text-danger-400" />
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+          evolutions.map((evolution) => (
+            <div key={evolution.id} className="space-y-1">
+              <EvolutionCard
+                evolution={evolution}
+                patientName={patientName.get(evolution.patientId)}
+                clinicId={clinicId}
+                currentUserId={user?.id}
+                canAddAddendum={writes}
+                onEdit={() => setForm({ open: true, evolution })}
+              />
+              <Link
+                to={`/patients/${evolution.patientId}/record`}
+                className="ml-1 inline-block rounded text-sm font-medium text-primary-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-300"
+              >
+                Abrir prontuário completo
+              </Link>
+            </div>
           ))
         )}
       </div>
 
       <EvolutionFormModal
-        open={formOpen}
-        onClose={() => { setFormOpen(false); setEditingEvolution(null); }}
+        open={form.open}
+        onClose={() => setForm({ open: false, evolution: null })}
         clinicId={clinicId}
-        evolution={editingEvolution}
-        onSuccess={() => queryClient.invalidateQueries({ queryKey: ['evolutions', clinicId] })}
-      />
-
-      <ConfirmDialog
-        open={!!deletingEvolution}
-        onClose={() => setDeletingEvolution(null)}
-        onConfirm={() => deletingEvolution && deleteMutation.mutate(deletingEvolution.id)}
-        title="Excluir prontuário"
-        description="Tem certeza que deseja excluir este prontuário?"
-        confirmLabel="Excluir"
-        isLoading={deleteMutation.isPending}
+        currentUserId={user?.id}
+        evolution={form.evolution}
+        onSaved={() => queryClient.invalidateQueries({ queryKey: ['evolutions', clinicId] })}
       />
     </div>
   );
