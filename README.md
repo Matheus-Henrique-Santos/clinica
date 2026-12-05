@@ -2,9 +2,17 @@
 
 [![CI](https://github.com/Matheus-Henrique-Santos/clinica/actions/workflows/ci.yml/badge.svg)](https://github.com/Matheus-Henrique-Santos/clinica/actions/workflows/ci.yml)
 
-Sistema de gestão para clínicas de fisioterapia: agenda de atendimentos, cadastro de pacientes e profissionais, prontuário (evoluções), lembretes por e-mail e relatórios em Excel/PDF. Multi-clínica: cada usuário pertence a uma clínica e só enxerga os dados dela.
+Sistema de gestão para clínicas de fisioterapia: agenda interativa com feriados brasileiros, sobreposição e pacotes de sessões; prontuário SOAP com assinatura imutável; assistente de IA que corrige o texto, busca evidências no PubMed e responde perguntas sobre o histórico do paciente citando a fonte; painel do dia, lembretes por e-mail e relatórios em Excel/PDF. Multi-clínica: cada usuário pertence a uma clínica e só enxerga os dados dela.
 
-> Projeto em evolução ativa. O que já existe e o que vem a seguir está no [ROADMAP](ROADMAP.md).
+Todas as etapas planejadas estão entregues — veja o [ROADMAP](ROADMAP.md).
+
+| Painel do dia | Agenda |
+| --- | --- |
+| ![Painel do dia com agenda, indicadores, próximos 7 dias e evoluções pendentes](docs/screenshots/painel.png) | ![Agenda semanal com atendimentos lado a lado por profissional](docs/screenshots/agenda.png) |
+| **Prontuário** | **Modo escuro (visão do profissional)** |
+| ![Prontuário com evoluções SOAP assinadas](docs/screenshots/prontuario.png) | ![Painel no modo escuro](docs/screenshots/painel-escuro.png) |
+
+As capturas saem da clínica de demonstração (dados fictícios) e são geradas pelo próprio Playwright: `cd web && npm run screenshots`.
 
 ## Stack
 
@@ -12,7 +20,7 @@ Sistema de gestão para clínicas de fisioterapia: agenda de atendimentos, cadas
 | --- | --- |
 | API | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, CASL, Bull (Redis), Nodemailer, ExcelJS, PDFKit |
 | Web | React 19, Vite, Tailwind CSS 4 (tokens próprios), Radix Dialog, FullCalendar 6 (plugins MIT), TanStack Query, Zustand, React Hook Form + Zod, React Router |
-| Qualidade | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, Vitest + Testing Library + axe-core, GitHub Actions |
+| Qualidade | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, Vitest + Testing Library + axe-core, Playwright (navegador contra a stack real), GitHub Actions |
 | Infra local | Docker Compose: PostgreSQL 16 + pgvector, Redis, Mailpit |
 
 ## Arquitetura
@@ -23,6 +31,8 @@ flowchart LR
   api --> pg[(PostgreSQL)]
   api --> redis[(Redis / Bull)]
   redis --> worker[Jobs de lembrete] --> smtp[SMTP]
+  api -->|texto mascarado| llm[Provedor de IA]
+  api -->|E-utilities| pubmed[PubMed]
 ```
 
 A API é organizada por módulos de domínio em `src/modules`:
@@ -38,6 +48,8 @@ A API é organizada por módulos de domínio em `src/modules`:
 | `holidays` | Calendário de feriados nacionais (calculados localmente a partir da Páscoa), feriados locais e bloqueios da clínica |
 | `notifications` | Fila Bull com confirmação, cancelamento e lembrete 24 h antes |
 | `reports` | Relatórios de agenda, financeiro e por profissional em Excel/PDF |
+| `dashboard` | Resumo do dia: agenda, indicadores, próximos 7 dias, faltas e evoluções pendentes |
+| `ai` | Gateway de IA (assistente SOAP, embasamento no PubMed, conversa sobre o paciente com pgvector) e registro de uso/custo |
 
 Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuthGuard` + `ClinicMembershipGuard`, que recusa (403) qualquer `clinicId` diferente do vínculo do usuário. As consultas dos serviços também filtram por `clinicId`, então um id de outra clínica responde 404. A clínica nunca vem do corpo da requisição (campo extra → 400), e todo id referenciado no corpo — profissional, paciente, agendamento — é conferido pelo `ClinicReferences` contra a clínica da rota (422 se for de outra). Os papéis e o que cada um pode fazer estão em [docs/permissoes.md](docs/permissoes.md).
 
@@ -59,6 +71,7 @@ Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuth
 - **IA como apoio, nunca como autora.** O assistente do editor SOAP corrige o texto, organiza em SOAP ou sugere o que falta, sempre como proposta exibida em diff palavra a palavra; nada é salvo sem o profissional aplicar. Antes de sair do servidor, nome do paciente, CPF, CNS, telefone e e-mail viram marcadores. O provedor é um adaptador HTTP fino escolhido por `AI_PROVIDER` (Anthropic, OpenAI ou compatível, ou um `fake` local para desenvolvimento e testes), com timeout, retry com backoff em 429/5xx, limite diário por clínica e registro de tokens, custo estimado e latência — sem guardar o texto enviado.
 - **Evidência só com fonte verificável.** O painel de embasamento transforma a pergunta (ou a evolução, já mascarada) em termos do PubMed, busca por relevância nas E-utilities do NCBI (gratuitas, sem dependência extra) e pede um resumo que só pode usar os artigos retornados. O servidor confere cada citação: PMID que não veio da busca é removido e ponto sem fonte é descartado, então a IA não consegue "inventar" referência. Cada ponto leva ao artigo no PubMed.
 - **Conversa com o prontuário, não com a internet.** Cada evolução, avaliação, adendo e um resumo da agenda viram trechos com embedding em `patient_record_chunks` (pgvector, 256 dimensões), recalculados só quando o texto muda. Por padrão os embeddings são locais (feature hashing, nada sai do servidor); um modelo semântico OpenAI-compatível pode substituí-los recebendo texto mascarado. A pergunta busca os trechos mais próximos e os mais recentes, a IA responde só com eles e o servidor mantém apenas citações `[n]` que apontam para trechos reais, com origem e data. Cada profissional tem sua conversa por paciente, restrita a quem o atende, e cada pergunta entra na trilha de acesso.
+- **Painel do dia em poucas consultas agregadas.** `GET /dashboard` monta a agenda do dia (com nomes, via join), os totais por status, os próximos 7 dias, a taxa de faltas de 30 dias e as sessões realizadas nos últimos 14 dias sem evolução assinada (rascunho conta como pendente) — sem consulta por linha. O "dia" é o da clínica (`timeZone`), não o do servidor nem o UTC: às 21:00 em São Paulo ainda é hoje. O profissional vê só a própria agenda; a recepção não recebe a lista de evoluções pendentes. Cada pendência abre o prontuário já no editor daquele atendimento.
 - **Notificação não derruba a operação.** Falha ao enfileirar e-mail é registrada, e a mudança de status continua valendo.
 
 ## Como rodar
@@ -100,9 +113,10 @@ npm run typecheck   # tsc
 npm test            # testes unitários (Jest)
 npm run test:e2e    # e2e em PostgreSQL real (banco zenfisio_test, recriado a cada suíte)
 cd web && npm run lint && npm test && npm run build
+cd web && npm run test:e2e   # Playwright: API compilada + build da web, banco migrado e com seed
 ```
 
-O CI roda os mesmos comandos em todo push e pull request; o job de e2e sobe PostgreSQL (pgvector) e Redis como serviços, roda a suíte de isolamento entre clínicas e confere entidades × migrations.
+O CI roda os mesmos comandos em todo push e pull request, em quatro jobs: API (lint, tipos, unitários, build), e2e da API (PostgreSQL com pgvector e Redis como serviços; isolamento entre clínicas, regras de agenda, prontuário e entidades × migrations), web (oxlint, Vitest com axe, build) e navegador. O job de navegador migra e popula um banco novo, sobe a API e o build de produção da web e roda o Playwright nos fluxos principais: login (inclusive senha errada), redirecionamento de quem não está logado, cadastro e busca de paciente, profissional escrevendo e assinando uma evolução pendente a partir do painel, e a recepção sem acesso às pendências clínicas. Em falha, o relatório e o trace ficam como artefato.
 
 ## Principais rotas da API
 
@@ -129,6 +143,7 @@ O contrato completo está em OpenAPI 3: com a API rodando, a Swagger UI fica em 
 | CRUD | `/clinics/:clinicId/holidays/custom` | Feriados estaduais/municipais e bloqueios da clínica (escrita: dono e recepção) |
 | CRUD | `/clinics/:clinicId/evolutions` | Evoluções; filtros por paciente e por atendimento |
 | GET | `/clinics/:clinicId/reports/{appointments,financial,professionals}/{excel,pdf}` | Relatórios |
+| GET | `/clinics/:clinicId/dashboard?date=AAAA-MM-DD` | Resumo do dia no fuso da clínica (padrão: hoje); profissional vê só a própria agenda |
 
 ## Licença
 
