@@ -400,6 +400,39 @@ describe('Patient record (e2e)', () => {
     ]);
   });
 
+  it('finds evidence citing only the articles the search returned', async () => {
+    const res = await t
+      .http()
+      .post(`/clinics/${clinic}/ai/evidence`)
+      .set(auth(ana.token))
+      .send({
+        patientId: patient,
+        question: 'Exercício reduz lombalgia crônica?',
+      })
+      .expect(200);
+    const body = res.body as {
+      query: string;
+      articles: Array<{ pmid: string; url: string }>;
+      points: Array<{ pmids: string[] }>;
+    };
+    const returned = new Set(body.articles.map((a) => a.pmid));
+    expect(body.articles.length).toBeGreaterThan(0);
+    expect(body.articles[0].url).toMatch(
+      /^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\//,
+    );
+    expect(body.points.length).toBeGreaterThan(0);
+    expect(
+      body.points.every((p) => p.pmids.every((id) => returned.has(id))),
+    ).toBe(true);
+
+    await t
+      .http()
+      .post(`/clinics/${clinic}/ai/evidence`)
+      .set(auth(ana.token))
+      .send({ patientId: patient })
+      .expect(422);
+  });
+
   it('keeps reception and platform admins out of health data', async () => {
     const staff = async (name: string, role: string) => {
       const account = await signUp(t, name);

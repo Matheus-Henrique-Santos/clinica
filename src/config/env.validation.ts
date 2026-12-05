@@ -34,6 +34,13 @@ export enum AiProviderName {
   OpenAi = 'openai',
 }
 
+/** Literature search for the evidence panel. */
+export enum EvidenceSourceName {
+  Disabled = 'disabled',
+  Fake = 'fake',
+  PubMed = 'pubmed',
+}
+
 export class EnvironmentVariables {
   @IsEnum(Environment)
   NODE_ENV: Environment = Environment.Development;
@@ -157,6 +164,21 @@ export class EnvironmentVariables {
   @IsNumber()
   @Min(0)
   AI_PRICE_OUTPUT_PER_MTOK = 0;
+
+  /** Unset: `fake` in tests, `pubmed` elsewhere. */
+  @IsOptional()
+  @IsEnum(EvidenceSourceName)
+  EVIDENCE_SOURCE?: EvidenceSourceName;
+
+  /** Optional NCBI key (10 instead of 3 requests per second). */
+  @IsOptional()
+  @IsString()
+  PUBMED_API_KEY?: string;
+
+  /** Contact NCBI asks API users to send. */
+  @IsOptional()
+  @IsEmail()
+  PUBMED_EMAIL?: string;
 }
 
 const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([

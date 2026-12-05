@@ -64,6 +64,24 @@ export class FakeAiProvider implements AiProvider {
             (k) => SOAP_HINTS[k],
           ),
         };
+      case 'evidence.query':
+        return { query: 'physical therapy modalities AND pain' };
+      case 'evidence.summary': {
+        const articles = Array.isArray(payload.articles)
+          ? (payload.articles as Array<{ pmid?: unknown }>)
+          : [];
+        const pmids = articles
+          .map((a) => (typeof a.pmid === 'string' ? a.pmid : ''))
+          .filter(Boolean);
+        return {
+          summary:
+            'Resumo de demonstração gerado localmente a partir dos artigos retornados.',
+          points: pmids.slice(0, 2).map((pmid) => ({
+            text: `Ponto de demonstração sustentado pelo artigo ${pmid}.`,
+            pmids: [pmid],
+          })),
+        };
+      }
       default:
         return { text: input };
     }

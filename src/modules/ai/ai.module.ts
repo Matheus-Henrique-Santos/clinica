@@ -1,7 +1,13 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { appConfig } from '../../config';
-import { AiProviderName } from '../../config/env.validation';
+import {
+  AiProviderName,
+  EvidenceSourceName,
+} from '../../config/env.validation';
+import { EvidenceService } from './evidence/evidence.service';
+import { LITERATURE_SOURCE, LiteratureSource } from './evidence/literature';
+import { FakeLiteratureSource, PubMedClient } from './evidence/pubmed.client';
 import { AiController } from './controllers/ai.controller';
 import { AiUsage } from './entities/ai-usage.entity';
 import { AI_PROVIDER, AiProvider } from './providers/ai-provider';
@@ -32,10 +38,29 @@ export function createAiProvider(): AiProvider | null {
   }
 }
 
+/** Builds the literature source chosen by EVIDENCE_SOURCE. */
+export function createLiteratureSource(): LiteratureSource | null {
+  const { evidence, ai } = appConfig();
+  switch (evidence.source) {
+    case EvidenceSourceName.PubMed:
+      return new PubMedClient({
+        apiKey: evidence.pubmedApiKey,
+        email: evidence.pubmedEmail,
+        timeoutMs: ai.timeoutMs,
+      });
+    case EvidenceSourceName.Fake:
+      return new FakeLiteratureSource();
+    default:
+      return null;
+  }
+}
+
 @Module({
   imports: [TypeOrmModule.forFeature([AiUsage])],
   providers: [
     { provide: AI_PROVIDER, useFactory: createAiProvider },
+    { provide: LITERATURE_SOURCE, useFactory: createLiteratureSource },
+    EvidenceService,
     AiGatewayService,
     RecordAssistantService,
   ],

@@ -2,6 +2,7 @@ import * as dotenv from 'dotenv';
 import {
   AiProviderName,
   Environment,
+  EvidenceSourceName,
   validateEnvironment,
 } from './env.validation';
 
@@ -38,6 +39,11 @@ export interface AppConfig {
     maxRetries: number;
     dailyRequestsPerClinic: number;
     pricePerMTok: { input: number; output: number };
+  };
+  evidence: {
+    source: EvidenceSourceName;
+    pubmedApiKey?: string;
+    pubmedEmail?: string;
   };
 }
 
@@ -100,6 +106,15 @@ export function appConfig(): AppConfig {
         input: env.AI_PRICE_INPUT_PER_MTOK,
         output: env.AI_PRICE_OUTPUT_PER_MTOK,
       },
+    },
+    evidence: {
+      source:
+        env.EVIDENCE_SOURCE ??
+        (env.NODE_ENV === Environment.Test
+          ? EvidenceSourceName.Fake
+          : EvidenceSourceName.PubMed),
+      pubmedApiKey: env.PUBMED_API_KEY,
+      pubmedEmail: env.PUBMED_EMAIL,
     },
   };
 

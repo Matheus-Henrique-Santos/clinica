@@ -16,6 +16,8 @@ import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../shared/guards/roles.guard';
 import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
 import { AiUsageQuery, RecordAssistDto } from '../dto/record-assist.dto';
+import { EvidenceDto } from '../dto/evidence.dto';
+import { EvidenceService } from '../evidence/evidence.service';
 import { AiGatewayService } from '../services/ai-gateway.service';
 import { RecordAssistantService } from '../services/record-assistant.service';
 
@@ -25,6 +27,7 @@ export class AiController {
   constructor(
     private readonly assistant: RecordAssistantService,
     private readonly gateway: AiGatewayService,
+    private readonly evidence: EvidenceService,
   ) {}
 
   /** Proposal for the SOAP editor; never saves anything. */
@@ -37,6 +40,18 @@ export class AiController {
     @Body() dto: RecordAssistDto,
   ) {
     return this.assistant.assist(clinicId, user, dto);
+  }
+
+  /** PubMed search + summary that cites only the PMIDs returned. */
+  @Post('evidence')
+  @HttpCode(200)
+  @Roles(UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL)
+  findEvidence(
+    @Param('clinicId') clinicId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: EvidenceDto,
+  ) {
+    return this.evidence.find(clinicId, user, dto);
   }
 
   /** Requests, tokens and estimated cost per feature (owner). */
