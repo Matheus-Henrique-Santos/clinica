@@ -103,4 +103,25 @@ describe('Sign-in throttling and owner-only revenue reports (e2e)', () => {
       expect(row.Profissional).not.toMatch(uuid);
     }
   });
+
+  it('rejects a missing, malformed, reversed or over-a-year period with 400', async () => {
+    const { clinicId } = await seedDemoData(t.app.get(DataSource));
+    const login = await signIn('dona@zenfisio.local', DEMO_PASSWORD);
+    const owner = {
+      Authorization: `Bearer ${(login.body as { access_token: string }).access_token}`,
+    };
+    const base = `/clinics/${clinicId}/reports/appointments/excel`;
+
+    for (const query of [
+      '',
+      'startDate=2026-01-01',
+      'startDate=01/01/2026&endDate=2026-01-31',
+      'startDate=2026-02-30&endDate=2026-03-01',
+      'startDate=2026-03-02&endDate=2026-03-01',
+      'startDate=2026-01-01&endDate=2027-01-02',
+      'startDate=2026-01-01&endDate=2026-01-31&status=inexistente',
+    ]) {
+      await t.http().get(`${base}?${query}`).set(owner).expect(400);
+    }
+  });
 });

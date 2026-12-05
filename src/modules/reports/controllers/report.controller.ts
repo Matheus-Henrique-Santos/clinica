@@ -9,7 +9,7 @@ import { ClinicMembershipGuard } from '../../../shared/guards/clinic-membership.
 import { RolesGuard } from '../../../shared/guards/roles.guard';
 import { Roles } from '../../../shared/decorators/roles.decorator';
 import { UserRole } from '../../auth/entities/user.entity';
-import { AppointmentStatus } from '../../appointments/entities/appointment.entity';
+import { ReportPeriodQuery, reportRange } from '../dto/report-period.query';
 
 @ApiTags('Relatórios')
 /**
@@ -28,16 +28,15 @@ export class ReportController {
   @Get('appointments/excel')
   async appointmentsExcel(
     @Param('clinicId') clinicId: string,
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
-    @Query('status') status?: AppointmentStatus,
+    @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
+    const range = reportRange(period);
     const report = await this.reportService.generateAppointmentsReport(
       clinicId,
-      new Date(startDate),
-      new Date(endDate),
-      status,
+      range.start,
+      range.end,
+      period.status,
     );
 
     const buffer =
@@ -55,16 +54,15 @@ export class ReportController {
   @Get('appointments/pdf')
   async appointmentsPdf(
     @Param('clinicId') clinicId: string,
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
-    @Query('status') status?: AppointmentStatus,
+    @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
+    const range = reportRange(period);
     const report = await this.reportService.generateAppointmentsReport(
       clinicId,
-      new Date(startDate),
-      new Date(endDate),
-      status,
+      range.start,
+      range.end,
+      period.status,
     );
 
     const buffer =
@@ -82,14 +80,14 @@ export class ReportController {
   @Roles(UserRole.CLINIC_OWNER)
   async financialExcel(
     @Param('clinicId') clinicId: string,
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
+    @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
+    const range = reportRange(period);
     const report = await this.reportService.generateFinancialReport(
       clinicId,
-      new Date(startDate),
-      new Date(endDate),
+      range.start,
+      range.end,
     );
 
     const buffer =
@@ -108,14 +106,14 @@ export class ReportController {
   @Roles(UserRole.CLINIC_OWNER)
   async financialPdf(
     @Param('clinicId') clinicId: string,
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
+    @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
+    const range = reportRange(period);
     const report = await this.reportService.generateFinancialReport(
       clinicId,
-      new Date(startDate),
-      new Date(endDate),
+      range.start,
+      range.end,
     );
 
     const buffer = await this.pdfExportService.generateFinancialReport(report);
@@ -132,14 +130,14 @@ export class ReportController {
   @Roles(UserRole.CLINIC_OWNER)
   async professionalsExcel(
     @Param('clinicId') clinicId: string,
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
+    @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
+    const range = reportRange(period);
     const report = await this.reportService.generateProfessionalReport(
       clinicId,
-      new Date(startDate),
-      new Date(endDate),
+      range.start,
+      range.end,
     );
 
     const buffer =
@@ -158,14 +156,14 @@ export class ReportController {
   @Roles(UserRole.CLINIC_OWNER)
   async professionalsPdf(
     @Param('clinicId') clinicId: string,
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
+    @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
+    const range = reportRange(period);
     const report = await this.reportService.generateProfessionalReport(
       clinicId,
-      new Date(startDate),
-      new Date(endDate),
+      range.start,
+      range.end,
     );
 
     const buffer =

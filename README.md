@@ -158,7 +158,7 @@ O contrato completo está em OpenAPI 3: com a API rodando, a Swagger UI fica em 
 | GET | `/clinics/:clinicId/holidays?from=AAAA-MM-DD&to=AAAA-MM-DD` | Feriados e bloqueios dia a dia com `closed` (até 400 dias por consulta) |
 | CRUD | `/clinics/:clinicId/holidays/custom` | Feriados estaduais/municipais e bloqueios da clínica (escrita: dono e recepção) |
 | CRUD | `/clinics/:clinicId/evolutions` | Evoluções; filtros por paciente e por atendimento |
-| GET | `/clinics/:clinicId/reports/{appointments,financial,professionals}/{excel,pdf}` | Relatórios |
+| GET | `/clinics/:clinicId/reports/{appointments,financial,professionals}/{excel,pdf}?startDate=AAAA-MM-DD&endDate=AAAA-MM-DD` | Relatórios (período de até 366 dias, datas inclusivas; 400 se inválido) |
 | GET | `/clinics/:clinicId/dashboard?date=AAAA-MM-DD` | Resumo do dia no fuso da clínica (padrão: hoje); profissional vê só a própria agenda |
 
 ## Licença
