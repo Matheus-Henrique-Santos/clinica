@@ -85,4 +85,21 @@ describe('cite', () => {
     expect(result.text).toBe('Melhorou. Faltou duas vezes [2].');
     expect(result.citations.map((c) => c.n)).toEqual([2]);
   });
+
+  it('ignores declared numbers that the text does not use', () => {
+    const result = cite('Faltou duas vezes [2].', [1, 2], excerpts);
+    expect(result.citations.map((c) => c.n)).toEqual([2]);
+  });
+
+  it('splits grouped and ranged markers', () => {
+    expect(cite('Ver [1, 2] e [1-3].', [], excerpts).text).toBe(
+      'Ver [1][2] e [1][2].',
+    );
+  });
+
+  it('falls back to the declared list when the text has no marker', () => {
+    expect(
+      cite('Sem marcadores.', [2, 9], excerpts).citations.map((c) => c.n),
+    ).toEqual([2]);
+  });
 });

@@ -1,4 +1,6 @@
 import { DataSource } from 'typeorm';
+import { AI_PROVIDER } from '../src/modules/ai/providers/ai-provider';
+import { FakeAiProvider } from '../src/modules/ai/providers/fake.provider';
 import { createTestApp, signUp, TestApp } from './support/test-app';
 
 interface Evolution {
@@ -459,6 +461,12 @@ describe('Patient record (e2e)', () => {
     );
 
     // The patient's name goes to the model only as a placeholder.
+    const sent = JSON.stringify(
+      t.app.get<FakeAiProvider>(AI_PROVIDER).lastRequest,
+    );
+    expect(sent).toContain('[PACIENTE_');
+    expect(sent).not.toMatch(/Carla|Paciente Pacote/);
+
     const history = (
       await t
         .http()
@@ -474,7 +482,7 @@ describe('Patient record (e2e)', () => {
     await ask(owner, 'E a dor?').expect(403);
     await ask(ana.token, '').expect(400);
 
-    const chunks = await db.query(
+    const chunks: Array<{ sourceType: string }> = await db.query(
       `SELECT "sourceType", count(*)::int AS n FROM "patient_record_chunks" WHERE "patientId" = $1 GROUP BY 1 ORDER BY 1`,
       [patient],
     );

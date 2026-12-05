@@ -81,7 +81,10 @@ export function PatientChat({ clinicId, patientId, onOpenSource }: PatientChatPr
     setError(null);
     try {
       const { asked, replied } = await patientChatService.ask(clinicId, patientId, text);
-      queryClient.setQueryData(key, { notice: data?.notice ?? '', messages: [...messages, asked, replied] });
+      queryClient.setQueryData<{ notice: string; messages: ChatMessage[] }>(key, (current) => ({
+        notice: current?.notice ?? '',
+        messages: [...(current?.messages ?? []), asked, replied],
+      }));
     } catch (err) {
       setQuestion(text);
       setError(apiErrorMessage(err));
@@ -97,7 +100,7 @@ export function PatientChat({ clinicId, patientId, onOpenSource }: PatientChatPr
         {data?.notice ?? 'Apoio à decisão baseado só no prontuário.'} Sua conversa é visível só para você.
       </p>
 
-      <div className="max-h-[60vh] min-h-64 space-y-4 overflow-y-auto px-5 py-4" aria-live="polite" aria-busy={!!pending}>
+      <div role="log" aria-label="Conversa sobre o paciente" className="max-h-[60vh] min-h-64 space-y-4 overflow-y-auto px-5 py-4" aria-busy={!!pending}>
         {isLoading ? (
           <p className="text-sm text-fg-subtle">Carregando conversa…</p>
         ) : messages.length === 0 && !pending ? (

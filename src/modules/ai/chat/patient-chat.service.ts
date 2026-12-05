@@ -2,9 +2,14 @@ import {
   BadGatewayException,
   ForbiddenException,
   Injectable,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
-import { Appointment } from '../../appointments/entities/appointment.entity';
+import { AiProviderError } from '../providers/ai-provider';
+import { DataSource, Not } from 'typeorm';
+import {
+  Appointment,
+  AppointmentStatus,
+} from '../../appointments/entities/appointment.entity';
 import { RecordAction } from '../../evolution/entities/clinical-access-log.entity';
 import { ClinicalAssessment } from '../../evolution/entities/clinical-assessment.entity';
 import { ClinicalRecordsService } from '../../evolution/services/clinical-records.service';
@@ -58,6 +63,12 @@ export class PatientChatService {
 
   async history(clinicId: string, user: AuthenticatedUser, patientId: string) {
     await this.assertCareRelationship(clinicId, user, patientId);
+    // The thread holds health data: reading it is an access to the record.
+    await this.records.log(this.dataSource.manager, user, {
+      clinicId,
+      patientId,
+      action: RecordAction.VIEW,
+    });
     const messages = await this.dataSource.manager.find(PatientChatMessage, {
       where: { clinicId, patientId, userId: user.id },
       order: { createdAt: 'DESC' },
@@ -74,14 +85,42 @@ export class PatientChatService {
     now = new Date(),
   ) {
     await this.assertCareRelationship(clinicId, user, patientId);
+    // Nothing leaves the server (not even to a remote embedder) when the AI
+    // is off or the clinic is over its quota.
+    await this.gateway.assertAvailable(clinicId, now);
     const patient = await this.references.patient(clinicId, patientId);
     const redactor = new Redactor(patient);
     const manager = this.dataSource.manager;
+    // Logged before any excerpt is read or sent, so failures are covered.
+    await this.records.log(manager, user, {
+      clinicId,
+      patientId,
+      action: RecordAction.VIEW,
+    });
 
-    await this.index.sync(manager, clinicId, patientId, redactor, now);
-    const vector = await this.index.embedQuery(question, redactor);
+    let vector: number[];
+    try {
+      await this.index.sync(
+        this.dataSource,
+        clinicId,
+        patientId,
+        redactor,
+        now,
+      );
+      vector = await this.index.embedQuery(question, redactor);
+    } catch (error) {
+      if (error instanceof AiProviderError) {
+        throw new ServiceUnavailableException(
+          `${error.message}. Tente de novo em instantes.`,
+        );
+      }
+      throw error;
+    }
     const [nearest, recent, previous] = await Promise.all([
-      this.index.nearest(manager, clinicId, patientId, vector, NEAREST),
+      // A question of only stopwords has no direction to search.
+      vector.some((v) => v !== 0)
+        ? this.index.nearest(manager, clinicId, patientId, vector, NEAREST)
+        : Promise.resolve([]),
       this.index.recent(manager, clinicId, patientId),
       manager.find(PatientChatMessage, {
         where: { clinicId, patientId, userId: user.id },
@@ -97,9 +136,10 @@ export class PatientChatService {
         task: CHAT_PROMPT.task,
         system: CHAT_PROMPT.system,
         messages: [
+          // Old [n] markers referred to other excerpts: drop them.
           ...previous.reverse().map((m) => ({
             role: m.role,
-            content: redactor.redact(m.content),
+            content: redactor.redact(m.content.replace(CITATION_MARKER, '')),
           })),
           {
             role: 'user' as const,
@@ -151,11 +191,6 @@ export class PatientChatService {
           createdAt: new Date(now.getTime() + 1),
         }),
       ]);
-      await this.records.log(tx, user, {
-        clinicId,
-        patientId,
-        action: RecordAction.VIEW,
-      });
       return { asked, replied };
     });
     return { notice: DECISION_SUPPORT_NOTICE, ...saved };
@@ -175,12 +210,19 @@ export class PatientChatService {
       where: { clinicId, userId: user.id, isActive: true },
     });
     const mine = professional && {
-      where: { clinicId, patientId, professionalId: professional.id },
+      clinicId,
+      patientId,
+      professionalId: professional.id,
     };
+    // A cancelled booking or a discarded assessment is not care.
     const cares =
       mine &&
-      ((await manager.exists(Appointment, mine)) ||
-        (await manager.exists(ClinicalAssessment, mine)));
+      ((await manager.exists(Appointment, {
+        where: { ...mine, status: Not(AppointmentStatus.CANCELLED) },
+      })) ||
+        (await manager.exists(ClinicalAssessment, {
+          where: { ...mine, isActive: true },
+        })));
     if (!cares) {
       throw new ForbiddenException(
         'O assistente do paciente é para os profissionais que o atendem',
@@ -194,9 +236,23 @@ function dedupe(chunks: PatientRecordChunk[]): PatientRecordChunk[] {
   return chunks.filter((c) => !seen.has(c.id) && !!seen.add(c.id));
 }
 
+/** [1], [1, 2], [1-3] and the like. */
+const CITATION_MARKER = /\[(\d+(?:\s*[,;–-]\s*\d+)*)\]/g;
+
+function expand(group: string): number[] {
+  return group.split(/\s*[,;]\s*/).flatMap((part) => {
+    const [from, to] = part.split(/\s*[–-]\s*/).map(Number);
+    if (to === undefined) return [from];
+    if (!(to >= from) || to - from > 20) return [];
+    return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  });
+}
+
 /**
  * Turns [n] markers into citations of real excerpts. Markers pointing to
- * nothing are removed from the text, so every number shown has a source.
+ * nothing are removed and groups like [1, 2] become [1][2], so every number
+ * shown has a source. The declared list is used only when the text has no
+ * marker at all.
  */
 export function cite(
   text: string,
@@ -207,16 +263,19 @@ export function cite(
     Number.isInteger(n) && n >= 1 && n <= excerpts.length;
   const used = new Set<number>();
   const cleaned = text
-    .replace(/\[(\d+)\]/g, (whole, n: string) => {
-      const index = Number(n);
-      if (!valid(index)) return '';
-      used.add(index);
-      return whole;
-    })
+    .replace(CITATION_MARKER, (_whole, group: string) =>
+      expand(group)
+        .filter(valid)
+        .map((n) => {
+          used.add(n);
+          return `[${n}]`;
+        })
+        .join(''),
+    )
     .replace(/\s+([.,;:])/g, '$1')
     .replace(/ {2,}/g, ' ')
     .trim();
-  if (Array.isArray(declared)) {
+  if (used.size === 0 && Array.isArray(declared)) {
     declared
       .map(Number)
       .filter(valid)

@@ -47,11 +47,8 @@ export class AiGatewayService {
     return this.provider !== null;
   }
 
-  async complete(
-    context: AiCallContext,
-    request: AiRequest,
-    now = new Date(),
-  ): Promise<AiResponse> {
+  /** Refuses (503/429) when the AI is off or the clinic used its quota. */
+  async assertAvailable(clinicId: string, now = new Date()): Promise<void> {
     if (!this.provider) {
       throw new ServiceUnavailableException(
         'Assistente de IA desativado nesta instalação',
@@ -61,12 +58,26 @@ export class AiGatewayService {
     // Soft cap (rolling 24 h): concurrent requests may pass it by a few.
     const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const used = await this.dataSource.manager.count(AiUsage, {
-      where: { clinicId: context.clinicId, createdAt: MoreThanOrEqual(since) },
+      where: { clinicId, createdAt: MoreThanOrEqual(since) },
     });
     if (used >= ai.dailyRequestsPerClinic) {
       throw new HttpException(
         'Limite diário de uso da IA atingido para esta clínica',
         HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  async complete(
+    context: AiCallContext,
+    request: AiRequest,
+    now = new Date(),
+  ): Promise<AiResponse> {
+    await this.assertAvailable(context.clinicId, now);
+    const { ai } = appConfig();
+    if (!this.provider) {
+      throw new ServiceUnavailableException(
+        'Assistente de IA desativado nesta instalação',
       );
     }
 

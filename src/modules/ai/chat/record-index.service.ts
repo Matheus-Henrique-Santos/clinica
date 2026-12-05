@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { EntityManager, In } from 'typeorm';
+import { DataSource, EntityManager, In, Not } from 'typeorm';
 import {
   Appointment,
   AppointmentStatus,
@@ -21,7 +21,19 @@ import {
   ChunkSource,
   PatientRecordChunk,
 } from '../entities/patient-record-chunk.entity';
-import { EMBEDDER } from './embeddings';
+import { EMBEDDER, EMBEDDING_DIMENSIONS } from './embeddings';
+import { AiProviderError } from '../providers/ai-provider';
+
+const EMBED_BATCH = 64;
+
+/** Everything but the embedding, which callers never need back. */
+const EXCERPT_COLUMNS = [
+  'id',
+  'sourceType',
+  'sourceId',
+  'sourceDate',
+  'content',
+] as const;
 import type { Embedder } from './embeddings';
 
 export interface SourceDocument {
@@ -58,18 +70,53 @@ export class RecordIndexService {
   }
 
   async embedQuery(text: string, redactor: Redactor): Promise<number[]> {
-    const [vector] = await this.embedder.embed([
+    const [vector] = await this.embedAll([
       this.local ? text : redactor.redact(text),
     ]);
     return vector;
   }
 
+  /** Batches of 64 and a dimension check (a server may ignore `dimensions`). */
+  private async embedAll(texts: string[]): Promise<number[][]> {
+    const vectors: number[][] = [];
+    for (let i = 0; i < texts.length; i += EMBED_BATCH) {
+      const batch = await this.embedder.embed(texts.slice(i, i + EMBED_BATCH));
+      if (batch.some((v) => v.length !== EMBEDDING_DIMENSIONS)) {
+        throw new AiProviderError(
+          `O modelo de embeddings não devolveu vetores de ${EMBEDDING_DIMENSIONS} dimensões`,
+          false,
+        );
+      }
+      vectors.push(...batch);
+    }
+    return vectors;
+  }
+
+  /**
+   * Serialised per patient (transaction-scoped advisory lock), so a slow
+   * request never writes older text over a newer one.
+   */
   async sync(
-    manager: EntityManager,
+    dataSource: DataSource,
     clinicId: string,
     patientId: string,
     redactor: Redactor,
     now = new Date(),
+  ): Promise<void> {
+    await dataSource.transaction(async (manager) => {
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        `record-index:${patientId}`,
+      ]);
+      await this.syncLocked(manager, clinicId, patientId, redactor, now);
+    });
+  }
+
+  private async syncLocked(
+    manager: EntityManager,
+    clinicId: string,
+    patientId: string,
+    redactor: Redactor,
+    now: Date,
   ): Promise<void> {
     const documents = await this.documents(manager, clinicId, patientId, now);
     const existing = await manager.find(PatientRecordChunk, {
@@ -221,7 +268,6 @@ export class RecordIndexService {
       });
     }
 
-    const today = wallClock(now, clinic.timeZone).date;
     const counts = new Map<string, number>();
     for (const a of appointments) {
       const label = STATUS_PT[a.status];
@@ -240,13 +286,17 @@ export class RecordIndexService {
         const local = wallClock(a.startTime, clinic.timeZone);
         return `${brDate(local.date)} ${formatTimeOfDay(local.minutes)} com ${name(a.professionalId)}`;
       });
+    const past = appointments.filter((a) => a.startTime < now);
     if (appointments.length > 0) {
+      // Dated by the last session, not by today: the text only changes when
+      // the agenda does, so it is not re-embedded every day.
+      const anchor = past[past.length - 1] ?? appointments[0];
       docs.push({
         sourceType: ChunkSource.SCHEDULE,
         sourceId: patientId,
-        sourceDate: today,
+        sourceDate: wallClock(anchor.startTime, clinic.timeZone).date,
         content: [
-          `Agenda do paciente em ${brDate(today)}: ${appointments.length} agendamentos no total.`,
+          `Agenda do paciente: ${appointments.length} agendamentos no total.`,
           counts.size
             ? `Sessões: ${[...counts].map(([k, v]) => `${v} ${k}`).join(', ')}.`
             : '',
@@ -271,6 +321,7 @@ export class RecordIndexService {
   ): Promise<PatientRecordChunk[]> {
     return manager
       .createQueryBuilder(PatientRecordChunk, 'c')
+      .select(EXCERPT_COLUMNS.map((column) => `c.${column}`))
       .where('c.clinicId = :clinicId', { clinicId })
       .andWhere('c.patientId = :patientId', { patientId })
       .orderBy('c.embedding <=> CAST(:vector AS vector)')
@@ -282,7 +333,12 @@ export class RecordIndexService {
   /** The most recent excerpts, so "how is the patient now" always has them. */
   recent(manager: EntityManager, clinicId: string, patientId: string) {
     return manager.find(PatientRecordChunk, {
-      where: { clinicId, patientId },
+      select: Object.fromEntries(EXCERPT_COLUMNS.map((c) => [c, true])),
+      where: {
+        clinicId,
+        patientId,
+        sourceType: Not(ChunkSource.SCHEDULE),
+      },
       order: { sourceDate: 'DESC', updatedAt: 'DESC' },
       take: 3,
     });
