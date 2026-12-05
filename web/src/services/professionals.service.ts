@@ -1,5 +1,6 @@
 import api from './api';
 import type { Professional } from '../types';
+import { fetchAllPages, toPage } from './pagination';
 
 export interface WorkScheduleEntry {
   start: string;
@@ -22,9 +23,15 @@ export interface CreateProfessionalPayload {
 }
 
 export const professionalsService = {
+  /** Every active professional, fetched page by page. */
   async list(clinicId: string) {
-    const response = await api.get<Professional[]>(`/clinics/${clinicId}/professionals`);
-    return response.data;
+    return fetchAllPages(async (offset, limit) =>
+      toPage(
+        await api.get<Professional[]>(`/clinics/${clinicId}/professionals`, {
+          params: { offset, limit },
+        }),
+      ),
+    );
   },
 
   async getById(clinicId: string, professionalId: string) {

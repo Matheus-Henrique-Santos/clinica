@@ -14,6 +14,11 @@ import { User, UserRole } from '../../../auth/entities/user.entity';
 import { CreateProfessionalDto } from '../../dto/create-professional.dto';
 import { UpdateProfessionalDto } from '../../dto/update-professional.dto';
 import { assertAccountLinkable } from '../../../../shared/tenancy/account-linking';
+import {
+  Page,
+  PageQuery,
+  pageOptions,
+} from '../../../../shared/pagination/page.query';
 
 @Injectable()
 export class ProfessionalsService {
@@ -94,11 +99,17 @@ export class ProfessionalsService {
       : null;
   }
 
-  async findAllByClinic(clinicId: string) {
-    return this.professionalsRepository.find({
+  /** Active professionals, newest first, one page at a time. */
+  async findAllByClinic(
+    clinicId: string,
+    page: PageQuery = {},
+  ): Promise<Page<Professional>> {
+    const [items, total] = await this.professionalsRepository.findAndCount({
       where: { clinicId, isActive: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'ASC' },
+      ...pageOptions(page),
     });
+    return { items, total };
   }
 
   async findById(id: string, clinicId: string) {

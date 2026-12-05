@@ -13,6 +13,12 @@ import { User } from '../../../auth/entities/user.entity';
 import { CreatePatientDto } from '../../dto/create-patient.dto';
 import { UpdatePatientDto } from '../../dto/update-patient.dto';
 import { assertAccountLinkable } from '../../../../shared/tenancy/account-linking';
+import {
+  Page,
+  PageQuery,
+  likePattern,
+  pageOptions,
+} from '../../../../shared/pagination/page.query';
 
 @Injectable()
 export class PatientsService {
@@ -85,11 +91,17 @@ export class PatientsService {
       : null;
   }
 
-  async findAllByClinic(clinicId: string) {
-    return this.patientsRepository.find({
+  /** Active patients in name order, one page at a time. */
+  async findAllByClinic(
+    clinicId: string,
+    page: PageQuery = {},
+  ): Promise<Page<Patient>> {
+    const [items, total] = await this.patientsRepository.findAndCount({
       where: { clinicId, isActive: true },
-      order: { firstName: 'ASC' },
+      order: { firstName: 'ASC', lastName: 'ASC', id: 'ASC' },
+      ...pageOptions(page),
     });
+    return { items, total };
   }
 
   async findById(id: string, clinicId: string) {
@@ -123,15 +135,40 @@ export class PatientsService {
     return this.patientsRepository.save(patient);
   }
 
-  async search(clinicId: string, query: string) {
-    return this.patientsRepository
+  /**
+   * Up to 20 active patients whose full name, CPF or phone contains the text
+   * (wildcards in it are taken literally). CPF and phone also match by digits,
+   * so "123.456" finds "12345678900".
+   */
+  async search(clinicId: string, query = '') {
+    const text = query.trim();
+    if (!text) return [];
+
+    const digits = text.replace(/\D/g, '');
+    const qb = this.patientsRepository
       .createQueryBuilder('patient')
       .where('patient.clinicId = :clinicId', { clinicId })
-      .andWhere('patient.isActive = true')
-      .andWhere(
-        '(patient.firstName ILIKE :query OR patient.lastName ILIKE :query OR patient.cpf ILIKE :query)',
-        { query: `%${query}%` },
-      )
+      .andWhere('patient.isActive = true');
+
+    const conditions = [
+      "CONCAT_WS(' ', patient.firstName, patient.lastName) ILIKE :text",
+      'patient.cpf ILIKE :text',
+      'patient.phone ILIKE :text',
+    ];
+    if (digits) {
+      conditions.push(
+        "regexp_replace(COALESCE(patient.cpf, ''), '\\D', '', 'g') LIKE :digits",
+        "regexp_replace(COALESCE(patient.phone, ''), '\\D', '', 'g') LIKE :digits",
+      );
+    }
+
+    return qb
+      .andWhere(`(${conditions.join(' OR ')})`, {
+        text: likePattern(text),
+        digits: likePattern(digits),
+      })
+      .orderBy('patient.firstName', 'ASC')
+      .addOrderBy('patient.lastName', 'ASC')
       .limit(20)
       .getMany();
   }

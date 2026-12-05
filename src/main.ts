@@ -4,13 +4,17 @@ import { AppModule } from './app.module';
 import { appConfig } from './config';
 import { configureApp } from './configure-app';
 import { API_DOCS_PATH, setupApiDocs } from './openapi/setup-api-docs';
+import { TOTAL_COUNT_HEADER } from './shared/pagination/page.query';
 
 async function bootstrap() {
   const config = appConfig();
   const app = await NestFactory.create(AppModule);
 
   configureApp(app);
-  app.enableCors({ origin: config.corsOrigins });
+  app.enableCors({
+    origin: config.corsOrigins,
+    exposedHeaders: [TOTAL_COUNT_HEADER],
+  });
   app.enableShutdownHooks();
   if (config.apiDocs) setupApiDocs(app);
 

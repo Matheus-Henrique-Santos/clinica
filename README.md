@@ -138,6 +138,8 @@ O CI roda os mesmos comandos em todo push e pull request, em quatro jobs: API (l
 
 O contrato completo está em OpenAPI 3: com a API rodando, a Swagger UI fica em [`/docs`](http://localhost:3000/docs) e o JSON em `/docs/openapi.json` (YAML em `/docs/openapi.yaml`). O documento é gerado do próprio código — schemas dos DTOs e das validações pelo plugin do `@nestjs/swagger`, e segurança (`bearer`), respostas 401/403 e papéis exigidos (`x-roles`) lidos dos mesmos guards e do `@Roles` que o Nest aplica —, então rota nova já aparece documentada. Um teste e2e garante que rotas registradas × `paths` batem, que só login, cadastro e `/` são públicos e que toda rota marcada como protegida responde 401 sem token. Fica ligada fora de produção; em produção só com `API_DOCS_ENABLED=true`.
 
+Listas não devolvem o histórico inteiro: pacientes e profissionais vêm em páginas (`?limit=` 1–100, padrão 50, e `?offset=`) com o total no cabeçalho `X-Total-Count` — o corpo continua sendo um array. A busca de pacientes (`/patients/search?q=`) procura no nome completo, CPF e telefone (também só pelos dígitos) e devolve até 20. Agendamentos sempre cobrem uma janela: a pedida em `startDate`/`endDate` (até 62 dias) ou, sem ela, 30 dias antes e depois de agora.
+
 | Método | Rota | Descrição |
 | --- | --- | --- |
 | POST | `/auth/register`, `/auth/login` | Cadastro e login (retorna `access_token`) |

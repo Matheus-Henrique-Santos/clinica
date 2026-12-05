@@ -1,4 +1,5 @@
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import {
   Controller,
   Post,
@@ -7,6 +8,8 @@ import {
   Delete,
   Body,
   Param,
+  Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ProfessionalsService } from '../../services/professionals/professionals.service';
@@ -17,6 +20,10 @@ import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membersh
 import { RolesGuard } from '../../../../shared/guards/roles.guard';
 import { Roles } from '../../../../shared/decorators/roles.decorator';
 import { UserRole } from '../../../auth/entities/user.entity';
+import {
+  PageQuery,
+  TOTAL_COUNT_HEADER,
+} from '../../../../shared/pagination/page.query';
 
 /**
  * Only the owner adds, edits or removes professionals: creating one hands
@@ -38,8 +45,26 @@ export class ProfessionalsController {
   }
 
   @Get()
-  async findAll(@Param('clinicId') clinicId: string) {
-    return this.professionalsService.findAllByClinic(clinicId);
+  @ApiOkResponse({
+    description: 'Uma página de profissionais ativos, mais recentes primeiro.',
+    headers: {
+      [TOTAL_COUNT_HEADER]: {
+        description: 'Total de profissionais ativos da clínica',
+        schema: { type: 'integer' },
+      },
+    },
+  })
+  async findAll(
+    @Param('clinicId') clinicId: string,
+    @Query() page: PageQuery,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { items, total } = await this.professionalsService.findAllByClinic(
+      clinicId,
+      page,
+    );
+    res.setHeader(TOTAL_COUNT_HEADER, String(total));
+    return items;
   }
 
   @Get(':id')

@@ -5,6 +5,9 @@ import { AppointmentStatus } from '../entities/appointment.entity';
 /** Widest window one listing may cover (a month view plus its edges). */
 export const MAX_LIST_RANGE_DAYS = 62;
 
+/** Without a window, the listing covers this many days before and after now. */
+export const DEFAULT_LIST_WINDOW_DAYS = 30;
+
 export class ListAppointmentsQuery {
   @IsOptional()
   @IsUUID()
@@ -23,7 +26,8 @@ export class ListAppointmentsQuery {
   status?: AppointmentStatus;
 
   /**
-   * Window start (inclusive). Appointments that overlap the window are
+   * Window start (inclusive); without a window the listing covers the 30
+   * days before and after now. Appointments that overlap the window are
    * returned, so a session crossing midnight shows on both days.
    */
   @ValidateIf((q: ListAppointmentsQuery) => q.endDate !== undefined)

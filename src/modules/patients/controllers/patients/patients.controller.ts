@@ -1,4 +1,5 @@
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import {
   Controller,
   Post,
@@ -8,6 +9,7 @@ import {
   Body,
   Param,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { PatientsService } from '../../services/patients/patients.service';
@@ -15,6 +17,10 @@ import { CreatePatientDto } from '../../dto/create-patient.dto';
 import { UpdatePatientDto } from '../../dto/update-patient.dto';
 import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membership.guard';
+import {
+  PageQuery,
+  TOTAL_COUNT_HEADER,
+} from '../../../../shared/pagination/page.query';
 
 @ApiTags('Pacientes')
 @Controller('clinics/:clinicId/patients')
@@ -31,8 +37,26 @@ export class PatientsController {
   }
 
   @Get()
-  async findAll(@Param('clinicId') clinicId: string) {
-    return this.patientsService.findAllByClinic(clinicId);
+  @ApiOkResponse({
+    description: 'Uma página de pacientes ativos, em ordem de nome.',
+    headers: {
+      [TOTAL_COUNT_HEADER]: {
+        description: 'Total de pacientes ativos da clínica',
+        schema: { type: 'integer' },
+      },
+    },
+  })
+  async findAll(
+    @Param('clinicId') clinicId: string,
+    @Query() page: PageQuery,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { items, total } = await this.patientsService.findAllByClinic(
+      clinicId,
+      page,
+    );
+    res.setHeader(TOTAL_COUNT_HEADER, String(total));
+    return items;
   }
 
   @Get('search')
