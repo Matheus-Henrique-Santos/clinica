@@ -168,7 +168,7 @@ function DashboardBody({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4 [&>*]:min-w-0">
         <Stat icon={CalendarCheck} tone="primary" label="Atendimentos no dia" value={totals.scheduled} hint={`${totals.completed} realizados`} />
         <Stat
           icon={CalendarClock}
@@ -187,7 +187,7 @@ function DashboardBody({
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 [&>*]:min-w-0">
         <Card className="lg:col-span-2">
           <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
             <div>
@@ -249,11 +249,11 @@ function Stat({
     <Card>
       <CardContent className="flex items-start justify-between gap-3 pt-6">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-fg-muted">{label}</p>
+          <p className="text-sm font-medium text-fg-muted sm:truncate">{label}</p>
           <p className="mt-1 text-3xl font-bold tracking-tight text-fg tabular-nums">{value}</p>
-          <p className="mt-1 truncate text-xs text-fg-subtle">{hint}</p>
+          <p className="mt-1 text-xs text-fg-subtle sm:truncate">{hint}</p>
         </div>
-        <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', STAT_TONES[tone])}>
+        <span className={cn('hidden size-10 shrink-0 items-center justify-center rounded-xl sm:flex', STAT_TONES[tone])}>
           <Icon className="size-5" aria-hidden="true" />
         </span>
       </CardContent>

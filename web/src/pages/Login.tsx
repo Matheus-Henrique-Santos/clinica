@@ -37,7 +37,8 @@ export function LoginPage() {
       setUser(response.user);
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Erro ao fazer login');
+      const message = err.response?.data?.message;
+      setError((Array.isArray(message) ? message.join(' ') : message) || 'Erro ao fazer login');
     } finally {
       setIsLoading(false);
     }
@@ -53,7 +54,7 @@ export function LoginPage() {
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {error && (
-              <div className="rounded-control border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 dark:bg-danger-950 dark:border-danger-800 dark:text-danger-200">
+              <div role="alert" className="rounded-control border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 dark:bg-danger-950 dark:border-danger-800 dark:text-danger-200">
                 {error}
               </div>
             )}
@@ -62,7 +63,7 @@ export function LoginPage() {
               <Label htmlFor="login">Usuário ou e-mail</Label>
               <Input
                 id="login"
-                placeholder="seu.email@exemplo.com"
+                placeholder="usuário ou e-mail"
                 type="text"
                 autoComplete="username"
                 autoCapitalize="none"
