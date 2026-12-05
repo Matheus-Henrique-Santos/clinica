@@ -82,3 +82,59 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  browser:
+    name: Browser e2e (Playwright)
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: zenfisio
+          POSTGRES_PASSWORD: zenfisio
+          POSTGRES_DB: zenfisio_browser
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U zenfisio"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_HOST: localhost
+      DATABASE_USERNAME: zenfisio
+      DATABASE_PASSWORD: zenfisio
+      DATABASE_NAME: zenfisio_browser
+      JWT_SECRET: ci-only-secret-not-for-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - run: npm ci
+      - name: Migrate and seed the demo clinic
+        run: npm run migration:run && npm run db:seed
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npm run test:e2e
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+          retention-days: 7

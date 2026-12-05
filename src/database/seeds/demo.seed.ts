@@ -11,6 +11,8 @@ import {
 } from '../../modules/appointments/entities/appointment.entity';
 import { Evolution } from '../../modules/evolution/entities/evolution.entity';
 import { randomUUID } from 'node:crypto';
+import { wallClock } from '../../modules/availability/domain/zoned-time';
+import { parseCalendarDate } from '../../modules/holidays/domain/calendar-date';
 import {
   recordHash,
   RecordStatus,
@@ -19,6 +21,7 @@ import {
 
 export const DEMO_CLINIC_NAME = 'Clínica ZenFisio (demonstração)';
 export const DEMO_PASSWORD = 'zenfisio-demo';
+const DEMO_TIME_ZONE = 'America/Sao_Paulo';
 
 /** Fictitious people only: names, e-mails (.local) and no documents. */
 const STAFF = [
@@ -97,6 +100,7 @@ export async function seedDemoData(
         numberOfRooms: 3,
         phone: '(00) 0000-0000',
         email: 'contato@zenfisio.local',
+        timeZone: DEMO_TIME_ZONE,
       }),
     );
     await manager.update(
@@ -199,11 +203,14 @@ async function createAgenda(
   today: Date,
 ): Promise<void> {
   const hoursUtc = [11, 13, 17, 19];
-  const startOfToday = Date.UTC(
-    today.getUTCFullYear(),
-    today.getUTCMonth(),
-    today.getUTCDate(),
-  );
+  // Days follow the clinic's calendar: after 21:00 in Brazil UTC is already
+  // tomorrow, and the demo would open on an empty "today".
+  const {
+    year,
+    month,
+    day: dayOfMonth,
+  } = parseCalendarDate(wallClock(today, DEMO_TIME_ZONE).date);
+  const startOfToday = Date.UTC(year, month - 1, dayOfMonth);
   let turn = 0;
 
   for (let offset = -7; offset <= 7; offset++) {
@@ -237,7 +244,10 @@ async function createAgenda(
           }),
         );
 
-        if (status === AppointmentStatus.COMPLETED) {
+        // The last session of the latest days is still waiting for its
+        // record, so the home screen has something to show.
+        const awaitingRecord = offset >= -3 && hour === hoursUtc.at(-1);
+        if (status === AppointmentStatus.COMPLETED && !awaitingRecord) {
           const content = {
             subjective: 'Paciente tolerou bem a sessão e relata melhora.',
             objective: `Queixa principal: ${patient.diagnosis.toLowerCase()}.`,
