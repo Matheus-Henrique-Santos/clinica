@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
   Index,
 } from 'typeorm';
+import { decimalToNumber } from '../../../shared/database/decimal.transformer';
 
 export enum AppointmentStatus {
   PENDING = 'pending',
@@ -62,8 +63,14 @@ export class Appointment {
   @Column({ nullable: true })
   treatment: string;
 
-  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
-  value: number;
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    nullable: true,
+    transformer: decimalToNumber,
+  })
+  value: number | null;
 
   @Column({ nullable: true })
   healthInsuranceCode: string;

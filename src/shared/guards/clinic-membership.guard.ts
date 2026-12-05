@@ -7,9 +7,20 @@ import {
 import { UserRole } from '../../modules/auth/entities/user.entity';
 import type { AuthenticatedRequest } from '../types/authenticated-user';
 
+/** Roles that work inside a clinic. Patients have no access to its routes. */
+const STAFF = new Set<UserRole>([
+  UserRole.CLINIC_OWNER,
+  UserRole.PROFESSIONAL,
+  UserRole.RECEPTIONIST,
+]);
+
 /**
  * Allows the request only when the `:clinicId` route parameter matches the
- * clinic the authenticated user belongs to (admins bypass the check).
+ * clinic the authenticated user belongs to and the user is part of its staff
+ * (admins bypass the check). Patient accounts also carry a clinicId (they
+ * are linked when the clinic registers them), so membership alone is not
+ * enough: without the role check a patient could list every patient of
+ * the clinic.
  */
 @Injectable()
 export class ClinicMembershipGuard implements CanActivate {
@@ -27,6 +38,10 @@ export class ClinicMembershipGuard implements CanActivate {
     }
 
     if (!clinicIdParam || !user.clinicId || user.clinicId !== clinicIdParam) {
+      throw new ForbiddenException('Você não tem acesso a esta clínica');
+    }
+
+    if (!STAFF.has(user.role)) {
       throw new ForbiddenException('Você não tem acesso a esta clínica');
     }
 

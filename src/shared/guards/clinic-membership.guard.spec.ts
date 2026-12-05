@@ -33,6 +33,15 @@ describe('ClinicMembershipGuard', () => {
     ).toThrow(ForbiddenException);
   });
 
+  it('blocks a patient account linked to the same clinic', () => {
+    const context = contextFor(
+      { role: UserRole.PATIENT, clinicId: 'clinic-a' },
+      { clinicId: 'clinic-a' },
+    );
+
+    expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+  });
+
   it('blocks anonymous requests', () => {
     expect(() =>
       guard.canActivate(contextFor(undefined, { clinicId: 'clinic-a' })),
