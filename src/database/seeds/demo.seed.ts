@@ -23,6 +23,14 @@ export const DEMO_CLINIC_NAME = 'Clínica ZenFisio (demonstração)';
 export const DEMO_PASSWORD = 'zenfisio-demo';
 const DEMO_TIME_ZONE = 'America/Sao_Paulo';
 
+/**
+ * The demo clinic ships accounts with a published password, so it is never
+ * created in production — there is no flag to force it.
+ */
+export function shouldSeedDemo(env: NodeJS.ProcessEnv): boolean {
+  return (env.NODE_ENV ?? 'development') !== 'production';
+}
+
 /** Fictitious people only: names, e-mails (.local) and no documents. */
 const STAFF = [
   {

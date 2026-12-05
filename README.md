@@ -47,7 +47,7 @@ A API é organizada por módulos de domínio em `src/modules`:
 | `evolution` | Prontuário: evoluções por paciente e por atendimento |
 | `holidays` | Calendário de feriados nacionais (calculados localmente a partir da Páscoa), feriados locais e bloqueios da clínica |
 | `notifications` | Fila Bull com confirmação, cancelamento e lembrete 24 h antes |
-| `reports` | Relatórios de agenda, financeiro e por profissional em Excel/PDF |
+| `reports` | Relatórios de agenda (toda a equipe), financeiro e por profissional (só o dono) em Excel/PDF |
 | `dashboard` | Resumo do dia: agenda, indicadores, próximos 7 dias, faltas e evoluções pendentes |
 | `ai` | Gateway de IA (assistente SOAP, embasamento no PubMed, conversa sobre o paciente com pgvector) e registro de uso/custo |
 
@@ -112,7 +112,7 @@ npm ci
 npm run dev                   # http://localhost:5173
 ```
 
-Login de demonstração: `dona@zenfisio.local` / `zenfisio-demo` (também `recepcao@`, `rafael@` e `lia@zenfisio.local`, mesma senha). Os e-mails enviados pela API aparecem no Mailpit em http://localhost:8025. Todos os dados do seed são fictícios.
+Login de demonstração: `dona@zenfisio.local` / `zenfisio-demo` (também `recepcao@`, `rafael@` e `lia@zenfisio.local`, mesma senha). Os e-mails enviados pela API aparecem no Mailpit em http://localhost:8025. Todos os dados do seed são fictícios. Com `NODE_ENV=production` o seed não cria nada (nem a clínica demo, nem o usuário dev). O login aceita `LOGIN_RATE_LIMIT` tentativas por minuto para o mesmo IP + usuário (padrão 10; depois, 429).
 
 | Comando | O que faz |
 | --- | --- |

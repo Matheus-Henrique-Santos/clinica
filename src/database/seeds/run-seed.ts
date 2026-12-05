@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { AppDataSource } from '../../config/data-source';
-import { DEMO_PASSWORD, seedDemoData } from './demo.seed';
+import { DEMO_PASSWORD, seedDemoData, shouldSeedDemo } from './demo.seed';
 import {
   DEV_PASSWORD,
   DEV_USERNAME,
@@ -10,6 +10,12 @@ import {
 
 async function main() {
   const logger = new Logger('Seed');
+  if (!shouldSeedDemo(process.env)) {
+    logger.warn(
+      'NODE_ENV=production: a clínica de demonstração e o usuário de desenvolvimento não são criados.',
+    );
+    return;
+  }
   await AppDataSource.initialize();
 
   try {

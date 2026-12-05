@@ -6,11 +6,18 @@ import { ExcelExportService } from '../services/excel-export.service';
 import { PdfExportService } from '../services/pdf-export.service';
 import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard';
 import { ClinicMembershipGuard } from '../../../shared/guards/clinic-membership.guard';
+import { RolesGuard } from '../../../shared/guards/roles.guard';
+import { Roles } from '../../../shared/decorators/roles.decorator';
+import { UserRole } from '../../auth/entities/user.entity';
 import { AppointmentStatus } from '../../appointments/entities/appointment.entity';
 
 @ApiTags('Relatórios')
+/**
+ * Appointment reports are open to the whole staff. Revenue — the financial
+ * report and billing per professional — is for the owner only.
+ */
 @Controller('clinics/:clinicId/reports')
-@UseGuards(JwtAuthGuard, ClinicMembershipGuard)
+@UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 export class ReportController {
   constructor(
     private reportService: ReportService,
@@ -72,6 +79,7 @@ export class ReportController {
   }
 
   @Get('financial/excel')
+  @Roles(UserRole.CLINIC_OWNER)
   async financialExcel(
     @Param('clinicId') clinicId: string,
     @Query('startDate') startDate: string,
@@ -97,6 +105,7 @@ export class ReportController {
   }
 
   @Get('financial/pdf')
+  @Roles(UserRole.CLINIC_OWNER)
   async financialPdf(
     @Param('clinicId') clinicId: string,
     @Query('startDate') startDate: string,
@@ -120,6 +129,7 @@ export class ReportController {
   }
 
   @Get('professionals/excel')
+  @Roles(UserRole.CLINIC_OWNER)
   async professionalsExcel(
     @Param('clinicId') clinicId: string,
     @Query('startDate') startDate: string,
@@ -145,6 +155,7 @@ export class ReportController {
   }
 
   @Get('professionals/pdf')
+  @Roles(UserRole.CLINIC_OWNER)
   async professionalsPdf(
     @Param('clinicId') clinicId: string,
     @Query('startDate') startDate: string,

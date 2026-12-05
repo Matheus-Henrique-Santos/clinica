@@ -23,6 +23,7 @@ export interface AppConfig {
     migrationsRun: boolean;
   };
   jwt: { secret: string; expiresIn: number };
+  auth: { loginRateLimit: number };
   redis: { host: string; port: number; password?: string };
   mail: {
     host?: string;
@@ -86,6 +87,7 @@ export function appConfig(): AppConfig {
       migrationsRun: env.DATABASE_MIGRATIONS_RUN,
     },
     jwt: { secret: env.JWT_SECRET, expiresIn: env.JWT_EXPIRATION },
+    auth: { loginRateLimit: env.LOGIN_RATE_LIMIT },
     redis: {
       host: env.REDIS_HOST,
       port: env.REDIS_PORT,

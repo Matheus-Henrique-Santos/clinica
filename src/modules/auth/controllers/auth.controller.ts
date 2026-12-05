@@ -6,6 +6,7 @@ import { RegisterDto } from '../dto/register.dto';
 import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../shared/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
+import { LoginThrottlerGuard } from '../guards/login-throttler.guard';
 
 @ApiTags('Autenticação')
 @Controller('auth')
@@ -18,6 +19,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(LoginThrottlerGuard)
   async login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
   }

@@ -87,6 +87,11 @@ export class EnvironmentVariables {
   @Min(60)
   JWT_EXPIRATION = 86400;
 
+  /** Sign-in attempts per minute for the same address and account. */
+  @IsInt()
+  @Min(1)
+  LOGIN_RATE_LIMIT = 10;
+
   @IsString()
   REDIS_HOST = 'localhost';
 
@@ -218,6 +223,7 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
   'PORT',
   'DATABASE_PORT',
   'JWT_EXPIRATION',
+  'LOGIN_RATE_LIMIT',
   'REDIS_PORT',
   'MAIL_PORT',
   'AI_TIMEOUT_MS',

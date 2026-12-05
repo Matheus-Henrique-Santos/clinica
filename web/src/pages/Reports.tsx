@@ -6,6 +6,7 @@ import { Input } from '../components/ui/Input';
 import { useAuth } from '../hooks/useAuth';
 import { reportsService, downloadFile } from '../services/reports.service';
 import { PageHeader } from '../components/layout/PageHeader';
+import { UserRole } from '../types';
 
 export function ReportsPage() {
   const { user } = useAuth();
@@ -45,23 +46,29 @@ export function ReportsPage() {
     }
   };
 
+  // Revenue reports are owner-only on the API; the rest of the staff only
+  // sees the appointments report.
+  const seesRevenue = user?.role === UserRole.CLINIC_OWNER || user?.role === UserRole.ADMIN;
   const reports = [
     {
       id: 'appointments',
       title: 'Relatório de Agendamentos',
       description: 'Lista completa de agendamentos com status e duração',
+      revenue: false,
     },
     {
       id: 'financial',
       title: 'Relatório Financeiro',
       description: 'Análise financeira com totalizações por período',
+      revenue: true,
     },
     {
       id: 'professionals',
       title: 'Relatório de Profissionais',
       description: 'Performance e faturamento por profissional',
+      revenue: true,
     },
-  ];
+  ].filter((report) => seesRevenue || !report.revenue);
 
   return (
     <div>
