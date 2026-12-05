@@ -5,6 +5,9 @@ import { defineConfig, devices } from '@playwright/test';
  * seeded PostgreSQL, and the production build of the web app. CI prepares
  * the database (see .github/workflows/ci.yml); locally run
  * `npm run migration:run && npm run db:seed` in the repository root first.
+ * The servers start from the existing builds (`dist/` in the root and in
+ * web/), so run `npm run build` in both after changing code. Tests create
+ * their own data and can run repeatedly against the same database.
  */
 const API_URL = process.env.E2E_API_URL ?? 'http://localhost:3000';
 const WEB_URL = 'http://localhost:4173';

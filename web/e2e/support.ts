@@ -16,3 +16,68 @@ export async function login(page: Page, email: string, password: string = DEMO.p
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), / })).toBeVisible();
 }
+
+const API_URL = process.env.E2E_API_URL ?? 'http://localhost:3000';
+
+interface Session {
+  token: string;
+  clinicId: string;
+}
+
+async function call<T>(method: string, path: string, token: string | null, body?: unknown): Promise<{ status: number; body: T }> {
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  return { status: response.status, body: (text ? JSON.parse(text) : null) as T };
+}
+
+export async function apiLogin(email: string): Promise<Session> {
+  const { status, body } = await call<{ access_token: string; user: { clinicId: string } }>('POST', '/auth/login', null, {
+    email,
+    password: DEMO.password,
+  });
+  expect(status).toBe(201);
+  return { token: body.access_token, clinicId: body.user.clinicId };
+}
+
+/**
+ * Gives the test its own patient with a finished, unrecorded session with
+ * Rafael in the last few days, so it never depends on (or uses up) the seed
+ * and can be retried. Returns the patient's unique name.
+ */
+export async function finishedSessionWithoutRecord(): Promise<string> {
+  const owner = await apiLogin(DEMO.owner);
+  const base = `/clinics/${owner.clinicId}`;
+  const lastName = `E2E ${Date.now()}`;
+
+  const patient = await call<{ id: string }>('POST', `${base}/patients`, owner.token, { firstName: 'Ícaro', lastName });
+  expect(patient.status).toBe(201);
+  const professionals = await call<Array<{ id: string; email: string }>>('GET', `${base}/professionals`, owner.token);
+  const rafael = professionals.body.find((p) => p.email === DEMO.professional);
+  expect(rafael).toBeDefined();
+
+  // The most recent open day and free hour (weekends, holidays and the
+  // seeded slots answer 4xx and are skipped).
+  const today = new Date();
+  for (let back = 0; back < 10; back++) {
+    const day = new Date(today.getTime() - back * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    for (const hour of ['09', '11', '15', '13', '12']) {
+      const booked = await call<{ id: string }>('POST', `${base}/appointments`, owner.token, {
+        professionalId: rafael!.id,
+        patientId: patient.body.id,
+        startTime: `${day}T${hour}:00:00-03:00`,
+        endTime: `${day}T${hour}:50:00-03:00`,
+      });
+      if (booked.status !== 201) continue;
+      for (const status of ['confirmed', 'completed']) {
+        const changed = await call('PUT', `${base}/appointments/${booked.body.id}/status`, owner.token, { status });
+        expect(changed.status).toBe(200);
+      }
+      return `Ícaro ${lastName}`;
+    }
+  }
+  throw new Error('Nenhum horário livre para Rafael nos últimos 10 dias');
+}

@@ -1,16 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, login } from './support.ts';
+import { DEMO, finishedSessionWithoutRecord, login } from './support.ts';
 
 test('a professional writes and signs a pending evolution from the dashboard', async ({ page }) => {
+  const patientName = await finishedSessionWithoutRecord();
   await login(page, DEMO.professional);
   await expect(page.getByText(/sua agenda$/)).toBeVisible();
 
-  const pending = page.getByRole('heading', { name: 'Evoluções pendentes' }).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]');
-  const items = pending.getByRole('link');
-  const before = await items.count();
-  expect(before).toBeGreaterThan(0);
-
-  await items.first().click();
+  const pending = page.getByRole('region', { name: 'Evoluções pendentes' });
+  const item = pending.getByRole('link', { name: new RegExp(patientName) });
+  await expect(item).toContainText('Sem registro');
+  await item.click();
   await expect(page).toHaveURL(/\/patients\/[^/]+\/record/);
 
   // The link carries the appointment, so the editor opens on it directly.
@@ -21,14 +20,16 @@ test('a professional writes and signs a pending evolution from the dashboard', a
   await editor.getByRole('button', { name: 'Salvar rascunho' }).click();
   await expect(page.getByText('Evolução salva como rascunho')).toBeVisible();
   await expect(editor).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1, name: patientName })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Assinar', exact: true }).first().click();
+  // The patient is new, so this draft is the only record on the page.
+  await page.getByRole('button', { name: 'Assinar', exact: true }).click();
   await page.getByRole('button', { name: 'Assinar agora' }).click();
   await expect(page.getByText('Registro assinado')).toBeVisible();
 
   await page.getByRole('link', { name: 'Painel' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Evoluções pendentes' })).toBeVisible();
-  await expect(items).toHaveCount(before - 1);
+  await expect(pending).toBeVisible();
+  await expect(item).toHaveCount(0);
 });
 
 test('reception sees the clinic agenda but not the pending records', async ({ page }) => {
@@ -36,7 +37,7 @@ test('reception sees the clinic agenda but not the pending records', async ({ pa
 
   await expect(page.getByText(/toda a clínica$/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Agenda do dia' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Evoluções pendentes' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Evoluções pendentes' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Abrir agenda' }).click();
   await expect(page).toHaveURL(/\/appointments$/);
