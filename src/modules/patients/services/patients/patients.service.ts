@@ -107,7 +107,12 @@ export class PatientsService {
   async update(id: string, dto: UpdatePatientDto, clinicId: string) {
     const patient = await this.findById(id, clinicId);
 
-    Object.assign(patient, dto);
+    // Fields left out of the request arrive as undefined: they keep the stored
+    // value (null, sent on purpose, clears a nullable field).
+    const changes = Object.fromEntries(
+      Object.entries(dto).filter(([, value]) => value !== undefined),
+    );
+    Object.assign(patient, changes);
     return this.patientsRepository.save(patient);
   }
 
