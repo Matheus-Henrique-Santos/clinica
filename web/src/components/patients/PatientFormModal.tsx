@@ -75,7 +75,10 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
     }
   }, [open, patient, reset]);
 
-  const onSubmit = async (data: PatientFormData) => {
+  const onSubmit = async (form: PatientFormData) => {
+    // Optional fields left blank are omitted: the API validates "" as a
+    // (malformed) email or date.
+    const data = withoutBlanks(form);
     try {
       if (isEditing && patient) {
         await patientsService.update(clinicId, patient.id, data);
@@ -174,4 +177,10 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
       </form>
     </Modal>
   );
+}
+
+function withoutBlanks<T extends Record<string, unknown>>(values: T): T {
+  return Object.fromEntries(
+    Object.entries(values).filter(([, value]) => !(typeof value === 'string' && value.trim() === '')),
+  ) as T;
 }

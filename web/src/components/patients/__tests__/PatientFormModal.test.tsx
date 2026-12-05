@@ -1,0 +1,23 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { PatientFormModal } from '../PatientFormModal';
+import { patientsService } from '../../../services/patients.service';
+import type { Patient } from '../../../types';
+
+describe('PatientFormModal', () => {
+  it('leaves blank optional fields out of the request', async () => {
+    const create = vi.spyOn(patientsService, 'create').mockResolvedValue({ id: 'p1' } as Patient);
+    const onSuccess = vi.fn();
+    const user = userEvent.setup();
+    render(<PatientFormModal open clinicId="c" onClose={() => {}} onSuccess={onSuccess} />);
+
+    await user.type(screen.getByLabelText('Nome'), 'Helena');
+    await user.type(screen.getByLabelText('Telefone'), '(11) 98888-7777');
+    await user.type(screen.getByLabelText('CPF'), '   ');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(create).toHaveBeenCalledWith('c', { firstName: 'Helena', phone: '(11) 98888-7777' });
+    expect(onSuccess).toHaveBeenCalled();
+  });
+});

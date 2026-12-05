@@ -21,7 +21,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    // A 401 from the sign-in form is a wrong password, not an expired
+    // session: let the form show it instead of reloading the page.
+    const isSignIn = /\/auth\/(login|register)$/.test(error.config?.url ?? '');
+    if (error.response?.status === 401 && !isSignIn) {
       localStorage.removeItem('access_token');
       window.location.href = '/login';
     }
