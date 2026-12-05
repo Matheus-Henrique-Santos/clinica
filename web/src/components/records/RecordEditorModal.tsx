@@ -8,6 +8,7 @@ import { Select } from '../ui/Select';
 import { Textarea } from '../ui/Textarea';
 import { apiErrorMessage } from '../agenda/agendaModel';
 import { AiAssistPanel } from './AiAssistPanel';
+import { EvidencePanel } from './EvidencePanel';
 import { ASSESSMENT_FIELDS, SOAP_FIELDS } from '../../services/records.service';
 import type { AssessmentKind } from '../../types';
 
@@ -122,6 +123,9 @@ export function RecordEditorModal({ open, onClose, variant, title, description, 
             fields={draft}
             onApply={(changes) => setDraft((d) => ({ ...d, ...changes }))}
           />
+        )}
+        {variant === 'evolution' && assistant && (
+          <EvidencePanel clinicId={assistant.clinicId} patientId={assistant.patientId} fields={draft} />
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">

@@ -22,3 +22,28 @@ export const aiService = {
     return response.data;
   },
 };
+
+export interface EvidenceArticle {
+  pmid: string;
+  title: string;
+  abstract: string;
+  journal: string;
+  year: string;
+  authors: string[];
+  url: string;
+}
+
+export interface EvidenceResult {
+  query: string;
+  articles: EvidenceArticle[];
+  summary: string;
+  points: Array<{ text: string; pmids: string[] }>;
+}
+
+export const evidenceService = {
+  /** PubMed search; the summary only cites articles in `articles`. */
+  async find(clinicId: string, body: { patientId: string; question?: string; fields?: SoapContent }) {
+    const response = await api.post<EvidenceResult>(`/clinics/${clinicId}/ai/evidence`, body);
+    return response.data;
+  },
+};
