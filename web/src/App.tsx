@@ -3,13 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { LoginPage } from './pages/Login';
 import { RegisterPage } from './pages/Register';
-import { DashboardPage } from './pages/Dashboard';
-import { PatientsPage } from './pages/Patients';
-import { ProfessionalsPage } from './pages/Professionals';
-import { ReportsPage } from './pages/Reports';
-import { EvolutionsPage } from './pages/Evolutions';
-import { PatientRecordPage } from './pages/PatientRecord';
-import { ClinicSetupPage } from './pages/ClinicSetup';
 import { NotFoundPage } from './pages/NotFound';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AppShell } from './components/layout/AppShell';
@@ -17,10 +10,20 @@ import { Toaster } from './components/ui/Toaster';
 import { useAuth } from './hooks/useAuth';
 import { Skeleton } from './components/ui/Skeleton';
 
-// The agenda ships the calendar library; load it only when it is opened.
-const AppointmentsPage = lazy(() =>
-  import('./pages/Appointments').then((module) => ({ default: module.AppointmentsPage })),
-);
+// Every signed-in screen is its own chunk: the login page stays small and
+// heavy screens (the agenda's calendar, the record editor) load on demand.
+const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
+const AppointmentsPage = lazy(() => import('./pages/Appointments').then((m) => ({ default: m.AppointmentsPage })));
+const PatientsPage = lazy(() => import('./pages/Patients').then((m) => ({ default: m.PatientsPage })));
+const ProfessionalsPage = lazy(() => import('./pages/Professionals').then((m) => ({ default: m.ProfessionalsPage })));
+const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })));
+const EvolutionsPage = lazy(() => import('./pages/Evolutions').then((m) => ({ default: m.EvolutionsPage })));
+const PatientRecordPage = lazy(() => import('./pages/PatientRecord').then((m) => ({ default: m.PatientRecordPage })));
+const ClinicSetupPage = lazy(() => import('./pages/ClinicSetup').then((m) => ({ default: m.ClinicSetupPage })));
+
+function PageFallback() {
+  return <Skeleton className="h-[70vh] w-full rounded-card" aria-label="Carregando" />;
+}
 
 const queryClient = new QueryClient();
 
@@ -39,6 +42,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AppLayout>
+          <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
@@ -62,9 +66,7 @@ function App() {
               path="/appointments"
               element={
                 <ProtectedRoute>
-                  <Suspense fallback={<Skeleton className="h-[70vh] w-full rounded-card" aria-label="Carregando agenda" />}>
-                    <AppointmentsPage />
-                  </Suspense>
+                  <AppointmentsPage />
                 </ProtectedRoute>
               }
             />
@@ -111,6 +113,7 @@ function App() {
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          </Suspense>
         </AppLayout>
       </BrowserRouter>
       <Toaster />
