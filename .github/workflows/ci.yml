@@ -120,8 +120,10 @@ jobs:
             package-lock.json
             web/package-lock.json
       - run: npm ci
-      - name: Migrate and seed the demo clinic
+      - name: Migrate and seed the demo clinic and the dev user (Matheus / 123)
         run: npm run migration:run && npm run db:seed
+        env:
+          DEV_SEED_USER: 'true'
       - run: npm ci
         working-directory: web
       - run: npx playwright install --with-deps chromium
@@ -130,6 +132,12 @@ jobs:
         working-directory: web
       - run: npm run test:e2e
         working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tour-screenshots
+          path: web/test-results/tour
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
