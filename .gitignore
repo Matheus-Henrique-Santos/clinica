@@ -11,3 +11,11 @@ coverage/
 
 # Local tooling
 .claude/
+
+# Browser tests
+web/test-results/
+web/playwright-report/
+
+# Local services and downloads
+dump.rdb
+*.whl
