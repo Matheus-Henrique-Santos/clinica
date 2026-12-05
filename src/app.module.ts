@@ -20,6 +20,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { HolidaysModule } from './modules/holidays/holidays.module';
 import { AvailabilityModule } from './modules/availability/availability.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { OpenApiModule } from './openapi/openapi.module';
 
 @Module({
@@ -46,6 +47,7 @@ import { OpenApiModule } from './openapi/openapi.module';
     NotificationsModule,
     HolidaysModule,
     AvailabilityModule,
+    DashboardModule,
     OpenApiModule,
   ],
   controllers: [AppController],
