@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Users, Plus, Search, Trash2 } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/Card';
 import { Link } from 'react-router-dom';
@@ -18,6 +18,8 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { CardGridSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
 
+const PAGE_SIZE = 50;
+
 export function PatientsPage() {
   const { user } = useAuth();
   // Reception manages patients but does not open their health record.
@@ -30,11 +32,30 @@ export function PatientsPage() {
   const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
   const [deletingPatient, setDeletingPatient] = useState<Patient | null>(null);
 
-  const { data: patients, isLoading, isError } = useQuery({
-    queryKey: ['patients', clinicId, searchQuery],
-    queryFn: () => (searchQuery ? patientsService.search(clinicId, searchQuery) : patientsService.list(clinicId)),
-    enabled: !!clinicId,
+  const search = searchQuery.trim();
+
+  // Without a search the list is paged: 50 at a time, "Carregar mais" for the
+  // next ones. A search asks the server and shows its best 20 matches.
+  const browse = useInfiniteQuery({
+    queryKey: ['patients', clinicId, 'pages'],
+    queryFn: ({ pageParam }) => patientsService.page(clinicId, pageParam, PAGE_SIZE),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + page.items.length, 0);
+      return last.items.length > 0 && loaded < last.total ? loaded : undefined;
+    },
+    enabled: !!clinicId && !search,
   });
+  const found = useQuery({
+    queryKey: ['patients', clinicId, 'search', search],
+    queryFn: () => patientsService.search(clinicId, search),
+    enabled: !!clinicId && !!search,
+  });
+
+  const active = search ? found : browse;
+  const patients = search ? found.data : browse.data?.pages.flatMap((page) => page.items);
+  const total = browse.data?.pages.at(-1)?.total ?? 0;
+  const { isLoading, isError } = active;
 
   const deleteMutation = useMutation({
     mutationFn: (patientId: string) => patientsService.delete(clinicId, patientId),
@@ -144,6 +165,24 @@ export function PatientsPage() {
           ))
         )}
       </div>
+
+      {!search && patients && patients.length > 0 && (
+        <div className="mt-6 flex flex-col items-center gap-3 text-sm text-fg-muted">
+          <p aria-live="polite">
+            Mostrando {patients.length} de {total} pacientes
+          </p>
+          {browse.hasNextPage && (
+            <Button variant="outline" onClick={() => browse.fetchNextPage()} loading={browse.isFetchingNextPage}>
+              Carregar mais
+            </Button>
+          )}
+        </div>
+      )}
+      {search && patients && patients.length >= 20 && (
+        <p className="mt-6 text-center text-sm text-fg-muted">
+          Mostrando os 20 primeiros resultados. Refine a busca para encontrar outros.
+        </p>
+      )}
 
       <PatientFormModal
         open={formOpen}
