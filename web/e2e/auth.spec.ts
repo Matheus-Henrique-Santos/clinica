@@ -3,7 +3,7 @@ import { DEMO, login } from './support.ts';
 
 test('rejects a wrong password without leaving the login page', async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('Email').fill(DEMO.owner);
+  await page.getByLabel('Usuário ou e-mail').fill(DEMO.owner);
   await page.getByLabel('Senha').fill('senha-errada');
   await page.getByRole('button', { name: 'Entrar' }).click();
 

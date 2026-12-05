@@ -4,6 +4,7 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  Index,
 } from 'typeorm';
 
 export enum UserRole {
@@ -21,6 +22,14 @@ export class User {
 
   @Column({ unique: true })
   email: string;
+
+  /**
+   * Optional login name (e.g. the local development user). Unique without
+   * regard to case through the index on lower("username").
+   */
+  @Index('IDX_users_username_lower', { synchronize: false })
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  username: string | null;
 
   @Column()
   password: string;

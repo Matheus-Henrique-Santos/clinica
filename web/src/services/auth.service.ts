@@ -10,7 +10,8 @@ interface RegisterPayload {
 }
 
 interface LoginPayload {
-  email: string;
+  /** Username or e-mail. */
+  login: string;
   password: string;
 }
 

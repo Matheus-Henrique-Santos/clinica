@@ -105,7 +105,9 @@ describe('AuthService', () => {
           email: registration.email,
           password: password ?? registration.password,
         }),
-      ).rejects.toThrow(new UnauthorizedException('Email ou senha inválidos'));
+      ).rejects.toThrow(
+        new UnauthorizedException('Usuário/e-mail ou senha inválidos'),
+      );
     });
 
     it('refuses disabled accounts', async () => {

@@ -74,7 +74,23 @@ Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuth
 - **Painel do dia em poucas consultas agregadas.** `GET /dashboard` monta a agenda do dia (com nomes, via join), os totais por status, os próximos 7 dias, a taxa de faltas de 30 dias e as sessões realizadas nos últimos 14 dias sem evolução assinada (rascunho conta como pendente) — sem consulta por linha. O "dia" é o da clínica (`timeZone`), não o do servidor nem o UTC: às 21:00 em São Paulo ainda é hoje. O profissional vê só a própria agenda; a recepção não recebe a lista de evoluções pendentes. Cada pendência abre o prontuário já no editor daquele atendimento.
 - **Notificação não derruba a operação.** Falha ao enfileirar e-mail é registrada, e a mudança de status continua valendo.
 
-## Como rodar
+## Rodar localmente
+
+Pré-requisitos: **Node 22+** e **Docker** (no Windows, Docker Desktop com o backend WSL2). Um comando sobe o banco, aplica as migrations, cria os dados de demonstração e inicia a API e a web:
+
+```powershell
+# Windows (PowerShell, na pasta do projeto)
+powershell -ExecutionPolicy Bypass -File .\dev.ps1
+```
+
+```bash
+# WSL ou Linux
+./dev.sh
+```
+
+Ao terminar, o script mostra os endereços: web em http://localhost:5173, API em http://localhost:3000 (Swagger em `/docs`) e Mailpit em http://localhost:8025. **Login: `Matheus` / `123`** — usuário de desenvolvimento, dono da clínica de demonstração, criado pelo seed só com `NODE_ENV=development` ou `DEV_SEED_USER=true` (nunca em produção). A tela de login aceita usuário ou e-mail. Ctrl+C encerra a API e a web; `docker compose stop` para o banco.
+
+### Passo a passo (sem os scripts)
 
 Pré-requisitos: Node 22+ e Docker (ou PostgreSQL 16, Redis e um SMTP locais).
 
@@ -103,7 +119,7 @@ Login de demonstração: `dona@zenfisio.local` / `zenfisio-demo` (também `recep
 | `npm run migration:generate src/database/migrations/Nome` | Gera migration a partir das entidades |
 | `npm run migration:run` / `migration:revert` | Aplica / desfaz a última migration |
 | `npm run migration:check` | Falha se houver mudança de entidade sem migration |
-| `npm run db:seed` | Cria a clínica de demonstração |
+| `npm run db:seed` | Cria a clínica de demonstração (e o usuário Matheus / 123 fora de produção) |
 
 ## Qualidade
 

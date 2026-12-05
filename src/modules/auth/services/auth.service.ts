@@ -12,6 +12,8 @@ import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
 import type { JwtPayload } from '../../../shared/types/authenticated-user';
 
+const INVALID_CREDENTIALS = 'Usuário/e-mail ou senha inválidos';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -47,18 +49,16 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const user = await this.usersRepository.findOne({
-      where: { email: dto.email },
-    });
+    const user = await this.findByLogin(dto.login ?? dto.email ?? '');
 
     if (!user) {
-      throw new UnauthorizedException('Email ou senha inválidos');
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
     const isPasswordValid = await bcrypt.compare(dto.password, user.password);
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Email ou senha inválidos');
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
     if (!user.isActive) {
@@ -82,6 +82,21 @@ export class AuthService {
     }
 
     return user;
+  }
+
+  /**
+   * An "@" means e-mail (exact, as before); anything else is a username,
+   * matched without case.
+   */
+  private findByLogin(login: string): Promise<User | null> {
+    if (login === '') return Promise.resolve(null);
+    if (login.includes('@')) {
+      return this.usersRepository.findOne({ where: { email: login } });
+    }
+    return this.usersRepository
+      .createQueryBuilder('user')
+      .where('lower(user.username) = lower(:login)', { login })
+      .getOne();
   }
 
   private generateAccessToken(user: Omit<User, 'password'>): string {

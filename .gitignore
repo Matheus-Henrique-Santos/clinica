@@ -19,3 +19,4 @@ web/playwright-report/
 # Local services and downloads
 dump.rdb
 *.whl
+.dev/

@@ -12,8 +12,8 @@ import { authService } from '../services/auth.service';
 import { useAuthStore } from '../store/authStore';
 
 const loginSchema = z.object({
-  email: z.string().email('Email inválido'),
-  password: z.string().min(6, 'Senha deve ter no mínimo 6 caracteres'),
+  login: z.string().trim().min(1, 'Informe o usuário ou e-mail'),
+  password: z.string().min(1, 'Informe a senha'),
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
@@ -59,14 +59,19 @@ export function LoginPage() {
             )}
 
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="login">Usuário ou e-mail</Label>
               <Input
-                id="email"
+                id="login"
                 placeholder="seu.email@exemplo.com"
-                type="email"
-                {...register('email')}
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={errors.login ? true : undefined}
+                aria-describedby={errors.login ? 'login-error' : undefined}
+                {...register('login')}
               />
-              {errors.email && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.email.message}</p>}
+              {errors.login && <p id="login-error" className="text-sm text-danger-600 dark:text-danger-400">{errors.login.message}</p>}
             </div>
 
             <div className="space-y-2">
@@ -75,9 +80,12 @@ export function LoginPage() {
                 id="password"
                 placeholder="••••••••"
                 type="password"
+                autoComplete="current-password"
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={errors.password ? 'password-error' : undefined}
                 {...register('password')}
               />
-              {errors.password && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.password.message}</p>}
+              {errors.password && <p id="password-error" className="text-sm text-danger-600 dark:text-danger-400">{errors.password.message}</p>}
             </div>
 
             <Button type="submit" size="lg" className="w-full" loading={isLoading}>
