@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between } from 'typeorm';
+import { Repository, Between, In } from 'typeorm';
 import {
   Appointment,
   AppointmentStatus,
@@ -37,11 +37,7 @@ export class ReportService {
       query.andWhere('apt.status = :status', { status });
     }
 
-    const appointments = await query
-      .leftJoinAndSelect('apt.patient', 'patient')
-      .leftJoinAndSelect('apt.professional', 'professional')
-      .orderBy('apt.startTime', 'DESC')
-      .getMany();
+    const appointments = await query.orderBy('apt.startTime', 'DESC').getMany();
 
     if (appointments.length === 0) {
       throw new NotFoundException(
@@ -49,14 +45,15 @@ export class ReportService {
       );
     }
 
+    const names = await this.namesOf(clinicId, appointments);
     const data = appointments.map((apt) => ({
       Data: new Date(apt.startTime).toLocaleDateString('pt-BR'),
       Hora: new Date(apt.startTime).toLocaleTimeString('pt-BR', {
         hour: '2-digit',
         minute: '2-digit',
       }),
-      Paciente: apt.patientId,
-      Profissional: apt.professionalId,
+      Paciente: apt.patientId ? (names.patients.get(apt.patientId) ?? '') : '',
+      Profissional: names.professionals.get(apt.professionalId) ?? '',
       'Duração (min)': Math.round(
         (apt.endTime.getTime() - apt.startTime.getTime()) / 60000,
       ),
@@ -164,9 +161,10 @@ export class ReportService {
       {} as Record<string, Appointment[]>,
     );
 
+    const names = await this.namesOf(clinicId, appointments);
     const data = Object.entries(groupedByProfessional).map(
       ([profId, apts]) => ({
-        Profissional: profId,
+        Profissional: names.professionals.get(profId) ?? '',
         'Total de Consultas': apts.length,
         Faturamento: apts.reduce((sum, apt) => sum + (apt.value || 0), 0),
         'Consulta Média':
@@ -187,5 +185,49 @@ export class ReportService {
       ],
       data,
     };
+  }
+
+  /**
+   * Display names for the people in a report, in two queries whatever the
+   * number of rows. Appointments carry ids only (no TypeORM relations), so
+   * the names are looked up here instead of joined.
+   */
+  private async namesOf(
+    clinicId: string,
+    appointments: Appointment[],
+  ): Promise<{
+    patients: Map<string, string>;
+    professionals: Map<string, string>;
+  }> {
+    const patientIds = [
+      ...new Set(appointments.map((a) => a.patientId).filter(Boolean)),
+    ];
+    const professionalIds = [
+      ...new Set(appointments.map((a) => a.professionalId)),
+    ];
+    const fullName = (p: { firstName: string; lastName: string | null }) =>
+      [p.firstName, p.lastName].filter(Boolean).join(' ');
+
+    type Named = { id: string; firstName: string; lastName: string | null };
+    const toMap = (rows: Named[]) =>
+      new Map<string, string>(rows.map((row) => [row.id, fullName(row)]));
+    const select = { id: true, firstName: true, lastName: true } as const;
+
+    const [patients, professionals]: [Named[], Named[]] = await Promise.all([
+      patientIds.length
+        ? this.patientsRepository.find({
+            where: { clinicId, id: In(patientIds) },
+            select,
+          })
+        : Promise.resolve([]),
+      professionalIds.length
+        ? this.professionalsRepository.find({
+            where: { clinicId, id: In(professionalIds) },
+            select,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    return { patients: toMap(patients), professionals: toMap(professionals) };
   }
 }

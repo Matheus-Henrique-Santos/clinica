@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { DEMO_PASSWORD, seedDemoData } from '../src/database/seeds/demo.seed';
+import { ReportService } from '../src/modules/reports/services/report.service';
 import { createTestApp, TestApp } from './support/test-app';
 
 describe('Sign-in throttling and owner-only revenue reports (e2e)', () => {
@@ -70,5 +71,36 @@ describe('Sign-in throttling and owner-only revenue reports (e2e)', () => {
       .get(`${base}/financial/excel?${period}`)
       .set({ Authorization: owner })
       .expect(200);
+  });
+
+  it('names patients and professionals in the reports instead of showing ids', async () => {
+    const dataSource = t.app.get(DataSource);
+    const { clinicId } = await seedDemoData(dataSource);
+    const now = Date.now();
+    const from = new Date(now - 30 * 86_400_000);
+    const to = new Date(now + 30 * 86_400_000);
+    const reports = t.app.get(ReportService);
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+
+    const appointments = await reports.generateAppointmentsReport(
+      clinicId,
+      from,
+      to,
+    );
+    expect(appointments.data.length).toBeGreaterThan(0);
+    for (const row of appointments.data) {
+      expect(row.Profissional).not.toBe('');
+      expect(row.Profissional).not.toMatch(uuid);
+      expect(String(row.Paciente)).not.toMatch(uuid);
+    }
+
+    const byProfessional = await reports.generateProfessionalReport(
+      clinicId,
+      from,
+      to,
+    );
+    for (const row of byProfessional.data) {
+      expect(row.Profissional).not.toMatch(uuid);
+    }
   });
 });
