@@ -4,6 +4,7 @@ import {
   IsEmail,
   IsEnum,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUrl,
@@ -24,6 +25,14 @@ const KNOWN_PLACEHOLDER_SECRETS = new Set([
   'dev-secret-key-change-in-production',
   'your_super_secret_jwt_key_change_this_in_production',
 ]);
+
+/** Where AI requests go; `fake` answers locally (dev/tests). */
+export enum AiProviderName {
+  Disabled = 'disabled',
+  Fake = 'fake',
+  Anthropic = 'anthropic',
+  OpenAi = 'openai',
+}
 
 export class EnvironmentVariables {
   @IsEnum(Environment)
@@ -106,6 +115,48 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   CORS_ORIGINS?: string;
+
+  /** Unset: `fake` outside production, `disabled` in production. */
+  @IsOptional()
+  @IsEnum(AiProviderName)
+  AI_PROVIDER?: AiProviderName;
+
+  @IsOptional()
+  @IsString()
+  AI_API_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  AI_MODEL?: string;
+
+  /** Override for proxies or OpenAI-compatible providers. */
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  AI_BASE_URL?: string;
+
+  @IsInt()
+  @Min(1000)
+  @Max(120000)
+  AI_TIMEOUT_MS = 20000;
+
+  @IsInt()
+  @Min(0)
+  @Max(5)
+  AI_MAX_RETRIES = 2;
+
+  /** Requests per clinic per day (cost guard). */
+  @IsInt()
+  @Min(1)
+  AI_DAILY_REQUESTS_PER_CLINIC = 200;
+
+  /** USD per million tokens, for the usage report (0 = unknown). */
+  @IsNumber()
+  @Min(0)
+  AI_PRICE_INPUT_PER_MTOK = 0;
+
+  @IsNumber()
+  @Min(0)
+  AI_PRICE_OUTPUT_PER_MTOK = 0;
 }
 
 const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
@@ -120,6 +171,14 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
   'JWT_EXPIRATION',
   'REDIS_PORT',
   'MAIL_PORT',
+  'AI_TIMEOUT_MS',
+  'AI_MAX_RETRIES',
+  'AI_DAILY_REQUESTS_PER_CLINIC',
+]);
+
+const DECIMAL_KEYS = new Set<keyof EnvironmentVariables>([
+  'AI_PRICE_INPUT_PER_MTOK',
+  'AI_PRICE_OUTPUT_PER_MTOK',
 ]);
 
 /**
@@ -144,6 +203,8 @@ export function validateEnvironment(
           : value;
     } else if (INTEGER_KEYS.has(typedKey) && typeof value === 'string') {
       input[key] = /^\d+$/.test(value) ? Number(value) : value;
+    } else if (DECIMAL_KEYS.has(typedKey) && typeof value === 'string') {
+      input[key] = /^\d+(\.\d+)?$/.test(value) ? Number(value) : value;
     } else {
       input[key] = value;
     }
@@ -168,6 +229,24 @@ export function validateEnvironment(
         'JWT_SECRET: must be at least 32 characters long in production',
       );
     }
+  }
+
+  const remoteAi =
+    env.AI_PROVIDER === AiProviderName.Anthropic ||
+    env.AI_PROVIDER === AiProviderName.OpenAi;
+  if (remoteAi && !env.AI_API_KEY) {
+    messages.push(`AI_API_KEY: required when AI_PROVIDER=${env.AI_PROVIDER}`);
+  }
+  if (remoteAi && !env.AI_MODEL) {
+    messages.push(`AI_MODEL: required when AI_PROVIDER=${env.AI_PROVIDER}`);
+  }
+  if (
+    env.NODE_ENV === Environment.Production &&
+    env.AI_PROVIDER === AiProviderName.Fake
+  ) {
+    messages.push(
+      'AI_PROVIDER: the fake provider is not allowed in production',
+    );
   }
 
   if (messages.length > 0) {

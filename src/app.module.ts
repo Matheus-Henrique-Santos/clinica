@@ -15,6 +15,7 @@ import { ProfessionalsModule } from './modules/professionals/professionals.modul
 import { PatientsModule } from './modules/patients/patients.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { EvolutionModule } from './modules/evolution/evolution.module';
+import { AiModule } from './modules/ai/ai.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { HolidaysModule } from './modules/holidays/holidays.module';
 import { AvailabilityModule } from './modules/availability/availability.module';
@@ -39,6 +40,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     PatientsModule,
     AppointmentsModule,
     EvolutionModule,
+    AiModule,
     ReportsModule,
     NotificationsModule,
     HolidaysModule,

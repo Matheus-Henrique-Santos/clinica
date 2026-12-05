@@ -1,5 +1,9 @@
 import * as dotenv from 'dotenv';
-import { Environment, validateEnvironment } from './env.validation';
+import {
+  AiProviderName,
+  Environment,
+  validateEnvironment,
+} from './env.validation';
 
 export interface AppConfig {
   env: Environment;
@@ -24,6 +28,16 @@ export interface AppConfig {
     user?: string;
     password?: string;
     from: string;
+  };
+  ai: {
+    provider: AiProviderName;
+    apiKey?: string;
+    model?: string;
+    baseUrl?: string;
+    timeoutMs: number;
+    maxRetries: number;
+    dailyRequestsPerClinic: number;
+    pricePerMTok: { input: number; output: number };
   };
 }
 
@@ -69,6 +83,23 @@ export function appConfig(): AppConfig {
       user: env.MAIL_USER,
       password: env.MAIL_PASSWORD,
       from: env.MAIL_FROM,
+    },
+    ai: {
+      provider:
+        env.AI_PROVIDER ??
+        (env.NODE_ENV === Environment.Production
+          ? AiProviderName.Disabled
+          : AiProviderName.Fake),
+      apiKey: env.AI_API_KEY,
+      model: env.AI_MODEL,
+      baseUrl: env.AI_BASE_URL,
+      timeoutMs: env.AI_TIMEOUT_MS,
+      maxRetries: env.AI_MAX_RETRIES,
+      dailyRequestsPerClinic: env.AI_DAILY_REQUESTS_PER_CLINIC,
+      pricePerMTok: {
+        input: env.AI_PRICE_INPUT_PER_MTOK,
+        output: env.AI_PRICE_OUTPUT_PER_MTOK,
+      },
     },
   };
 

@@ -358,6 +358,47 @@ describe('Patient record (e2e)', () => {
     expect((await timeline()).evolutions[0].integrity).toBe('altered');
   });
 
+  it('proposes corrections through the AI assistant and logs usage, not text', async () => {
+    const res = await t
+      .http()
+      .post(`/clinics/${clinic}/ai/record-assist`)
+      .set(auth(ana.token))
+      .send({
+        action: 'correct',
+        patientId: patient,
+        fields: { subjective: 'carla  relata dor menor', plan: 'manter' },
+      })
+      .expect(200);
+    expect(res.body).toMatchObject({
+      action: 'correct',
+      fields: { subjective: 'Carla relata dor menor.', plan: 'Manter.' },
+    });
+
+    await t
+      .http()
+      .post(`/clinics/${clinic}/ai/record-assist`)
+      .set(auth(owner))
+      .send({ action: 'suggest', patientId: patient, fields: {} })
+      .expect(403);
+    await t
+      .http()
+      .post(`/clinics/${clinic}/ai/record-assist`)
+      .set(auth(ana.token))
+      .send({ action: 'rewrite', patientId: patient })
+      .expect(400);
+
+    const usage = (
+      await t
+        .http()
+        .get(`/clinics/${clinic}/ai/usage`)
+        .set(auth(owner))
+        .expect(200)
+    ).body as { features: Array<{ feature: string; requests: number }> };
+    expect(usage.features).toEqual([
+      expect.objectContaining({ feature: 'record.correct', requests: 1 }),
+    ]);
+  });
+
   it('keeps reception and platform admins out of health data', async () => {
     const staff = async (name: string, role: string) => {
       const account = await signUp(t, name);

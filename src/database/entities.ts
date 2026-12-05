@@ -1,4 +1,5 @@
 import { User } from '../modules/auth/entities/user.entity';
+import { AiUsage } from '../modules/ai/entities/ai-usage.entity';
 import { Clinic } from '../modules/clinics/entities/clinic.entity';
 import { Professional } from '../modules/professionals/entities/professional.entity';
 import { Patient } from '../modules/patients/entities/patient.entity';
@@ -27,6 +28,7 @@ export const entities = [
   ClinicalAssessment,
   ClinicalAddendum,
   ClinicalAccessLog,
+  AiUsage,
   ClinicHoliday,
   AppointmentType,
   ProfessionalTimeOff,

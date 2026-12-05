@@ -1,0 +1,54 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { UserRole } from '../../auth/entities/user.entity';
+import { CurrentUser } from '../../../shared/decorators/current-user.decorator';
+import { Roles } from '../../../shared/decorators/roles.decorator';
+import { ClinicMembershipGuard } from '../../../shared/guards/clinic-membership.guard';
+import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../shared/guards/roles.guard';
+import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
+import { AiUsageQuery, RecordAssistDto } from '../dto/record-assist.dto';
+import { AiGatewayService } from '../services/ai-gateway.service';
+import { RecordAssistantService } from '../services/record-assistant.service';
+
+@Controller('clinics/:clinicId/ai')
+@UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
+export class AiController {
+  constructor(
+    private readonly assistant: RecordAssistantService,
+    private readonly gateway: AiGatewayService,
+  ) {}
+
+  /** Proposal for the SOAP editor; never saves anything. */
+  @Post('record-assist')
+  @HttpCode(200)
+  @Roles(UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL)
+  assist(
+    @Param('clinicId') clinicId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: RecordAssistDto,
+  ) {
+    return this.assistant.assist(clinicId, user, dto);
+  }
+
+  /** Requests, tokens and estimated cost per feature (owner). */
+  @Get('usage')
+  @Roles(UserRole.CLINIC_OWNER)
+  usage(@Param('clinicId') clinicId: string, @Query() query: AiUsageQuery) {
+    return this.gateway.usage(clinicId, query.days ?? 30);
+  }
+
+  /** Lets the web hide the assistant when no provider is configured. */
+  @Get('status')
+  status() {
+    return { enabled: this.gateway.enabled };
+  }
+}
