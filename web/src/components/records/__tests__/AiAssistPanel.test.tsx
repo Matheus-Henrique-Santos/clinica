@@ -36,14 +36,42 @@ describe('AiAssistPanel', () => {
     });
 
     const subjective = (await screen.findByText('S · Subjetivo')).closest('div.rounded-control') as HTMLElement;
-    expect(within(subjective).getByText('paciente', { selector: 'del' })).toBeInTheDocument();
-    expect(within(subjective).getByText('Paciente', { selector: 'ins' })).toBeInTheDocument();
+    expect(subjective.querySelector('del')).toHaveTextContent('removido: paciente');
+    expect(subjective.querySelector('ins')).toHaveTextContent('incluído: Paciente');
 
     await userEvent.click(within(subjective).getByRole('button', { name: 'Aplicar' }));
     expect(onApply).toHaveBeenCalledWith({ subjective: 'Paciente relata dor 4/10.' });
     // The plan proposal is still waiting for a decision.
     expect(screen.getByText('P · Plano')).toBeInTheDocument();
     expect(screen.queryByText('S · Subjetivo')).not.toBeInTheDocument();
+  });
+
+  it('blocks applying over a field edited after the request and flags changed numbers', async () => {
+    vi.spyOn(aiService, 'assist').mockResolvedValue({
+      action: 'correct',
+      model: 'm',
+      fields: { subjective: 'Dor 5/10.', plan: 'Ponte 3x15.' },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onApply = vi.fn();
+    const view = (fields: Record<string, string>) => (
+      <QueryClientProvider client={client}>
+        <AiAssistPanel clinicId="c" patientId="pat-1" fields={fields} onApply={onApply} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view({ subjective: 'dor 4/10', plan: 'ponte 3x15' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Corrigir texto' }));
+    await screen.findByText('S · Subjetivo');
+
+    expect(screen.getByText(/Números diferentes do original/)).toBeInTheDocument();
+
+    rerender(view({ subjective: 'dor 4/10', plan: 'ponte 3x15, editado' }));
+    const plan = screen.getByText('P · Plano').closest('div.rounded-control') as HTMLElement;
+    expect(within(plan).getByRole('button', { name: 'Aplicar' })).toBeDisabled();
+    expect(within(plan).getByText(/editou este campo/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar todas' }));
+    expect(onApply).toHaveBeenCalledWith({ subjective: 'Dor 5/10.' });
   });
 
   it('sends the whole text when organising into SOAP', async () => {

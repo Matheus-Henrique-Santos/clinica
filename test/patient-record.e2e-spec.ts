@@ -371,7 +371,8 @@ describe('Patient record (e2e)', () => {
       .expect(200);
     expect(res.body).toMatchObject({
       action: 'correct',
-      fields: { subjective: 'Carla relata dor menor.', plan: 'Manter.' },
+      // The name goes out as a placeholder and comes back as written.
+      fields: { subjective: 'carla relata dor menor.', plan: 'Manter.' },
     });
 
     await t

@@ -92,6 +92,49 @@ describe('postJson', () => {
       ),
     ).rejects.toThrow('não respondeu a tempo');
   });
+
+  it('never resends after a timeout (the provider may still bill it)', async () => {
+    const fetchImpl = jest.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_, reject) =>
+          init.signal?.addEventListener('abort', () =>
+            reject(new Error('aborted')),
+          ),
+        ),
+    );
+    await expect(
+      postJson(
+        'http://x',
+        {},
+        {},
+        {
+          timeoutMs: 10,
+          maxRetries: 3,
+          fetchImpl: fetchImpl,
+        },
+      ),
+    ).rejects.toThrow('não respondeu a tempo');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits as long as Retry-After asks, capped', async () => {
+    const sleep = jest.fn().mockResolvedValue(undefined);
+    const limited = {
+      ...json(429, {}),
+      headers: new Headers({ 'retry-after': '3' }),
+    } as Response;
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(limited)
+      .mockResolvedValueOnce(json(200, {}));
+    await postJson(
+      'http://x',
+      {},
+      {},
+      { timeoutMs: 1000, maxRetries: 1, fetchImpl, sleep },
+    );
+    expect(sleep).toHaveBeenCalledWith(3000);
+  });
 });
 
 describe('providers', () => {

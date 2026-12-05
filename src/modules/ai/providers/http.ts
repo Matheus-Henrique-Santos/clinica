@@ -9,7 +9,9 @@ export interface HttpOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504, 529]);
+/** Rate limit, overload and gateway errors; the request was not processed. */
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504, 529]);
+const MAX_RETRY_AFTER_MS = 10_000;
 
 const defaultSleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -28,10 +30,11 @@ export async function postJson<T>(
   const fetchImpl = options.fetchImpl ?? fetch;
   const sleep = options.sleep ?? defaultSleep;
   let lastError: AiProviderError | undefined;
+  let retryAfterMs: number | undefined;
 
   for (let attempt = 0; attempt <= options.maxRetries; attempt++) {
     if (attempt > 0) {
-      await sleep(500 * 2 ** (attempt - 1));
+      await sleep(retryAfterMs ?? 500 * 2 ** (attempt - 1));
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs);
@@ -46,6 +49,11 @@ export async function postJson<T>(
         return (await response.json()) as T;
       }
       const retryable = RETRYABLE_STATUS.has(response.status);
+      const header = Number(response.headers?.get?.('retry-after'));
+      retryAfterMs =
+        Number.isFinite(header) && header > 0
+          ? Math.min(header * 1000, MAX_RETRY_AFTER_MS)
+          : undefined;
       // Never echo the provider body: it may repeat the prompt.
       lastError = new AiProviderError(
         `Provedor de IA respondeu ${response.status}`,
@@ -59,11 +67,16 @@ export async function postJson<T>(
       if (error instanceof AiProviderError && !error.retryable) {
         throw error;
       }
+      if (controller.signal.aborted) {
+        // The provider may still be working (and billing): do not resend.
+        throw new AiProviderError(
+          'Provedor de IA não respondeu a tempo',
+          false,
+        );
+      }
       if (!(error instanceof AiProviderError)) {
         lastError = new AiProviderError(
-          controller.signal.aborted
-            ? 'Provedor de IA não respondeu a tempo'
-            : 'Falha de rede ao chamar o provedor de IA',
+          'Falha de rede ao chamar o provedor de IA',
           true,
         );
       }

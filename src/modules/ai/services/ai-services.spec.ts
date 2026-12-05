@@ -133,9 +133,9 @@ describe('RecordAssistantService', () => {
     return { service, gateway };
   }
 
-  it('sends only redacted text and restores the first name in the answer', async () => {
+  it('sends only redacted text and restores exactly what was written', async () => {
     const { service, gateway } = setUp(
-      '{"fields": {"subjective": "[PACIENTE] relata melhora."}}',
+      '{"fields": {"subjective": "[PACIENTE_1] relata melhora, tel [TELEFONE_1]."}}',
     );
     const result = await service.assist('c', user, {
       action: AssistAction.CORRECT,
@@ -146,8 +146,10 @@ describe('RecordAssistantService', () => {
     const sent = (gateway.complete.mock.calls[0] as [unknown, AiRequest])[1]
       .messages[0].content;
     expect(sent).not.toMatch(/carla|mendes|98888/i);
-    expect(sent).toContain('[PACIENTE]');
-    expect(result.fields).toEqual({ subjective: 'Carla relata melhora.' });
+    expect(sent).toContain('[PACIENTE_1]');
+    expect(result.fields).toEqual({
+      subjective: 'carla mendes relata melhora, tel 11 98888-7777.',
+    });
   });
 
   it('never lets a correction add fields that were not sent', async () => {

@@ -58,6 +58,7 @@ export class AiGatewayService {
       );
     }
     const { ai } = appConfig();
+    // Soft cap (rolling 24 h): concurrent requests may pass it by a few.
     const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const used = await this.dataSource.manager.count(AiUsage, {
       where: { clinicId: context.clinicId, createdAt: MoreThanOrEqual(since) },
@@ -70,22 +71,9 @@ export class AiGatewayService {
     }
 
     const started = Date.now();
+    let response: AiResponse;
     try {
-      const response = await this.provider.complete(request);
-      await this.record(context, {
-        model: response.model,
-        inputTokens: response.inputTokens,
-        outputTokens: response.outputTokens,
-        costMicros: costMicros(
-          response.inputTokens,
-          response.outputTokens,
-          ai.pricePerMTok,
-        ),
-        latencyMs: Date.now() - started,
-        success: true,
-        error: null,
-      });
-      return response;
+      response = await this.provider.complete(request);
     } catch (error) {
       const message =
         error instanceof AiProviderError
@@ -104,6 +92,20 @@ export class AiGatewayService {
         `${message}. Tente de novo em instantes.`,
       );
     }
+    await this.record(context, {
+      model: response.model,
+      inputTokens: response.inputTokens,
+      outputTokens: response.outputTokens,
+      costMicros: costMicros(
+        response.inputTokens,
+        response.outputTokens,
+        ai.pricePerMTok,
+      ),
+      latencyMs: Date.now() - started,
+      success: true,
+      error: null,
+    });
+    return response;
   }
 
   private async record(

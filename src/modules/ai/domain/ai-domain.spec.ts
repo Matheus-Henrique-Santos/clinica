@@ -1,30 +1,75 @@
 import { extractJson } from './json-answer';
-import { PATIENT_TOKEN, Redactor } from './redaction';
+import { isCpf, Redactor } from './redaction';
 
 describe('Redactor', () => {
-  const redactor = new Redactor({ firstName: 'João', lastName: 'Araújo Lima' });
+  const round = (redactor: Redactor, text: string) =>
+    redactor.restore(redactor.redact(text));
 
-  it('removes the patient name in any form and direct identifiers', () => {
+  it('hides the patient name in any case or accent and direct identifiers', () => {
+    const redactor = new Redactor({
+      firstName: 'João',
+      lastName: 'Araújo Lima',
+    });
     const text =
-      'João Araújo Lima relata melhora; joao refere dor. Contato (11) 98888-7777, joao@mail.com, CPF 123.456.789-09, CNS 898 0012 3456 7890.';
-    const redacted = redactor.redact(text);
+      'João Araújo Lima relata melhora; JOAO refere dor. Contato (11) 98888-7777, joao@mail.com, CPF 529.982.247-25.';
+    const sent = redactor.redact(text);
 
-    expect(redacted).toBe(
-      `${PATIENT_TOKEN} relata melhora; ${PATIENT_TOKEN} refere dor. Contato [TELEFONE], [EMAIL], CPF [CPF], CNS [CNS].`,
+    expect(sent).toBe(
+      '[PACIENTE_1] relata melhora; [PACIENTE_2] refere dor. Contato [TELEFONE_1], [EMAIL_1], CPF [CPF_1].',
     );
-    expect(redacted).not.toMatch(/Jo[aã]o|Ara[uú]jo|Lima|98888|789/i);
+    expect(sent).not.toMatch(/jo[aã]o|ara[uú]jo|98888|529/i);
+    expect(redactor.restore(sent)).toBe(text);
   });
 
-  it('keeps clinical numbers and words that only contain the name', () => {
-    expect(redactor.redact('Flexão 70°, EVA 6/10, 3x30s. Limão no chá.')).toBe(
-      'Flexão 70°, EVA 6/10, 3x30s. Limão no chá.',
+  it('matches decomposed (NFD) text and names stored without accents', () => {
+    const redactor = new Redactor({ firstName: 'Jose', lastName: 'Conceicao' });
+    expect(redactor.redact('José Conceição chegou'.normalize('NFD'))).toBe(
+      '[PACIENTE_1] chegou',
     );
   });
 
-  it('restores the placeholder with the first name only', () => {
-    expect(redactor.restore(`${PATIENT_TOKEN} tolerou bem.`)).toBe(
-      'João tolerou bem.',
+  it('never treats surname words or particles alone as the name', () => {
+    const redactor = new Redactor({
+      firstName: 'Maria',
+      lastName: 'das Dores Dias',
+    });
+    const text =
+      'Maria das Dores relata dores lombares há 3 dias, alongamento das costas.';
+    expect(redactor.redact(text)).toBe(
+      '[PACIENTE_1] relata dores lombares há 3 dias, alongamento das costas.',
     );
+    expect(round(redactor, text)).toBe(text);
+  });
+
+  it('keeps clinical numbers, years and ranges intact', () => {
+    const redactor = new Redactor({ firstName: 'Ana' });
+    const text =
+      'Flexão 70°, EVA 6/10, 3x30s, tratamento 2023-2024, carga 1200-1500 g, passos 12345678, medida 12345678901. Banana.';
+    expect(redactor.redact(text)).toBe(text);
+  });
+
+  it('hides values from the patient registration and the emergency contact', () => {
+    const redactor = new Redactor({
+      firstName: 'Ana',
+      lastName: 'Reis',
+      rg: '12.345.678-9',
+      address: 'Rua das Flores, 100',
+      dateOfBirth: '1980-05-17',
+      emergencyContact: 'Pedro Reis',
+    });
+    expect(
+      redactor.redact(
+        'Mora na Rua das Flores, 100; RG 12.345.678-9; nasc. 17/05/1980; acompanhada por Pedro.',
+      ),
+    ).toBe(
+      'Mora na [ENDERECO_1]; RG [RG_1]; nasc. [NASCIMENTO_1]; acompanhada por [CONTATO_1].',
+    );
+  });
+
+  it('checks CPF digits', () => {
+    expect(isCpf('529.982.247-25')).toBe(true);
+    expect(isCpf('123.456.789-00')).toBe(false);
+    expect(isCpf('111.111.111-11')).toBe(false);
   });
 });
 
@@ -33,6 +78,12 @@ describe('extractJson', () => {
     expect(
       extractJson('Claro! ```json\n{"fields": {"plan": "a {b}"}}\n``` pronto'),
     ).toEqual({ fields: { plan: 'a {b}' } });
+  });
+
+  it('skips braces in prose before the JSON', () => {
+    expect(extractJson('Formato {campos}: {"suggestions": ["x"]}')).toEqual({
+      suggestions: ['x'],
+    });
   });
 
   it('returns null for missing, broken or non-object JSON', () => {

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Lightbulb, ListTree, SpellCheck2, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Check, Lightbulb, ListTree, SpellCheck2, Sparkles, X } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { apiErrorMessage } from '../agenda/agendaModel';
 import { aiService, type AssistAction, type AssistResult } from '../../services/ai.service';
 import { SOAP_FIELDS, type SoapKey } from '../../services/records.service';
-import { diffWords } from '../../utils/wordDiff';
+import { diffWords, numbersOf } from '../../utils/wordDiff';
 import { cn } from '../../utils/cn';
 
 export interface AiAssistPanelProps {
@@ -30,11 +30,13 @@ function Diff({ before, after }: { before: string; after: string }) {
         part.type === 'same' ? (
           <span key={i}>{part.text}</span>
         ) : part.type === 'added' ? (
-          <ins key={i} className="rounded bg-success-100 px-0.5 text-success-900 no-underline dark:bg-success-900 dark:text-success-100">
+          <ins key={i} className="rounded bg-success-100 px-0.5 text-success-900 dark:bg-success-900 dark:text-success-100">
+            <span className="sr-only">incluído: </span>
             {part.text}
           </ins>
         ) : (
           <del key={i} className="rounded bg-danger-100 px-0.5 text-danger-900 dark:bg-danger-900 dark:text-danger-100">
+            <span className="sr-only">removido: </span>
             {part.text}
           </del>
         ),
@@ -90,6 +92,10 @@ export function AiAssistPanel({ clinicId, patientId, fields, onApply }: AiAssist
     ? SOAP_FIELDS.filter((f) => typeof result.fields?.[f.key] === 'string' && result.fields[f.key] !== (baseline[f.key] ?? ''))
     : [];
 
+  // Edited after the request: the proposal no longer matches the field.
+  const isStale = (key: SoapKey) => (fields[key] ?? '') !== (baseline[key] ?? '');
+  const ready = proposals.filter((f) => !isStale(f.key));
+
   const apply = (keys: SoapKey[]) => {
     onApply(Object.fromEntries(keys.map((k) => [k, result?.fields?.[k] ?? ''])));
     const remaining = proposals.filter((f) => !keys.includes(f.key));
@@ -137,8 +143,8 @@ export function AiAssistPanel({ clinicId, patientId, fields, onApply }: AiAssist
               <p className="text-sm text-fg-muted">Nada a sugerir: a evolução está completa.</p>
             ) : (
               <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
-                {result.suggestions.map((s) => (
-                  <li key={s}>{s}</li>
+                {result.suggestions.map((s, i) => (
+                  <li key={i}>{s}</li>
                 ))}
               </ul>
             )}
@@ -155,27 +161,50 @@ export function AiAssistPanel({ clinicId, patientId, fields, onApply }: AiAssist
             {proposals.length === 0 ? (
               <p className="rounded-control border border-line bg-surface p-3 text-sm text-fg-muted">Nenhuma alteração proposta.</p>
             ) : (
-              proposals.map((f) => (
-                <div key={f.key} className="rounded-control border border-line bg-surface p-3">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
-                      {f.letter} · {f.label}
-                    </span>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => apply([f.key])}>
-                      <Check aria-hidden="true" />
-                      Aplicar
-                    </Button>
+              proposals.map((f) => {
+                const stale = isStale(f.key);
+                const after = result.fields?.[f.key] ?? '';
+                const numbersChanged = numbersOf(baseline[f.key] ?? '') !== numbersOf(after);
+                return (
+                  <div key={f.key} className="rounded-control border border-line bg-surface p-3">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+                        {f.letter} · {f.label}
+                      </span>
+                      <Button type="button" variant="ghost" size="sm" disabled={stale} onClick={() => apply([f.key])}>
+                        <Check aria-hidden="true" />
+                        Aplicar
+                      </Button>
+                    </div>
+                    <Diff before={baseline[f.key] ?? ''} after={after} />
+                    {stale ? (
+                      <p className="mt-2 text-xs font-medium text-warning-800 dark:text-warning-200">
+                        Você editou este campo depois do pedido. Peça de novo para não perder a edição.
+                      </p>
+                    ) : (
+                      numbersChanged && (
+                        <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-warning-800 dark:text-warning-200">
+                          <AlertTriangle className="size-3.5" aria-hidden="true" />
+                          Números diferentes do original: confira medidas e escalas antes de aplicar.
+                        </p>
+                      )
+                    )}
                   </div>
-                  <Diff before={baseline[f.key] ?? ''} after={result.fields?.[f.key] ?? ''} />
-                </div>
-              ))
+                );
+              })
             )}
             <div className={cn('flex justify-end gap-2', proposals.length === 0 && 'hidden')}>
               <Button type="button" variant="ghost" size="sm" onClick={() => setResult(null)}>
                 <X aria-hidden="true" />
                 Descartar
               </Button>
-              <Button type="button" variant="secondary" size="sm" onClick={() => apply(proposals.map((f) => f.key))}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={ready.length === 0}
+                onClick={() => apply(ready.map((f) => f.key))}
+              >
                 Aplicar todas
               </Button>
             </div>

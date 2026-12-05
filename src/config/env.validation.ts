@@ -242,6 +242,13 @@ export function validateEnvironment(
   }
   if (
     env.NODE_ENV === Environment.Production &&
+    env.AI_BASE_URL &&
+    !env.AI_BASE_URL.startsWith('https://')
+  ) {
+    messages.push('AI_BASE_URL: health data only travels over https');
+  }
+  if (
+    env.NODE_ENV === Environment.Production &&
     env.AI_PROVIDER === AiProviderName.Fake
   ) {
     messages.push(

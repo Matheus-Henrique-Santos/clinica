@@ -1,63 +1,213 @@
 /**
- * Data minimisation before text leaves the server: the patient's name and
- * direct identifiers are swapped for placeholders. The answer is restored
- * with the first name only, so the clinician reads natural text.
+ * Data minimisation before text leaves the server. Identifiers are swapped
+ * for numbered placeholders ([PACIENTE_1], [CPF_1], …) and every placeholder
+ * is restored to the exact original text in the answer, so the clinician
+ * gets back what was written, never a placeholder or a shortened name.
  */
-export const PATIENT_TOKEN = '[PACIENTE]';
 
-const PATTERNS: Array<[RegExp, string]> = [
-  [/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[EMAIL]'],
-  // CPF with or without punctuation.
-  [/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '[CPF]'],
-  // Cartão Nacional de Saúde (15 digits).
-  [/\b\d{3}\s?\d{4}\s?\d{4}\s?\d{4}\b/g, '[CNS]'],
-  // Brazilian phones: (11) 98888-7777, 11988887777, 8888-7777.
-  [/(?:\(?\b\d{2}\)?\s?)?\b9?\d{4}-?\d{4}\b/g, '[TELEFONE]'],
-];
+export interface RedactionSubject {
+  firstName: string;
+  lastName?: string | null;
+  cpf?: string | null;
+  rg?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  zipCode?: string | null;
+  healthInsuranceNumber?: string | null;
+  dateOfBirth?: string | Date | null;
+  emergencyContact?: string | null;
+  emergencyPhone?: string | null;
+}
+
+/** Name particles never matched on their own. */
+const PARTICLES = new Set(['da', 'das', 'de', 'do', 'dos', 'e']);
+
+/** Lower-case, accent-free, same length as the input (one char per char). */
+function fold(text: string): string {
+  let out = '';
+  for (const ch of text) {
+    const base = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    out += (base[0] ?? ch).toLowerCase();
+  }
+  return out;
+}
 
 function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function stripAccents(text: string): string {
-  return text.normalize('NFD').replace(/[̀-ͯ]/g, '');
+/** Valid CPF check digits (avoids eating any 11-digit measurement). */
+export function isCpf(value: string): boolean {
+  const digits = value.replace(/\D/g, '');
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
+  const check = (len: number) => {
+    let sum = 0;
+    for (let i = 0; i < len; i++) sum += Number(digits[i]) * (len + 1 - i);
+    const rest = (sum * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  return check(9) === Number(digits[9]) && check(10) === Number(digits[10]);
 }
 
+interface Rule {
+  label: string;
+  pattern: RegExp;
+  accept?: (match: string) => boolean;
+}
+
+const GENERIC_RULES: Rule[] = [
+  { label: 'EMAIL', pattern: /[\w.+-]+@[\w-]+\.[\w.-]+/g },
+  {
+    label: 'CPF',
+    pattern: /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g,
+    accept: isCpf,
+  },
+  // Cartão Nacional de Saúde: 15 digits, usually grouped 3-4-4-4.
+  { label: 'CNS', pattern: /(?<!\d)[1-9]\d{2}\s?\d{4}\s?\d{4}\s?\d{4}(?!\d)/g },
+  // Phones need phone shape: +55, (DD), or a mobile 9XXXX-XXXX. Plain
+  // ranges such as 2023-2024 or 1200-1500 g are left alone.
+  {
+    label: 'TELEFONE',
+    pattern:
+      /(?:\+55\s?)?(?:\(\d{2}\)\s?|\b\d{2}\s)?(?<!\d)9\d{4}-?\d{4}(?!\d)|\(\d{2}\)\s?\d{4}-?\d{4}(?!\d)|\+55\s?\d{2}\s?\d{4,5}-?\d{4}(?!\d)/g,
+  },
+];
+
 export class Redactor {
-  private readonly names: RegExp | null;
+  private readonly rules: Rule[];
+  private readonly originals = new Map<string, string>();
+  private readonly counters = new Map<string, number>();
+  private readonly byValue = new Map<string, string>();
 
-  constructor(
-    patient: { firstName: string; lastName?: string | null },
-    private readonly restoreAs = patient.firstName,
-  ) {
-    // Full name first, then each part with 3+ letters ("Ana", "Souza").
-    const full = `${patient.firstName} ${patient.lastName ?? ''}`.trim();
-    const parts = [full, ...full.split(/\s+/)]
-      .filter((p) => p.length >= 3)
-      .sort((a, b) => b.length - a.length);
-    const variants = [...new Set(parts.flatMap((p) => [p, stripAccents(p)]))];
-    this.names = variants.length
-      ? new RegExp(
-          `(?<![\\p{L}])(?:${variants.map(escape).join('|')})(?![\\p{L}])`,
-          'giu',
-        )
-      : null;
+  constructor(subject: RedactionSubject) {
+    // Identifiers first: an e-mail or address may contain the name.
+    this.rules = [
+      ...exactRules(subject),
+      ...GENERIC_RULES,
+      ...nameRules(subject),
+    ];
   }
 
-  redact(text: string): string {
-    // Identifiers first: an e-mail may contain the name.
-    let out = text;
-    for (const [pattern, token] of PATTERNS) {
-      out = out.replace(pattern, token);
+  redact(input: string): string {
+    let text = input.normalize('NFC');
+    for (const rule of this.rules) {
+      const folded = fold(text);
+      const spans: Array<[number, number, string]> = [];
+      for (const m of folded.matchAll(rule.pattern)) {
+        const start = m.index;
+        const original = text.slice(start, start + m[0].length);
+        if (!rule.accept || rule.accept(original)) {
+          // Numbered in reading order.
+          spans.push([
+            start,
+            start + m[0].length,
+            this.token(rule.label, original),
+          ]);
+        }
+      }
+      // Replace right to left so earlier positions stay valid.
+      for (const [start, end, token] of spans.reverse()) {
+        text = text.slice(0, start) + token + text.slice(end);
+      }
     }
-    if (this.names) {
-      out = out.replace(this.names, PATIENT_TOKEN);
-    }
-    // "[PACIENTE] [PACIENTE]" from first + last name collapses to one.
-    return out.replace(/\[PACIENTE\](?:\s+\[PACIENTE\])+/g, PATIENT_TOKEN);
+    return text;
   }
 
+  /** Puts every placeholder back exactly as it was written. */
   restore(text: string): string {
-    return text.split(PATIENT_TOKEN).join(this.restoreAs);
+    return text.replace(
+      /\[([A-Z]+)_(\d+)\]/g,
+      (whole: string) => this.originals.get(whole) ?? whole,
+    );
   }
+
+  private token(label: string, original: string): string {
+    const key = `${label}:${original}`;
+    const existing = this.byValue.get(key);
+    if (existing) return existing;
+    const n = (this.counters.get(label) ?? 0) + 1;
+    this.counters.set(label, n);
+    const token = `[${label}_${n}]`;
+    this.originals.set(token, original);
+    this.byValue.set(key, token);
+    return token;
+  }
+}
+
+/**
+ * The patient's (and emergency contact's) name: the full name and every
+ * prefix of it starting at the first name ("Maria", "Maria das Dores"),
+ * plus first + last name. Surnames alone are not matched: "Dias", "Dores"
+ * or "Costa" are also ordinary words in clinical text.
+ */
+function nameRules(subject: RedactionSubject): Rule[] {
+  const people: Array<[string, string]> = [
+    ['PACIENTE', `${subject.firstName} ${subject.lastName ?? ''}`],
+  ];
+  if (subject.emergencyContact) {
+    people.push(['CONTATO', subject.emergencyContact]);
+  }
+  return people.flatMap(([label, fullName]) => {
+    const parts = fold(fullName).split(/\s+/).filter(Boolean);
+    if (parts.length === 0 || parts[0].length < 3) return [];
+    const variants = new Set<string>();
+    for (let k = parts.length; k >= 1; k--) {
+      if (k > 1 && PARTICLES.has(parts[k - 1])) continue;
+      variants.add(parts.slice(0, k).join(' '));
+    }
+    const last = [...parts].reverse().find((p) => !PARTICLES.has(p));
+    if (last && last !== parts[0]) variants.add(`${parts[0]} ${last}`);
+    const alternatives = [...variants]
+      .sort((a, b) => b.length - a.length)
+      .map((v) => v.split(' ').map(escape).join('\\s+'));
+    return [
+      {
+        label,
+        pattern: new RegExp(
+          `(?<![\\p{L}\\p{N}])(?:${alternatives.join('|')})(?![\\p{L}\\p{N}])`,
+          'gu',
+        ),
+      },
+    ];
+  });
+}
+
+/** Exact values from the patient's own registration. */
+function exactRules(subject: RedactionSubject): Rule[] {
+  const values: Array<[string, string | null | undefined]> = [
+    ['CPF', subject.cpf],
+    ['RG', subject.rg],
+    ['TELEFONE', subject.phone],
+    ['TELEFONE', subject.emergencyPhone],
+    ['EMAIL', subject.email],
+    ['ENDERECO', subject.address],
+    ['CEP', subject.zipCode],
+    ['CARTEIRINHA', subject.healthInsuranceNumber],
+  ];
+  const birth = birthDates(subject.dateOfBirth);
+  const rules: Rule[] = values
+    .filter((v): v is [string, string] => !!v[1] && v[1].trim().length >= 4)
+    .map(([label, value]) => ({
+      label,
+      pattern: new RegExp(escape(fold(value.trim())), 'g'),
+    }));
+  if (birth.length) {
+    rules.push({
+      label: 'NASCIMENTO',
+      pattern: new RegExp(birth.map(escape).join('|'), 'g'),
+    });
+  }
+  return rules;
+}
+
+function birthDates(value: string | Date | null | undefined): string[] {
+  if (!value) return [];
+  const iso =
+    value instanceof Date
+      ? value.toISOString().slice(0, 10)
+      : value.slice(0, 10);
+  const [y, m, d] = iso.split('-');
+  if (!y || !m || !d) return [];
+  return [iso, `${d}/${m}/${y}`];
 }

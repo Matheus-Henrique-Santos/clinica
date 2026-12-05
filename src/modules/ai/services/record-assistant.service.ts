@@ -118,14 +118,21 @@ export class RecordAssistantService {
       );
     }
     const source = raw as Record<string, unknown>;
-    const allowed =
-      dto.action === AssistAction.CORRECT
-        ? SOAP_KEYS.filter((k) => dto.fields?.[k]?.trim())
-        : SOAP_KEYS;
+    if (dto.action === AssistAction.CORRECT) {
+      // A correction may only touch the fields that were sent.
+      return Object.fromEntries(
+        SOAP_KEYS.filter(
+          (k) => dto.fields?.[k]?.trim() && typeof source[k] === 'string',
+        ).map((k) => [k, redactor.restore((source[k] as string).trim())]),
+      );
+    }
+    // SOAP replaces the whole note: a key the model left out becomes empty,
+    // so applying all never keeps the old text next to the reorganised one.
     return Object.fromEntries(
-      allowed
-        .filter((k) => typeof source[k] === 'string')
-        .map((k) => [k, redactor.restore((source[k] as string).trim())]),
+      SOAP_KEYS.map((k) => [
+        k,
+        typeof source[k] === 'string' ? redactor.restore(source[k].trim()) : '',
+      ]),
     );
   }
 }

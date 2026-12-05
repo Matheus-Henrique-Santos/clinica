@@ -3,8 +3,22 @@
  * balanced JSON object in the text, or null when there is none.
  */
 export function extractJson(text: string): Record<string, unknown> | null {
-  const start = text.indexOf('{');
-  if (start < 0) return null;
+  // Try every "{" so prose like "Formato {campos}:" before the JSON is skipped.
+  for (
+    let start = text.indexOf('{');
+    start >= 0;
+    start = text.indexOf('{', start + 1)
+  ) {
+    const value = parseObjectAt(text, start);
+    if (value) return value;
+  }
+  return null;
+}
+
+function parseObjectAt(
+  text: string,
+  start: number,
+): Record<string, unknown> | null {
   let depth = 0;
   let inString = false;
   let escaped = false;

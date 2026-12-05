@@ -60,3 +60,8 @@ export function diffWords(before: string, after: string): DiffPart[] {
   while (j < b.length) parts.push({ type: 'added', text: b[j++] });
   return merge(parts);
 }
+
+/** Numbers in a text, sorted, to spot a proposal that changed a measure. */
+export function numbersOf(text: string): string {
+  return (text.match(/\d+(?:[.,]\d+)?/g) ?? []).sort().join('|');
+}
