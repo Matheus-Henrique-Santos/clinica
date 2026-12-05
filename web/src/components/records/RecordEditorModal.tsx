@@ -7,6 +7,7 @@ import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { Textarea } from '../ui/Textarea';
 import { apiErrorMessage } from '../agenda/agendaModel';
+import { AiAssistPanel } from './AiAssistPanel';
 import { ASSESSMENT_FIELDS, SOAP_FIELDS } from '../../services/records.service';
 import type { AssessmentKind } from '../../types';
 
@@ -21,6 +22,8 @@ export interface RecordEditorModalProps {
   initial?: RecordDraft;
   /** Saves the draft; the dialog shows any API refusal inside it. */
   onSave: (draft: RecordDraft) => Promise<void>;
+  /** Enables the AI writing assistant (evolutions only). */
+  assistant?: { clinicId: string; patientId: string };
 }
 
 const today = () => {
@@ -33,7 +36,7 @@ const today = () => {
  * Editor for a draft: the four SOAP fields of a session, or the anamnesis
  * and evaluation fields. Saving never signs; signing is a separate action.
  */
-export function RecordEditorModal({ open, onClose, variant, title, description, initial, onSave }: RecordEditorModalProps) {
+export function RecordEditorModal({ open, onClose, variant, title, description, initial, onSave, assistant }: RecordEditorModalProps) {
   const [draft, setDraft] = useState<RecordDraft>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,6 +114,15 @@ export function RecordEditorModal({ open, onClose, variant, title, description, 
             </Field>
           ))}
         </div>
+
+        {variant === 'evolution' && assistant && (
+          <AiAssistPanel
+            clinicId={assistant.clinicId}
+            patientId={assistant.patientId}
+            fields={draft}
+            onApply={(changes) => setDraft((d) => ({ ...d, ...changes }))}
+          />
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <p className="text-xs text-fg-subtle">Salvo como rascunho. Depois de assinado, o registro não pode mais ser alterado.</p>

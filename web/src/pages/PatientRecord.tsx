@@ -311,6 +311,7 @@ export function PatientRecordPage() {
             : undefined
         }
         onSave={save}
+        assistant={me ? { clinicId, patientId } : undefined}
       />
     </div>
   );
