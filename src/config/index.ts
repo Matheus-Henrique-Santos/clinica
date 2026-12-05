@@ -1,6 +1,7 @@
 import * as dotenv from 'dotenv';
 import {
   AiProviderName,
+  EmbeddingsProviderName,
   Environment,
   EvidenceSourceName,
   validateEnvironment,
@@ -39,6 +40,12 @@ export interface AppConfig {
     maxRetries: number;
     dailyRequestsPerClinic: number;
     pricePerMTok: { input: number; output: number };
+  };
+  embeddings: {
+    provider: EmbeddingsProviderName;
+    model?: string;
+    apiKey?: string;
+    baseUrl?: string;
   };
   evidence: {
     source: EvidenceSourceName;
@@ -106,6 +113,12 @@ export function appConfig(): AppConfig {
         input: env.AI_PRICE_INPUT_PER_MTOK,
         output: env.AI_PRICE_OUTPUT_PER_MTOK,
       },
+    },
+    embeddings: {
+      provider: env.EMBEDDINGS_PROVIDER,
+      model: env.EMBEDDINGS_MODEL,
+      apiKey: env.EMBEDDINGS_API_KEY,
+      baseUrl: env.EMBEDDINGS_BASE_URL,
     },
     evidence: {
       source:

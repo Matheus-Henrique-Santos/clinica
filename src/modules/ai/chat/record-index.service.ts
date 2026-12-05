@@ -1,0 +1,290 @@
+import { createHash } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { EntityManager, In } from 'typeorm';
+import {
+  Appointment,
+  AppointmentStatus,
+} from '../../appointments/entities/appointment.entity';
+import { formatTimeOfDay } from '../../availability/domain/time-of-day';
+import { wallClock } from '../../availability/domain/zoned-time';
+import { Clinic } from '../../clinics/entities/clinic.entity';
+import { RecordType } from '../../evolution/domain/clinical-record';
+import { ClinicalAddendum } from '../../evolution/entities/clinical-addendum.entity';
+import {
+  AssessmentKind,
+  ClinicalAssessment,
+} from '../../evolution/entities/clinical-assessment.entity';
+import { Evolution } from '../../evolution/entities/evolution.entity';
+import { Professional } from '../../professionals/entities/professional.entity';
+import { Redactor } from '../domain/redaction';
+import {
+  ChunkSource,
+  PatientRecordChunk,
+} from '../entities/patient-record-chunk.entity';
+import { EMBEDDER } from './embeddings';
+import type { Embedder } from './embeddings';
+
+export interface SourceDocument {
+  sourceType: ChunkSource;
+  sourceId: string;
+  sourceDate: string;
+  content: string;
+}
+
+export function brDate(date: string): string {
+  const [y, m, d] = date.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+const STATUS_PT: Partial<Record<AppointmentStatus, string>> = {
+  [AppointmentStatus.COMPLETED]: 'realizadas',
+  [AppointmentStatus.NO_SHOW]: 'faltas',
+  [AppointmentStatus.NO_SHOW_WITHOUT_WARNING]: 'faltas sem aviso',
+  [AppointmentStatus.CANCELLED]: 'canceladas',
+};
+
+/**
+ * Keeps `patient_record_chunks` in step with the record: one excerpt per
+ * evolution, assessment and addendum plus a schedule summary. Only sources
+ * whose text changed are re-embedded, and excerpts of discarded drafts are
+ * removed. With a remote embedder the text is redacted before it leaves.
+ */
+@Injectable()
+export class RecordIndexService {
+  constructor(@Inject(EMBEDDER) private readonly embedder: Embedder) {}
+
+  get local(): boolean {
+    return this.embedder.name.startsWith('local');
+  }
+
+  async embedQuery(text: string, redactor: Redactor): Promise<number[]> {
+    const [vector] = await this.embedder.embed([
+      this.local ? text : redactor.redact(text),
+    ]);
+    return vector;
+  }
+
+  async sync(
+    manager: EntityManager,
+    clinicId: string,
+    patientId: string,
+    redactor: Redactor,
+    now = new Date(),
+  ): Promise<void> {
+    const documents = await this.documents(manager, clinicId, patientId, now);
+    const existing = await manager.find(PatientRecordChunk, {
+      where: { clinicId, patientId },
+      select: { id: true, sourceType: true, sourceId: true, contentHash: true },
+    });
+    const byKey = new Map(
+      existing.map((c) => [`${c.sourceType}:${c.sourceId}`, c]),
+    );
+    const hash = (content: string) =>
+      createHash('sha256')
+        .update(`${this.embedder.name}\n${content}`)
+        .digest('hex');
+
+    const changed = documents.filter(
+      (d) =>
+        byKey.get(`${d.sourceType}:${d.sourceId}`)?.contentHash !==
+        hash(d.content),
+    );
+    if (changed.length > 0) {
+      const vectors = await this.embedder.embed(
+        changed.map((d) =>
+          this.local ? d.content : redactor.redact(d.content),
+        ),
+      );
+      await manager.upsert(
+        PatientRecordChunk,
+        changed.map((d, i) => ({
+          clinicId,
+          patientId,
+          ...d,
+          contentHash: hash(d.content),
+          embedder: this.embedder.name,
+          embedding: vectors[i],
+        })),
+        ['sourceType', 'sourceId'],
+      );
+    }
+
+    const current = new Set(
+      documents.map((d) => `${d.sourceType}:${d.sourceId}`),
+    );
+    const stale = existing.filter(
+      (c) => !current.has(`${c.sourceType}:${c.sourceId}`),
+    );
+    if (stale.length > 0) {
+      await manager.delete(PatientRecordChunk, {
+        id: In(stale.map((c) => c.id)),
+      });
+    }
+  }
+
+  /** The record as plain-text documents, newest information first. */
+  async documents(
+    manager: EntityManager,
+    clinicId: string,
+    patientId: string,
+    now: Date,
+  ): Promise<SourceDocument[]> {
+    const [evolutions, assessments, addenda, appointments, clinic] =
+      await Promise.all([
+        manager.find(Evolution, {
+          where: { clinicId, patientId, isActive: true },
+        }),
+        manager.find(ClinicalAssessment, {
+          where: { clinicId, patientId, isActive: true },
+        }),
+        manager.find(ClinicalAddendum, { where: { clinicId, patientId } }),
+        manager.find(Appointment, {
+          where: { clinicId, patientId },
+          order: { startTime: 'ASC' },
+        }),
+        manager.findOneByOrFail(Clinic, { id: clinicId }),
+      ]);
+    const professionalIds = [
+      ...new Set([
+        ...evolutions.map((e) => e.professionalId),
+        ...assessments.map((a) => a.professionalId),
+        ...appointments.map((a) => a.professionalId),
+      ]),
+    ];
+    const professionals = professionalIds.length
+      ? await manager.find(Professional, {
+          where: { clinicId, id: In(professionalIds) },
+        })
+      : [];
+    const name = (id: string) => {
+      const p = professionals.find((x) => x.id === id);
+      return p ? `${p.firstName} ${p.lastName}`.trim() : 'profissional';
+    };
+    const signed = (status: string) =>
+      status === 'signed' ? 'assinada' : 'rascunho';
+
+    const docs: SourceDocument[] = [];
+    for (const e of evolutions) {
+      docs.push({
+        sourceType: ChunkSource.EVOLUTION,
+        sourceId: e.id,
+        sourceDate: e.evolutionDate,
+        content: [
+          `Evolução de ${brDate(e.evolutionDate)} (${signed(e.status)}), por ${name(e.professionalId)}.`,
+          e.subjective && `S: ${e.subjective}`,
+          e.objective && `O: ${e.objective}`,
+          e.assessment && `A: ${e.assessment}`,
+          e.plan && `P: ${e.plan}`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      });
+    }
+    for (const a of assessments) {
+      const kind =
+        a.kind === AssessmentKind.INITIAL ? 'Avaliação inicial' : 'Reavaliação';
+      const fields: Array<[string, string | null]> = [
+        ['Queixa principal', a.chiefComplaint],
+        ['História da doença atual', a.historyOfPresentIllness],
+        ['Antecedentes', a.pastHistory],
+        ['Medicamentos', a.medications],
+        ['Alergias', a.allergies],
+        ['Exame físico', a.physicalExam],
+        ['Testes funcionais', a.functionalTests],
+        ['Diagnóstico fisioterapêutico', a.physioDiagnosis],
+        ['Objetivos', a.goals],
+      ];
+      docs.push({
+        sourceType: ChunkSource.ASSESSMENT,
+        sourceId: a.id,
+        sourceDate: a.assessmentDate,
+        content: [
+          `${kind} de ${brDate(a.assessmentDate)} (${signed(a.status)}), por ${name(a.professionalId)}.`,
+          ...fields.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`),
+        ].join('\n'),
+      });
+    }
+    const recordDate = new Map<string, string>([
+      ...evolutions.map((e) => [e.id, e.evolutionDate] as [string, string]),
+      ...assessments.map((a) => [a.id, a.assessmentDate] as [string, string]),
+    ]);
+    for (const ad of addenda) {
+      const date = wallClock(ad.createdAt, clinic.timeZone).date;
+      const target = recordDate.get(ad.recordId);
+      const what =
+        ad.recordType === RecordType.EVOLUTION ? 'à evolução' : 'à avaliação';
+      docs.push({
+        sourceType: ChunkSource.ADDENDUM,
+        sourceId: ad.id,
+        sourceDate: date,
+        content: `Adendo de ${brDate(date)} ${what}${target ? ` de ${brDate(target)}` : ''}: ${ad.text}`,
+      });
+    }
+
+    const today = wallClock(now, clinic.timeZone).date;
+    const counts = new Map<string, number>();
+    for (const a of appointments) {
+      const label = STATUS_PT[a.status];
+      if (label) counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    const upcoming = appointments
+      .filter(
+        (a) =>
+          a.startTime >= now &&
+          [AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED].includes(
+            a.status,
+          ),
+      )
+      .slice(0, 5)
+      .map((a) => {
+        const local = wallClock(a.startTime, clinic.timeZone);
+        return `${brDate(local.date)} ${formatTimeOfDay(local.minutes)} com ${name(a.professionalId)}`;
+      });
+    if (appointments.length > 0) {
+      docs.push({
+        sourceType: ChunkSource.SCHEDULE,
+        sourceId: patientId,
+        sourceDate: today,
+        content: [
+          `Agenda do paciente em ${brDate(today)}: ${appointments.length} agendamentos no total.`,
+          counts.size
+            ? `Sessões: ${[...counts].map(([k, v]) => `${v} ${k}`).join(', ')}.`
+            : '',
+          upcoming.length
+            ? `Próximas sessões: ${upcoming.join('; ')}.`
+            : 'Nenhuma sessão futura marcada.',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      });
+    }
+    return docs;
+  }
+
+  /** Nearest excerpts to the question by cosine distance (pgvector). */
+  async nearest(
+    manager: EntityManager,
+    clinicId: string,
+    patientId: string,
+    vector: number[],
+    limit: number,
+  ): Promise<PatientRecordChunk[]> {
+    return manager
+      .createQueryBuilder(PatientRecordChunk, 'c')
+      .where('c.clinicId = :clinicId', { clinicId })
+      .andWhere('c.patientId = :patientId', { patientId })
+      .orderBy('c.embedding <=> CAST(:vector AS vector)')
+      .setParameter('vector', `[${vector.join(',')}]`)
+      .limit(limit)
+      .getMany();
+  }
+
+  /** The most recent excerpts, so "how is the patient now" always has them. */
+  recent(manager: EntityManager, clinicId: string, patientId: string) {
+    return manager.find(PatientRecordChunk, {
+      where: { clinicId, patientId },
+      order: { sourceDate: 'DESC', updatedAt: 'DESC' },
+      take: 3,
+    });
+  }
+}

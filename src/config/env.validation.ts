@@ -41,6 +41,12 @@ export enum EvidenceSourceName {
   PubMed = 'pubmed',
 }
 
+/** Embeddings for the patient chat; `local` never leaves the server. */
+export enum EmbeddingsProviderName {
+  Local = 'local',
+  OpenAi = 'openai',
+}
+
 export class EnvironmentVariables {
   @IsEnum(Environment)
   NODE_ENV: Environment = Environment.Development;
@@ -179,6 +185,21 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsEmail()
   PUBMED_EMAIL?: string;
+
+  @IsEnum(EmbeddingsProviderName)
+  EMBEDDINGS_PROVIDER = EmbeddingsProviderName.Local;
+
+  @IsOptional()
+  @IsString()
+  EMBEDDINGS_MODEL?: string;
+
+  @IsOptional()
+  @IsString()
+  EMBEDDINGS_API_KEY?: string;
+
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  EMBEDDINGS_BASE_URL?: string;
 }
 
 const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
@@ -258,6 +279,14 @@ export function validateEnvironment(
     env.AI_PROVIDER === AiProviderName.OpenAi;
   if (remoteAi && !env.AI_API_KEY) {
     messages.push(`AI_API_KEY: required when AI_PROVIDER=${env.AI_PROVIDER}`);
+  }
+  if (
+    env.EMBEDDINGS_PROVIDER === EmbeddingsProviderName.OpenAi &&
+    (!env.EMBEDDINGS_API_KEY || !env.EMBEDDINGS_MODEL)
+  ) {
+    messages.push(
+      'EMBEDDINGS_API_KEY/EMBEDDINGS_MODEL: required when EMBEDDINGS_PROVIDER=openai',
+    );
   }
   if (remoteAi && !env.AI_MODEL) {
     messages.push(`AI_MODEL: required when AI_PROVIDER=${env.AI_PROVIDER}`);

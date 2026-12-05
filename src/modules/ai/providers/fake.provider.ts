@@ -82,6 +82,20 @@ export class FakeAiProvider implements AiProvider {
           })),
         };
       }
+      case 'chat.answer': {
+        const excerpts = Array.isArray(payload.excerpts)
+          ? (payload.excerpts as Array<{ n?: unknown; text?: unknown }>)
+          : [];
+        const first = excerpts[0];
+        if (!first || typeof first.text !== 'string') {
+          return { answer: 'Não consta no prontuário.', citations: [] };
+        }
+        const line = first.text.split('\n').slice(0, 2).join(' ');
+        return {
+          answer: `Segundo o prontuário: ${line} [1]`,
+          citations: [1],
+        };
+      }
       default:
         return { text: input };
     }

@@ -1,0 +1,104 @@
+import { createHash } from 'node:crypto';
+import { HttpOptions, postJson } from '../providers/http';
+
+/** Fixed size of every stored vector (column `vector(256)`). */
+export const EMBEDDING_DIMENSIONS = 256;
+
+export interface Embedder {
+  readonly name: string;
+  embed(texts: string[]): Promise<number[][]>;
+}
+
+export const EMBEDDER = Symbol('EMBEDDER');
+
+const STOPWORDS = new Set(
+  'a o as os de da das do dos e em no na nos nas um uma uns umas por para com sem que se ao aos à às foi é ser está são pelo pela mais menos muito pouco já não sim'
+    .split(' ')
+    .map((w) => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '')),
+);
+
+/** Lower-case, accent-free word stems of 3+ letters. */
+export function terms(text: string): string[] {
+  return (
+    text
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3 && !STOPWORDS.has(w))
+      // Crude Portuguese stemming: plural and common verb endings.
+      .map((w) => w.replace(/(oes|aes|ais|eis|ns|s)$/, '').slice(0, 8))
+  );
+}
+
+function normalise(vector: number[]): number[] {
+  const norm = Math.sqrt(vector.reduce((sum, v) => sum + v * v, 0));
+  return norm === 0 ? vector : vector.map((v) => v / norm);
+}
+
+/**
+ * Local embedder: signed feature hashing of word stems and bigrams. Runs
+ * in-process, so no patient text leaves the server; good enough to rank a
+ * single patient's few dozen notes. A semantic model can replace it via
+ * EMBEDDINGS_PROVIDER without schema changes.
+ */
+export class HashingEmbedder implements Embedder {
+  readonly name = 'local-hashing-v1';
+
+  embed(texts: string[]): Promise<number[][]> {
+    return Promise.resolve(texts.map((text) => this.vector(text)));
+  }
+
+  private vector(text: string): number[] {
+    const vector = new Array<number>(EMBEDDING_DIMENSIONS).fill(0);
+    const words = terms(text);
+    const features = [
+      ...words,
+      ...words.slice(1).map((w, i) => `${words[i]}_${w}`),
+    ];
+    for (const feature of features) {
+      const digest = createHash('md5').update(feature).digest();
+      const index = digest.readUInt16BE(0) % EMBEDDING_DIMENSIONS;
+      vector[index] += digest[2] & 1 ? 1 : -1;
+    }
+    return normalise(vector);
+  }
+}
+
+interface EmbeddingsResponse {
+  data: Array<{ index: number; embedding: number[] }>;
+}
+
+/** OpenAI-compatible /embeddings, asking for the stored dimension. */
+export class OpenAiEmbedder implements Embedder {
+  readonly name: string;
+
+  constructor(
+    private readonly config: {
+      apiKey: string;
+      model: string;
+      baseUrl?: string;
+    },
+    private readonly http: HttpOptions,
+  ) {
+    this.name = `openai:${config.model}`;
+  }
+
+  async embed(texts: string[]): Promise<number[][]> {
+    if (texts.length === 0) return [];
+    const base = this.config.baseUrl ?? 'https://api.openai.com/v1';
+    const data = await postJson<EmbeddingsResponse>(
+      `${base.replace(/\/$/, '')}/embeddings`,
+      { authorization: `Bearer ${this.config.apiKey}` },
+      {
+        model: this.config.model,
+        input: texts,
+        dimensions: EMBEDDING_DIMENSIONS,
+      },
+      this.http,
+    );
+    return [...data.data]
+      .sort((a, b) => a.index - b.index)
+      .map((d) => normalise(d.embedding));
+  }
+}

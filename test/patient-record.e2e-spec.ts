@@ -433,6 +433,61 @@ describe('Patient record (e2e)', () => {
       .expect(422);
   });
 
+  it('answers questions about the patient from the record, with sources', async () => {
+    const ask = (token: string, question: string) =>
+      t
+        .http()
+        .post(`/clinics/${clinic}/patients/${patient}/chat`)
+        .set(auth(token))
+        .send({ question });
+
+    const res = await ask(ana.token, 'Como está a dor lombar?').expect(201);
+    const body = res.body as {
+      notice: string;
+      replied: {
+        role: string;
+        content: string;
+        citations: Array<{ n: number; label: string; sourceId: string }>;
+      };
+    };
+    expect(body.notice).toMatch(/Apoio à decisão/);
+    expect(body.replied.role).toBe('assistant');
+    expect(body.replied.content).toContain('[1]');
+    expect(body.replied.citations[0]).toMatchObject({ n: 1 });
+    expect(body.replied.citations[0].label).toMatch(
+      /^(Evolução|Avaliação|Adendo|Agenda) de \d{2}\/\d{2}\/\d{4}$/,
+    );
+
+    // The patient's name goes to the model only as a placeholder.
+    const history = (
+      await t
+        .http()
+        .get(`/clinics/${clinic}/patients/${patient}/chat`)
+        .set(auth(ana.token))
+        .expect(200)
+    ).body as { messages: Array<{ role: string; content: string }> };
+    expect(history.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(history.messages[0].content).toBe('Como está a dor lombar?');
+
+    // Threads are per professional; only those who care for the patient.
+    await ask(beto.token, 'E a dor?').expect(403);
+    await ask(owner, 'E a dor?').expect(403);
+    await ask(ana.token, '').expect(400);
+
+    const chunks = await db.query(
+      `SELECT "sourceType", count(*)::int AS n FROM "patient_record_chunks" WHERE "patientId" = $1 GROUP BY 1 ORDER BY 1`,
+      [patient],
+    );
+    expect(chunks.map((c) => c.sourceType)).toEqual(
+      expect.arrayContaining([
+        'evolution',
+        'assessment',
+        'addendum',
+        'schedule',
+      ]),
+    );
+  });
+
   it('keeps reception and platform admins out of health data', async () => {
     const staff = async (name: string, role: string) => {
       const account = await signUp(t, name);
