@@ -1,11 +1,12 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { LoginPage } from './pages/Login';
 import { RegisterPage } from './pages/Register';
 import { NotFoundPage } from './pages/NotFound';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AppShell } from './components/layout/AppShell';
+import { RouteErrorBoundary } from './components/layout/RouteErrorBoundary';
 import { Toaster } from './components/ui/Toaster';
 import { useAuth } from './hooks/useAuth';
 import { Skeleton } from './components/ui/Skeleton';
@@ -27,6 +28,15 @@ function PageFallback() {
 
 const queryClient = new QueryClient();
 
+function PageBoundary({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <RouteErrorBoundary resetKey={pathname}>
+      <Suspense fallback={<PageFallback />}>{children}</Suspense>
+    </RouteErrorBoundary>
+  );
+}
+
 function AppLayout({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
 
@@ -42,7 +52,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AppLayout>
-          <Suspense fallback={<PageFallback />}>
+          <PageBoundary>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
@@ -113,7 +123,7 @@ function App() {
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
-          </Suspense>
+          </PageBoundary>
         </AppLayout>
       </BrowserRouter>
       <Toaster />

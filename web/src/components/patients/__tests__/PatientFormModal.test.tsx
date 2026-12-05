@@ -21,3 +21,17 @@ describe('PatientFormModal', () => {
     expect(onSuccess).toHaveBeenCalled();
   });
 });
+
+describe('PatientFormModal (edit)', () => {
+  it('sends cleared fields as null so the stored value is removed', async () => {
+    const update = vi.spyOn(patientsService, 'update').mockResolvedValue({ id: 'p1' } as Patient);
+    const user = userEvent.setup();
+    const patient = { id: 'p1', firstName: 'Helena', lastName: 'Lima', phone: '(11) 90000-0000' } as Patient;
+    render(<PatientFormModal open clinicId="c" patient={patient} onClose={() => {}} onSuccess={() => {}} />);
+
+    await user.clear(screen.getByLabelText('Telefone'));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(update).toHaveBeenCalledWith('c', 'p1', expect.objectContaining({ firstName: 'Helena', lastName: 'Lima', phone: null, email: null }));
+  });
+});

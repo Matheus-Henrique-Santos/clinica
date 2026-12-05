@@ -50,7 +50,12 @@ export const patientsService = {
     return response.data;
   },
 
-  async update(clinicId: string, patientId: string, payload: Partial<CreatePatientPayload>) {
+  /** `null` clears an optional field. */
+  async update(
+    clinicId: string,
+    patientId: string,
+    payload: { [K in keyof CreatePatientPayload]?: CreatePatientPayload[K] | null },
+  ) {
     const response = await api.put<Patient>(
       `/clinics/${clinicId}/patients/${patientId}`,
       payload

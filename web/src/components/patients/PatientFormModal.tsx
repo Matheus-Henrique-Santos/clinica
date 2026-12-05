@@ -76,12 +76,13 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
   }, [open, patient, reset]);
 
   const onSubmit = async (form: PatientFormData) => {
-    // Optional fields left blank are omitted: the API validates "" as a
-    // (malformed) email or date.
+    // The API validates "" as a (malformed) email or date. New patients
+    // simply omit blank fields; on edit a blank field is sent as null so
+    // that clearing a wrong phone or email actually removes it.
     const data = withoutBlanks(form);
     try {
       if (isEditing && patient) {
-        await patientsService.update(clinicId, patient.id, data);
+        await patientsService.update(clinicId, patient.id, blanksAsNull(form));
         toast.success('Paciente atualizado com sucesso');
       } else {
         const result = await patientsService.create(clinicId, data);
@@ -183,4 +184,10 @@ function withoutBlanks<T extends Record<string, unknown>>(values: T): T {
   return Object.fromEntries(
     Object.entries(values).filter(([, value]) => !(typeof value === 'string' && value.trim() === '')),
   ) as T;
+}
+
+function blanksAsNull<T extends Record<string, unknown>>(values: T): { [K in keyof T]: T[K] | null } {
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [key, typeof value === 'string' && value.trim() === '' ? null : value]),
+  ) as { [K in keyof T]: T[K] | null };
 }
