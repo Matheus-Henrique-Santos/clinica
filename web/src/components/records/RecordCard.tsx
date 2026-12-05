@@ -15,6 +15,8 @@ export interface RecordSection {
 }
 
 export interface RecordCardProps {
+  /** Element id, so chat citations can scroll to this entry. */
+  anchorId?: string;
   heading: string;
   subheading?: string;
   status: RecordStatus;
@@ -38,6 +40,7 @@ function formatDateTime(value: string): string {
 
 /** One evolution or assessment in the patient's timeline. */
 export function RecordCard({
+  anchorId,
   heading,
   subheading,
   status,
@@ -76,7 +79,7 @@ export function RecordCard({
   const signed = status === 'signed';
 
   return (
-    <Card className="overflow-hidden">
+    <Card id={anchorId} tabIndex={-1} className="overflow-hidden scroll-mt-24 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
         <div className="min-w-0">
           <h3 className="font-semibold text-fg first-letter:uppercase">{heading}</h3>
@@ -128,7 +131,7 @@ export function RecordCard({
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-subtle">Adendos</h4>
           <ol className="space-y-2">
             {addenda.map((a) => (
-              <li key={a.id} className="rounded-control border border-line bg-surface px-3 py-2 text-sm">
+              <li key={a.id} id={`addendum-${a.id}`} tabIndex={-1} className="scroll-mt-24 rounded-control border border-line bg-surface px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
                 <p className="whitespace-pre-line text-fg">{a.text}</p>
                 <p className="mt-1 text-xs text-fg-subtle">
                   {a.authorName ?? 'Profissional'} · {formatDateTime(a.createdAt)}

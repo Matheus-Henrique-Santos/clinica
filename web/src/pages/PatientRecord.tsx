@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ClipboardList, FileHeart, History, Plus, Stethoscope } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
@@ -9,6 +9,8 @@ import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { CardGridSkeleton } from '../components/ui/Skeleton';
 import { RecordCard } from '../components/records/RecordCard';
+import { PatientChat } from '../components/records/PatientChat';
+import type { ChatCitation } from '../services/ai.service';
 import { RecordEditorModal, type RecordDraft } from '../components/records/RecordEditorModal';
 import { useAuth } from '../hooks/useAuth';
 import { appointmentsService } from '../services/appointments.service';
@@ -19,7 +21,7 @@ import { UserRole } from '../types';
 import type { Assessment, Evolution, RecordType } from '../types';
 import { cn } from '../utils/cn';
 
-type Tab = 'evolutions' | 'assessments' | 'access';
+type Tab = 'evolutions' | 'assessments' | 'chat' | 'access';
 
 type Editing =
   | { type: 'evolution'; appointmentId: string; record?: undefined }
@@ -56,6 +58,7 @@ export function PatientRecordPage() {
   const clinicId = user?.clinicId || '';
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>('evolutions');
+  const navigate = useNavigate();
   const [editing, setEditing] = useState<Editing | null>(null);
 
   const isOwner = user?.role === UserRole.CLINIC_OWNER || user?.role === UserRole.ADMIN;
@@ -159,10 +162,33 @@ export function PatientRecordPage() {
     },
   });
 
+  // A citation opens its tab and brings the cited entry into view.
+  const openSource = (citation: ChatCitation) => {
+    if (citation.sourceType === 'schedule') {
+      navigate('/appointments');
+      return;
+    }
+    const target =
+      citation.sourceType === 'addendum'
+        ? `addendum-${citation.sourceId}`
+        : `record-${citation.sourceId}`;
+    const inAssessments =
+      citation.sourceType === 'assessment' ||
+      (citation.sourceType === 'addendum' &&
+        record?.assessments.some((a) => a.addenda?.some((ad) => ad.id === citation.sourceId)));
+    setTab(inAssessments ? 'assessments' : 'evolutions');
+    requestAnimationFrame(() => {
+      const element = document.getElementById(target);
+      element?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      element?.focus?.({ preventScroll: true });
+    });
+  };
+
   const patientName = record ? `${record.patient.firstName} ${record.patient.lastName ?? ''}`.trim() : 'Prontuário';
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'evolutions', label: 'Evoluções', count: record?.evolutions.length },
     { id: 'assessments', label: 'Avaliações', count: record?.assessments.length },
+    ...(me ? [{ id: 'chat' as const, label: 'Assistente' }] : []),
     ...(isOwner ? [{ id: 'access' as const, label: 'Acessos' }] : []),
   ];
 
@@ -227,6 +253,7 @@ export function PatientRecordPage() {
             record.evolutions.map((e) => (
               <RecordCard
                 key={e.id}
+                anchorId={`record-${e.id}`}
                 heading={formatDay(e.evolutionDate)}
                 subheading={e.professionalName ?? undefined}
                 status={e.status}
@@ -241,6 +268,8 @@ export function PatientRecordPage() {
               />
             ))
           )
+        ) : tab === 'chat' ? (
+          <PatientChat clinicId={clinicId} patientId={patientId} onOpenSource={openSource} />
         ) : tab === 'assessments' ? (
           record.assessments.length === 0 ? (
             <EmptyState icon={Stethoscope} title="Nenhuma avaliação registrada" description="Comece pela avaliação inicial do paciente." />
@@ -248,6 +277,7 @@ export function PatientRecordPage() {
             record.assessments.map((a) => (
               <RecordCard
                 key={a.id}
+                anchorId={`record-${a.id}`}
                 heading={`${a.kind === 'initial' ? 'Avaliação inicial' : 'Reavaliação'} · ${formatDay(a.assessmentDate)}`}
                 subheading={a.professionalName ?? undefined}
                 status={a.status}

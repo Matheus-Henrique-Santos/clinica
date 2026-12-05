@@ -47,3 +47,34 @@ export const evidenceService = {
     return response.data;
   },
 };
+
+export interface ChatCitation {
+  n: number;
+  sourceType: 'evolution' | 'assessment' | 'addendum' | 'schedule';
+  sourceId: string;
+  date: string;
+  label: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  citations: ChatCitation[];
+  createdAt: string;
+}
+
+export const patientChatService = {
+  async history(clinicId: string, patientId: string) {
+    const response = await api.get<{ notice: string; messages: ChatMessage[] }>(`/clinics/${clinicId}/patients/${patientId}/chat`);
+    return response.data;
+  },
+
+  async ask(clinicId: string, patientId: string, question: string) {
+    const response = await api.post<{ notice: string; asked: ChatMessage; replied: ChatMessage }>(
+      `/clinics/${clinicId}/patients/${patientId}/chat`,
+      { question },
+    );
+    return response.data;
+  },
+};
