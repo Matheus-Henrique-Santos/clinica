@@ -41,6 +41,10 @@ export abstract class SignableRecord {
   @Column({ type: 'varchar', length: 64, nullable: true })
   contentHash: string | null;
 
+  /** Imported from before signatures existed; read-only, never "signed". */
+  @Column({ default: false })
+  legacy: boolean;
+
   @Column({ type: 'smallint', nullable: true })
   painLevel: number | null;
 

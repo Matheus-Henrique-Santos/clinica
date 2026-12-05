@@ -1,8 +1,16 @@
-import { FilePen, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Archive, FilePen, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Badge } from '../ui/Badge';
 import type { RecordIntegrity, RecordStatus } from '../../types';
 
 export function RecordBadges({ status, integrity }: { status: RecordStatus; integrity: RecordIntegrity }) {
+  if (integrity === 'legacy') {
+    return (
+      <Badge tone="neutral" title="Registrado antes da assinatura eletrônica; somente leitura">
+        <Archive className="size-3.5" aria-hidden="true" />
+        Registro anterior
+      </Badge>
+    );
+  }
   if (status === 'draft') {
     return (
       <Badge tone="warning">

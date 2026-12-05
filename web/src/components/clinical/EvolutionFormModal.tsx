@@ -81,7 +81,7 @@ export function EvolutionFormModal({
     queryFn: () => professionalsService.list(clinicId),
     enabled: open && !isEditing && !!clinicId,
   });
-  const me = professionals?.find((p) => p.userId === currentUserId);
+  const me = professionals?.find((p) => p.userId === currentUserId && p.isActive !== false);
 
   const { data: appointments, isLoading: loadingSessions } = useQuery({
     queryKey: ['appointments', clinicId, 'documentable', me?.id, todayIso()],
@@ -89,8 +89,16 @@ export function EvolutionFormModal({
     enabled: open && !isEditing && !!me,
   });
   const { data: documented } = useQuery({
-    queryKey: ['evolutions', clinicId, 'by-professional', me?.id],
-    queryFn: () => evolutionsService.list(clinicId, { professionalId: me?.id }),
+    queryKey: ['evolutions', clinicId, 'by-professional', me?.id, todayIso()],
+    queryFn: () => {
+      const { startDate, endDate } = documentableRange();
+      // Same window as the sessions, so the 200-record page never hides one.
+      return evolutionsService.list(clinicId, {
+        professionalId: me?.id,
+        from: todayIso(new Date(startDate)),
+        to: todayIso(new Date(endDate)),
+      });
+    },
     enabled: open && !isEditing && !!me,
   });
   const { data: patients } = useQuery({

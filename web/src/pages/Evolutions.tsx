@@ -12,9 +12,10 @@ import { CardGridSkeleton } from '../components/ui/Skeleton';
 import { EvolutionFormModal } from '../components/clinical/EvolutionFormModal';
 import { EvolutionCard } from '../components/clinical/RecordCards';
 import { useAuth } from '../hooks/useAuth';
+import { useMyProfessional } from '../hooks/useMyProfessional';
 import { evolutionsService } from '../services/evolutions.service';
 import { patientsService } from '../services/patients.service';
-import { UserRole, type Evolution, type RecordStatus } from '../types';
+import type { Evolution, RecordStatus } from '../types';
 
 const STATUS_FILTERS: { value: '' | RecordStatus; label: string }[] = [
   { value: '', label: 'Todas' },
@@ -51,7 +52,8 @@ export function EvolutionsPage() {
     () => new Map(patients?.map((p) => [p.id, `${p.firstName} ${p.lastName ?? ''}`.trim()])),
     [patients],
   );
-  const writes = user?.role === UserRole.PROFESSIONAL || user?.role === UserRole.CLINIC_OWNER;
+  const { professional } = useMyProfessional(clinicId, user?.id);
+  const writes = !!professional;
 
   return (
     <div>

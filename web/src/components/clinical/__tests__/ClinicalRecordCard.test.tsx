@@ -125,4 +125,11 @@ describe('ClinicalRecordCard', () => {
     renderCard({ record: { ...signed, integrity: 'mismatch' } });
     expect(screen.getByText('Conteúdo alterado após a assinatura')).toBeInTheDocument();
   });
+
+  it('shows legacy records as read-only history open to addenda', () => {
+    renderCard({ record: { ...draft, legacy: true, integrity: 'legacy' } });
+    expect(screen.getByText('Registro anterior')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /editar/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /adicionar adendo/i })).toBeInTheDocument();
+  });
 });

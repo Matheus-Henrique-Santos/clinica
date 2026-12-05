@@ -71,7 +71,7 @@ export function DashboardPage() {
     { label: 'Profissionais ativos', value: professionals?.length ?? '—', icon: Briefcase, accent: 'bg-accent-50 text-accent-700 dark:bg-accent-950 dark:text-accent-300' },
   ];
 
-  const navigationCards = [
+  const navigationCards: { title: string; description: string; icon: typeof Calendar; href: string; roles: UserRole[] }[] = [
     {
       title: 'Agenda',
       description: 'Visualizar e gerenciar agendamentos',
@@ -98,7 +98,7 @@ export function DashboardPage() {
       description: 'Acessar e criar registros clínicos',
       icon: FileText,
       href: '/evolutions',
-      roles: [UserRole.ADMIN, UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL, UserRole.RECEPTIONIST, UserRole.PATIENT],
+      roles: [UserRole.ADMIN, UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL],
     },
     {
       title: 'Relatórios',

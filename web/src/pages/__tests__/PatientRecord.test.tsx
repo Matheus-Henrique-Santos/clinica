@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PatientRecordPage } from '../PatientRecord';
 import { clinicalRecordsService } from '../../services/clinicalRecords.service';
+import { professionalsService } from '../../services/professionals.service';
 import type { Evolution, PatientAssessment, PatientChart } from '../../types';
 import { expectNoAxeViolations } from '../../test/axe';
 
@@ -65,6 +66,7 @@ beforeEach(() => {
   auth.role = 'clinic_owner';
   vi.restoreAllMocks();
   vi.spyOn(clinicalRecordsService, 'chart').mockResolvedValue(chart);
+  vi.spyOn(professionalsService, 'list').mockResolvedValue([]);
 });
 
 describe('PatientRecordPage', () => {
@@ -102,13 +104,24 @@ describe('PatientRecordPage', () => {
     expect(within(drawer).getByText(/abriu o prontuário/)).toBeInTheDocument();
   });
 
+  it('offers writing only to users with a professional profile', async () => {
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Paula Paciente' });
+    expect(screen.queryByRole('button', { name: /nova avaliação/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /adicionar adendo/i })).not.toBeInTheDocument();
+  });
+
   it('hides the trail from professionals', async () => {
     auth.role = 'professional';
+    vi.spyOn(professionalsService, 'list').mockResolvedValue([
+      { id: 'pro-1', userId: 'owner', clinicId: 'clinic-1', firstName: 'Ana', lastName: 'Fisio', specialty: 'Fisioterapia', isActive: true },
+    ]);
     renderPage();
 
     await screen.findByRole('heading', { name: 'Paula Paciente' });
     expect(screen.queryByRole('button', { name: /trilha de acesso/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /nova avaliação/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /nova avaliação/i })).toBeInTheDocument();
   });
 
   it('shows the API refusal instead of an empty chart', async () => {

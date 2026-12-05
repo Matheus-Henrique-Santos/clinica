@@ -24,6 +24,7 @@ export interface ClinicalRecordCardProps {
     status: RecordStatus;
     integrity: RecordIntegrity;
     authorUserId: string | null;
+    legacy?: boolean;
     signedAt: string | null;
     painLevel: number | null;
     addenda: ClinicalAddendum[];
@@ -62,7 +63,7 @@ export function ClinicalRecordCard({
   const [addendum, setAddendum] = useState('');
   const [addendumError, setAddendumError] = useState<string | null>(null);
 
-  const isDraft = record.status === 'draft';
+  const isDraft = record.status === 'draft' && !record.legacy;
   const isMine = !!currentUserId && record.authorUserId === currentUserId;
   const missing = sections.filter((s) => s.required && !s.text?.trim());
 

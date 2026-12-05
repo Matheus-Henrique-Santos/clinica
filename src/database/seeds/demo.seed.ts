@@ -259,8 +259,11 @@ async function createAgenda(
             status: RecordStatus.SIGNED,
             signedAt: endTime,
             signedByUserId: professional.userId,
-            contentHash: contentHash(evolution, EVOLUTION_CONTENT_FIELDS),
           });
+          evolution.contentHash = contentHash(
+            evolution,
+            EVOLUTION_CONTENT_FIELDS,
+          );
           await manager.save(Evolution, evolution);
         }
       }

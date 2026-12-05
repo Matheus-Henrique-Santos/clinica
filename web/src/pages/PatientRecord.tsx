@@ -13,6 +13,7 @@ import { AccessLogDrawer } from '../components/clinical/AccessLogDrawer';
 import { AssessmentCard, EvolutionCard } from '../components/clinical/RecordCards';
 import { formatCalendarDate } from '../components/clinical/format';
 import { useAuth } from '../hooks/useAuth';
+import { useMyProfessional } from '../hooks/useMyProfessional';
 import { clinicalRecordsService } from '../services/clinicalRecords.service';
 import { apiErrorMessage } from '../utils/apiError';
 import { UserRole, type Evolution, type PatientAssessment } from '../types';
@@ -41,7 +42,8 @@ export function PatientRecordPage() {
   });
 
   const isOwner = user?.role === UserRole.CLINIC_OWNER || user?.role === UserRole.ADMIN;
-  const writes = user?.role === UserRole.PROFESSIONAL || user?.role === UserRole.CLINIC_OWNER;
+  const { professional } = useMyProfessional(clinicId, user?.id);
+  const writes = !!professional;
   const refreshChart = () => queryClient.invalidateQueries({ queryKey: ['patient-chart', clinicId, patientId] });
 
   const name = chart ? `${chart.patient.firstName} ${chart.patient.lastName ?? ''}`.trim() : 'Prontuário';
@@ -110,10 +112,21 @@ export function PatientRecordPage() {
                 tabIndex={tab === item.id ? 0 : -1}
                 onClick={() => setTab(item.id)}
                 onKeyDown={(event) => {
-                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-                  const next = tabs[(tabs.indexOf(item) + 1) % tabs.length];
-                  setTab(next.id);
-                  document.getElementById(`tab-${next.id}`)?.focus();
+                  const index = tabs.indexOf(item);
+                  const target =
+                    event.key === 'ArrowRight'
+                      ? tabs[(index + 1) % tabs.length]
+                      : event.key === 'ArrowLeft'
+                        ? tabs[(index - 1 + tabs.length) % tabs.length]
+                        : event.key === 'Home'
+                          ? tabs[0]
+                          : event.key === 'End'
+                            ? tabs[tabs.length - 1]
+                            : null;
+                  if (!target) return;
+                  event.preventDefault();
+                  setTab(target.id);
+                  document.getElementById(`tab-${target.id}`)?.focus();
                 }}
                 className={
                   'rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ' +
@@ -126,27 +139,40 @@ export function PatientRecordPage() {
             ))}
           </div>
 
-          <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="space-y-4">
-            {tab === 'evolutions' ? (
-              chart.evolutions.length === 0 ? (
-                <EmptyState
-                  icon={NotebookPen}
-                  title="Nenhuma evolução registrada"
-                  description="As evoluções são escritas a partir das sessões, na página de Prontuários."
+          <section
+            id="panel-evolutions"
+            role="tabpanel"
+            aria-labelledby="tab-evolutions"
+            hidden={tab !== 'evolutions'}
+            className="space-y-4"
+          >
+            {chart.evolutions.length === 0 ? (
+              <EmptyState
+                icon={NotebookPen}
+                title="Nenhuma evolução registrada"
+                description="As evoluções são escritas a partir das sessões, na página de Prontuários."
+              />
+            ) : (
+              chart.evolutions.map((evolution) => (
+                <EvolutionCard
+                  key={evolution.id}
+                  evolution={evolution}
+                  clinicId={clinicId}
+                  currentUserId={user?.id}
+                  canAddAddendum={writes}
+                  onEdit={() => setEditingEvolution(evolution)}
                 />
-              ) : (
-                chart.evolutions.map((evolution) => (
-                  <EvolutionCard
-                    key={evolution.id}
-                    evolution={evolution}
-                    clinicId={clinicId}
-                    currentUserId={user?.id}
-                    canAddAddendum={writes}
-                    onEdit={() => setEditingEvolution(evolution)}
-                  />
-                ))
-              )
-            ) : chart.assessments.length === 0 ? (
+              ))
+            )}
+          </section>
+          <section
+            id="panel-assessments"
+            role="tabpanel"
+            aria-labelledby="tab-assessments"
+            hidden={tab !== 'assessments'}
+            className="space-y-4"
+          >
+            {chart.assessments.length === 0 ? (
               <EmptyState
                 icon={ClipboardPlus}
                 title="Nenhuma avaliação registrada"

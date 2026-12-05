@@ -14,6 +14,7 @@ import {
   SelectQueryBuilder,
 } from 'typeorm';
 import { Professional } from '../../professionals/entities/professional.entity';
+import { UserRole } from '../../auth/entities/user.entity';
 import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
 import {
   contentHash,
@@ -42,7 +43,8 @@ export interface RecordSpec<T extends SignableRecord> {
   labels: Partial<Record<keyof T & string, string>>;
 }
 
-export type Integrity = 'unsigned' | 'verified' | 'mismatch';
+/** `legacy`: written before signatures existed, so there is nothing to verify. */
+export type Integrity = 'unsigned' | 'verified' | 'mismatch' | 'legacy';
 export type WithIntegrity<T> = T & { integrity: Integrity };
 
 interface AccessEntry {
@@ -55,7 +57,7 @@ interface AccessEntry {
 const REFUSALS = {
   not_author: () =>
     new ForbiddenException('Só quem escreveu o rascunho pode alterá-lo'),
-  already_signed: () =>
+  frozen: () =>
     new ConflictException(
       'Registro assinado não pode ser alterado; registre um adendo',
     ),
@@ -88,7 +90,7 @@ export class ClinicalRecordWorkflow {
     clinicId: string,
   ): Promise<Professional> {
     const professional = await this.professionals.findOne({
-      where: { userId: user.id, clinicId },
+      where: { userId: user.id, clinicId, isActive: true },
     });
     if (!professional) {
       throw new ForbiddenException(
@@ -96,6 +98,25 @@ export class ClinicalRecordWorkflow {
       );
     }
     return professional;
+  }
+
+  /**
+   * Professionals read the chart only while their profile in the clinic is
+   * active: removing a professional must cut their access even though the
+   * user account (and its role) stays.
+   */
+  async assertReader(user: AuthenticatedUser, clinicId: string): Promise<void> {
+    if (user.role !== UserRole.PROFESSIONAL) {
+      return;
+    }
+    const active = await this.professionals.exists({
+      where: { userId: user.id, clinicId, isActive: true },
+    });
+    if (!active) {
+      throw new ForbiddenException(
+        'Seu cadastro de profissional nesta clínica está inativo',
+      );
+    }
   }
 
   async log(
@@ -110,6 +131,18 @@ export class ClinicalRecordWorkflow {
     await repository.insert({ clinicId, userId: user.id, ...entry });
   }
 
+  async logMany(
+    user: AuthenticatedUser,
+    clinicId: string,
+    entries: AccessEntry[],
+  ): Promise<void> {
+    if (entries.length > 0) {
+      await this.accessLogs.insert(
+        entries.map((entry) => ({ clinicId, userId: user.id, ...entry })),
+      );
+    }
+  }
+
   /**
    * Visible records only, with addenda oldest first. `filter` adds
    * conditions and the ordering; with `limit` the parent ids are paged
@@ -122,6 +155,7 @@ export class ClinicalRecordWorkflow {
     filter: (qb: SelectQueryBuilder<T>) => void,
     limit?: number,
   ): Promise<T[]> {
+    await this.assertReader(user, clinicId);
     const base = () => {
       const qb = this.dataSource
         .getRepository(spec.target)
@@ -129,7 +163,7 @@ export class ClinicalRecordWorkflow {
         .where('record.clinicId = :clinicId', { clinicId })
         .andWhere('record.isActive = true')
         .andWhere(
-          '(record.status = :signed OR record.authorUserId = :userId)',
+          '(record.status = :signed OR record.legacy OR record.authorUserId = :userId)',
           { signed: RecordStatus.SIGNED, userId: user.id },
         );
       filter(qb);
@@ -281,7 +315,7 @@ export class ClinicalRecordWorkflow {
     spec: RecordSpec<T>,
     record: T,
   ): WithIntegrity<T> {
-    let integrity: Integrity = 'unsigned';
+    let integrity: Integrity = record.legacy ? 'legacy' : 'unsigned';
     if (record.status === RecordStatus.SIGNED) {
       const hash = contentHash(record, spec.contentFields);
       integrity = hash === record.contentHash ? 'verified' : 'mismatch';

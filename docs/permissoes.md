@@ -64,3 +64,10 @@ O prontuário é dado sensível de saúde (LGPD, art. 11). As rotas exigem `clin
 | Ver a trilha de acesso do paciente | Só o dono |
 
 Depois de assinado, o registro não muda: o serviço recusa (409) e, como segunda barreira, um trigger no Postgres rejeita `UPDATE`/`DELETE` de linha assinada. Adendos e a trilha de acesso são *append-only* do mesmo jeito. Na assinatura é gravado um SHA-256 do conteúdo; cada leitura recalcula e devolve `integrity: verified | mismatch`.
+
+Outras regras do prontuário:
+
+- Profissional **removido** da clínica (cadastro inativo) perde o acesso de leitura e escrita, mesmo que a conta de usuário continue ativa.
+- Evoluções anteriores à assinatura eletrônica foram importadas como **registro anterior** (`legacy`): todos os profissionais as leem, ninguém as edita (o trigger também as congela) e elas recebem adendos; a API devolve `integrity: legacy`, nunca "assinado".
+- Listagens sem filtro de paciente gravam uma linha na trilha de **cada** paciente listado.
+- `admin` (operação da plataforma) ainda passa pelos guards de papel; um acesso de emergência registrado fica como pendência.

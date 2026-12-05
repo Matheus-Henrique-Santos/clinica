@@ -7,7 +7,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 const SIGNED_RECORD_GUARD = `
 CREATE OR REPLACE FUNCTION clinical_record_signed_immutable() RETURNS trigger AS $$
 BEGIN
-  IF OLD."status" = 'signed' THEN
+  IF OLD."status" = 'signed' OR OLD."legacy" THEN
     RAISE EXCEPTION 'signed clinical record % in % is immutable', OLD."id", TG_TABLE_NAME
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
@@ -17,6 +17,13 @@ BEGIN
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql`;
+
+const CHART_TABLES = [
+  'evolutions',
+  'patient_assessments',
+  'clinical_addenda',
+  'clinical_access_logs',
+];
 
 const APPEND_ONLY_GUARD = `
 CREATE OR REPLACE FUNCTION clinical_append_only() RETURNS trigger AS $$
@@ -38,7 +45,7 @@ export class ClinicalRecords1796427580314 implements MigrationInterface {
       `CREATE TYPE "public"."patient_assessments_kind_enum" AS ENUM('initial', 'reassessment')`,
     );
     await queryRunner.query(
-      `CREATE TABLE "patient_assessments" ("id" uuid NOT NULL DEFAULT uuid_generate_v4(), "clinicId" character varying NOT NULL, "patientId" character varying NOT NULL, "professionalId" character varying NOT NULL, "authorUserId" uuid, "status" "public"."patient_assessments_status_enum" NOT NULL DEFAULT 'draft', "signedAt" TIMESTAMP WITH TIME ZONE, "signedByUserId" uuid, "contentHash" character varying(64), "painLevel" smallint, "isActive" boolean NOT NULL DEFAULT true, "createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "appointmentId" character varying, "kind" "public"."patient_assessments_kind_enum" NOT NULL, "assessmentDate" date NOT NULL, "chiefComplaint" text, "historyOfPresentIllness" text, "pastHistory" text, "medications" text, "physicalExam" text, "functionalDiagnosis" text, "goals" text, "treatmentPlan" text, CONSTRAINT "CHK_patient_assessments_signature" CHECK ("status" <> 'signed' OR ("signedAt" IS NOT NULL AND "signedByUserId" IS NOT NULL AND "contentHash" IS NOT NULL)), CONSTRAINT "CHK_patient_assessments_pain_level" CHECK ("painLevel" BETWEEN 0 AND 10), CONSTRAINT "PK_ebf98ca471a9d30bde49b4de677" PRIMARY KEY ("id"))`,
+      `CREATE TABLE "patient_assessments" ("id" uuid NOT NULL DEFAULT uuid_generate_v4(), "clinicId" character varying NOT NULL, "patientId" character varying NOT NULL, "professionalId" character varying NOT NULL, "authorUserId" uuid, "status" "public"."patient_assessments_status_enum" NOT NULL DEFAULT 'draft', "signedAt" TIMESTAMP WITH TIME ZONE, "signedByUserId" uuid, "contentHash" character varying(64), "legacy" boolean NOT NULL DEFAULT false, "painLevel" smallint, "isActive" boolean NOT NULL DEFAULT true, "createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "appointmentId" character varying, "kind" "public"."patient_assessments_kind_enum" NOT NULL, "assessmentDate" date NOT NULL, "chiefComplaint" text, "historyOfPresentIllness" text, "pastHistory" text, "medications" text, "physicalExam" text, "functionalDiagnosis" text, "goals" text, "treatmentPlan" text, CONSTRAINT "CHK_patient_assessments_signature" CHECK ("status" <> 'signed' OR ("signedAt" IS NOT NULL AND "signedByUserId" IS NOT NULL AND "contentHash" IS NOT NULL)), CONSTRAINT "CHK_patient_assessments_pain_level" CHECK ("painLevel" BETWEEN 0 AND 10), CONSTRAINT "PK_ebf98ca471a9d30bde49b4de677" PRIMARY KEY ("id"))`,
     );
     await queryRunner.query(
       `CREATE INDEX "IDX_4e597de6ca9b0f997ce290a2e2" ON "patient_assessments" ("clinicId", "patientId", "assessmentDate") `,
@@ -74,6 +81,10 @@ export class ClinicalRecords1796427580314 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE "evolutions" RENAME COLUMN "treatment" TO "plan"`,
     );
+    // Attachment names survive in the notes before the column goes.
+    await queryRunner.query(
+      `UPDATE "evolutions" SET "notes" = concat_ws(E'\\n', "notes", 'Anexos: ' || "attachments") WHERE coalesce("attachments", '') <> ''`,
+    );
     await queryRunner.query(
       `ALTER TABLE "evolutions" DROP COLUMN "attachments"`,
     );
@@ -101,12 +112,15 @@ export class ClinicalRecords1796427580314 implements MigrationInterface {
     await queryRunner.query(
       `UPDATE "evolutions" e SET "authorUserId" = p."userId"::uuid FROM "professionals" p WHERE p."id"::text = e."professionalId"`,
     );
-    // One evolution per appointment: older duplicates are archived, not deleted.
+    // Everything written before signatures existed becomes a read-only
+    // legacy record that the whole care team still sees (duplicates
+    // included); it is never presented as signed.
     await queryRunner.query(
-      `UPDATE "evolutions" SET "isActive" = false WHERE "id" IN (SELECT "id" FROM (SELECT "id", row_number() OVER (PARTITION BY "appointmentId" ORDER BY "createdAt" DESC) AS rn FROM "evolutions" WHERE "isActive") d WHERE d.rn > 1)`,
+      `ALTER TABLE "evolutions" ADD "legacy" boolean NOT NULL DEFAULT false`,
     );
+    await queryRunner.query(`UPDATE "evolutions" SET "legacy" = true`);
     await queryRunner.query(
-      `CREATE UNIQUE INDEX "UQ_evolutions_active_appointment" ON "evolutions" ("appointmentId") WHERE "isActive"`,
+      `CREATE UNIQUE INDEX "UQ_evolutions_active_appointment" ON "evolutions" ("appointmentId") WHERE "isActive" AND NOT "legacy"`,
     );
     await queryRunner.query(
       `ALTER TABLE "evolutions" ADD CONSTRAINT "CHK_evolutions_signature" CHECK ("status" <> 'signed' OR ("signedAt" IS NOT NULL AND "signedByUserId" IS NOT NULL AND "contentHash" IS NOT NULL))`,
@@ -132,9 +146,20 @@ export class ClinicalRecords1796427580314 implements MigrationInterface {
         `CREATE TRIGGER "${table}_append_only" BEFORE UPDATE OR DELETE ON "${table}" FOR EACH ROW EXECUTE FUNCTION clinical_append_only()`,
       );
     }
+    // Row triggers do not fire on TRUNCATE.
+    for (const table of CHART_TABLES) {
+      await queryRunner.query(
+        `CREATE TRIGGER "${table}_no_truncate" BEFORE TRUNCATE ON "${table}" FOR EACH STATEMENT EXECUTE FUNCTION clinical_append_only()`,
+      );
+    }
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    for (const table of CHART_TABLES) {
+      await queryRunner.query(
+        `DROP TRIGGER "${table}_no_truncate" ON "${table}"`,
+      );
+    }
     for (const table of ['evolutions', 'patient_assessments']) {
       await queryRunner.query(
         `DROP TRIGGER "${table}_signed_immutable" ON "${table}"`,
@@ -166,6 +191,7 @@ export class ClinicalRecords1796427580314 implements MigrationInterface {
       `ALTER TABLE "evolutions" DROP COLUMN "subjective"`,
     );
     await queryRunner.query(`ALTER TABLE "evolutions" DROP COLUMN "painLevel"`);
+    await queryRunner.query(`ALTER TABLE "evolutions" DROP COLUMN "legacy"`);
     await queryRunner.query(
       `ALTER TABLE "evolutions" DROP COLUMN "contentHash"`,
     );

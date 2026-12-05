@@ -46,12 +46,22 @@ export function contentHash(record: object, fields: readonly string[]): string {
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
 
-export type WriteRefusal =
-  'not_author' | 'already_signed' | 'not_signed' | null;
+export type WriteRefusal = 'not_author' | 'frozen' | 'not_signed' | null;
 
 export interface SignableSnapshot {
   status: RecordStatus;
   authorUserId: string | null;
+  /**
+   * Written before signatures existed (imported by the ClinicalRecords
+   * migration): shared and read-only like a signed record, but never
+   * reported as signed by anyone.
+   */
+  legacy?: boolean;
+}
+
+/** Signed or legacy: content is final and only takes addenda. */
+export function isFinal(record: SignableSnapshot): boolean {
+  return record.status === RecordStatus.SIGNED || !!record.legacy;
 }
 
 /**
@@ -66,17 +76,15 @@ export function refuseWrite(
   intent: 'edit' | 'addendum',
 ): WriteRefusal {
   if (intent === 'addendum') {
-    return record.status === RecordStatus.SIGNED ? null : 'not_signed';
+    return isFinal(record) ? null : 'not_signed';
   }
-  if (record.authorUserId !== userId) {
-    return 'not_author';
+  if (isFinal(record)) {
+    return 'frozen';
   }
-  return record.status === RecordStatus.SIGNED ? 'already_signed' : null;
+  return record.authorUserId === userId ? null : 'not_author';
 }
 
-/** Drafts are private to their author; signed records are shared. */
+/** Drafts are private to their author; final records are shared. */
 export function isVisibleTo(record: SignableSnapshot, userId: string): boolean {
-  return (
-    record.status === RecordStatus.SIGNED || record.authorUserId === userId
-  );
+  return isFinal(record) || record.authorUserId === userId;
 }

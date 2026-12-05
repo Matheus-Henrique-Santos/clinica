@@ -131,7 +131,10 @@ export class EvolutionService {
           });
         }
         if (query.status) {
-          qb.andWhere('record.status = :status', { status: query.status });
+          // Legacy rows are neither drafts to finish nor signed notes.
+          qb.andWhere('record.status = :status AND NOT record.legacy', {
+            status: query.status,
+          });
         }
         if (query.from && query.to) {
           qb.andWhere('record.evolutionDate BETWEEN :from AND :to', {
@@ -147,12 +150,21 @@ export class EvolutionService {
       MAX_EVOLUTIONS_PER_PAGE,
     );
 
-    await this.workflow.log(user, clinicId, {
-      patientId: query.patientId ?? null,
-      recordType: ClinicalRecordType.EVOLUTION,
-      recordId: null,
-      action: ClinicalAccessAction.LIST,
-    });
+    // One trail row per patient whose notes were returned, so each
+    // patient's trail shows clinic-wide listings too.
+    const patientIds = query.patientId
+      ? [query.patientId]
+      : [...new Set(evolutions.map((evolution) => evolution.patientId))];
+    await this.workflow.logMany(
+      user,
+      clinicId,
+      patientIds.map((patientId) => ({
+        patientId,
+        recordType: ClinicalRecordType.EVOLUTION,
+        recordId: null,
+        action: ClinicalAccessAction.LIST,
+      })),
+    );
 
     return evolutions.map((evolution) =>
       this.workflow.withIntegrity(EVOLUTION_SPEC, evolution),

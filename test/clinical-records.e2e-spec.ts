@@ -430,6 +430,82 @@ describe('Clinical records (e2e)', () => {
         .expect(422);
     });
 
+    it('hides another author’s draft from sign and discard too', async () => {
+      const draft = await t
+        .http()
+        .post(url('/evolutions'))
+        .set(auth(ana.token))
+        .send({
+          appointmentId: await book(
+            clinic,
+            owner,
+            ana.id,
+            patient,
+            '2027-04-08T11:00:00.000Z',
+          ),
+          ...soap,
+        })
+        .expect(201);
+      const id = (draft.body as Body).id;
+
+      for (const call of [
+        () => t.http().post(url(`/evolutions/${id}/sign`)),
+        () => t.http().delete(url(`/evolutions/${id}`)),
+      ]) {
+        await call().set(auth(bruno.token)).expect(404);
+      }
+      // A record id from this clinic means nothing through another clinic.
+      await t
+        .http()
+        .post(`/clinics/${otherClinic}/evolutions/${id}/sign`)
+        .set(auth(outsider.token))
+        .expect(404);
+    });
+
+    it('keeps pre-signature records readable, frozen and open to addenda', async () => {
+      const legacySession = await book(
+        clinic,
+        owner,
+        ana.id,
+        patient,
+        '2027-04-09T11:00:00.000Z',
+      );
+      const [{ id }] = await db.query<{ id: string }[]>(
+        `INSERT INTO "evolutions" ("clinicId", "appointmentId", "patientId", "professionalId", "authorUserId", "evolutionDate", "objective", "legacy")
+         SELECT $1, $2, $3, $4::text, p."userId"::uuid, '2027-04-09', 'Texto antigo', true FROM "professionals" p WHERE p."id" = $4::uuid
+         RETURNING "id"`,
+        [clinic, legacySession, patient, ana.id],
+      );
+
+      const seen = await t
+        .http()
+        .get(url(`/evolutions/${id}`))
+        .set(auth(bruno.token))
+        .expect(200);
+      expect(seen.body).toMatchObject({ status: 'draft', integrity: 'legacy' });
+
+      await t
+        .http()
+        .put(url(`/evolutions/${id}`))
+        .set(auth(ana.token))
+        .send({ plan: 'Reescrita' })
+        .expect(409);
+      await t
+        .http()
+        .post(url(`/evolutions/${id}/sign`))
+        .set(auth(ana.token))
+        .expect(409);
+      await t
+        .http()
+        .post(url(`/evolutions/${id}/addenda`))
+        .set(auth(bruno.token))
+        .send({ text: 'Complemento ao registro antigo.' })
+        .expect(201);
+      await expect(
+        db.query(`UPDATE "evolutions" SET "plan" = 'x' WHERE "id" = $1`, [id]),
+      ).rejects.toThrow(/immutable/);
+    });
+
     it('validates the listing filters', async () => {
       await t
         .http()
@@ -535,9 +611,9 @@ describe('Clinical records (e2e)', () => {
         evolutions: Body[];
       };
       expect(chart.patient.firstName).toBe('Paula');
-      // Ana's reassessment is still a draft, so only the signed one shows.
+      // Ana's reassessment and draft stay private; the legacy note is shared.
       expect(chart.assessments.map((a) => a.id)).toEqual([assessment]);
-      expect(chart.evolutions).toHaveLength(2);
+      expect(chart.evolutions).toHaveLength(3);
     });
 
     it('answers 404 for a patient of another clinic', async () => {
@@ -583,6 +659,44 @@ describe('Clinical records (e2e)', () => {
       ]) {
         expect(actions).toContain(expected);
       }
+    });
+
+    it('records clinic-wide listings in each listed patient’s trail', async () => {
+      await t.http().get(url('/evolutions')).set(auth(bruno.token)).expect(200);
+
+      const trail = (
+        await t
+          .http()
+          .get(url(`/patients/${patient}/record/access-log`))
+          .set(auth(owner))
+          .expect(200)
+      ).body as { action: string; recordType: string; userName: string }[];
+      expect(trail[0]).toMatchObject({
+        action: 'list',
+        recordType: 'evolution',
+        userName: 'Bruno Fisio',
+      });
+    });
+
+    it('cuts chart access when the professional is removed', async () => {
+      await t
+        .http()
+        .delete(url(`/professionals/${bruno.id}`))
+        .set(auth(owner))
+        .expect((r) => expect(r.status).toBeLessThan(300));
+
+      await t
+        .http()
+        .get(url(`/patients/${patient}/record`))
+        .set(auth(bruno.token))
+        .expect(403);
+      await t.http().get(url('/evolutions')).set(auth(bruno.token)).expect(403);
+      await t
+        .http()
+        .post(url(`/patients/${patient}/assessments`))
+        .set(auth(bruno.token))
+        .send({ kind: 'initial' })
+        .expect(403);
     });
   });
 });

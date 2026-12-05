@@ -3,8 +3,13 @@ import type { CalendarDate } from '../../holidays/domain/calendar-date';
 import { ClinicalAddendum } from './clinical-addendum.entity';
 import { SignableRecord } from './signable-record';
 
-/** Fields covered by the signature hash, in canonical order. */
+/**
+ * Fields covered by the signature hash, in canonical order (who wrote and
+ * who signed are part of what is attested).
+ */
 export const EVOLUTION_CONTENT_FIELDS = [
+  'authorUserId',
+  'signedByUserId',
   'appointmentId',
   'patientId',
   'professionalId',
@@ -31,7 +36,7 @@ export const EVOLUTION_REQUIRED_TO_SIGN = [
 @Index('idx_clinic_date', ['clinicId', 'evolutionDate'])
 @Index('UQ_evolutions_active_appointment', ['appointmentId'], {
   unique: true,
-  where: '"isActive"',
+  where: '"isActive" AND NOT "legacy"',
 })
 @Check('CHK_evolutions_pain_level', '"painLevel" BETWEEN 0 AND 10')
 @Check(

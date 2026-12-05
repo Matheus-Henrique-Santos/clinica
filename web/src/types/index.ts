@@ -104,7 +104,7 @@ export interface Appointment {
 
 export type RecordStatus = 'draft' | 'signed';
 /** `verified`: content matches the hash stored at signing. */
-export type RecordIntegrity = 'unsigned' | 'verified' | 'mismatch';
+export type RecordIntegrity = 'unsigned' | 'verified' | 'mismatch' | 'legacy';
 
 export interface ClinicalAddendum {
   id: string;
@@ -121,6 +121,8 @@ interface SignableRecord {
   professionalId: string;
   authorUserId: string | null;
   status: RecordStatus;
+  /** Written before signatures existed: shared and read-only, never signed. */
+  legacy: boolean;
   signedAt: string | null;
   painLevel: number | null;
   integrity: RecordIntegrity;

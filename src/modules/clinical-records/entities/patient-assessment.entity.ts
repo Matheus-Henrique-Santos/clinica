@@ -9,6 +9,8 @@ export enum AssessmentKind {
 }
 
 export const ASSESSMENT_CONTENT_FIELDS = [
+  'authorUserId',
+  'signedByUserId',
   'patientId',
   'professionalId',
   'appointmentId',

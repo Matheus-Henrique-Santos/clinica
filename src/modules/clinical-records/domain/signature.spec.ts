@@ -69,7 +69,7 @@ describe('clinical record signature rules', () => {
     });
 
     it('freezes a signed record, even for its author', () => {
-      expect(refuseWrite(signed, 'ana', 'edit')).toBe('already_signed');
+      expect(refuseWrite(signed, 'ana', 'edit')).toBe('frozen');
     });
 
     it('takes addenda from any professional, only once signed', () => {
@@ -77,7 +77,18 @@ describe('clinical record signature rules', () => {
       expect(refuseWrite(draft, 'ana', 'addendum')).toBe('not_signed');
     });
 
-    it('treats legacy records without author as nobody’s draft', () => {
+    it('freezes legacy records but takes addenda on them', () => {
+      const legacy = {
+        status: RecordStatus.DRAFT,
+        authorUserId: 'ana',
+        legacy: true,
+      };
+      expect(refuseWrite(legacy, 'ana', 'edit')).toBe('frozen');
+      expect(refuseWrite(legacy, 'bia', 'addendum')).toBeNull();
+      expect(isVisibleTo(legacy, 'bia')).toBe(true);
+    });
+
+    it('treats drafts without author as nobody’s draft', () => {
       expect(
         refuseWrite(
           { status: RecordStatus.DRAFT, authorUserId: null },

@@ -12,6 +12,7 @@ import { EvolutionsPage } from './pages/Evolutions';
 import { ClinicSetupPage } from './pages/ClinicSetup';
 import { NotFoundPage } from './pages/NotFound';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { canSeeChart } from './components/layout/navigation';
 import { AppShell } from './components/layout/AppShell';
 import { Toaster } from './components/ui/Toaster';
 import { useAuth } from './hooks/useAuth';
@@ -95,7 +96,7 @@ function App() {
             <Route
               path="/evolutions"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute allow={canSeeChart}>
                   <EvolutionsPage />
                 </ProtectedRoute>
               }
@@ -103,7 +104,7 @@ function App() {
             <Route
               path="/patients/:patientId/record"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute allow={canSeeChart}>
                   <PatientRecordPage />
                 </ProtectedRoute>
               }
