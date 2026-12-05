@@ -1,11 +1,17 @@
 import { Module } from '@nestjs/common';
 import { HolidaysModule } from '../holidays/holidays.module';
 import { DashboardController } from './controllers/dashboard.controller';
-import { DashboardService } from './services/dashboard.service';
+import {
+  DASHBOARD_CLOCK,
+  DashboardService,
+} from './services/dashboard.service';
 
 @Module({
   imports: [HolidaysModule],
   controllers: [DashboardController],
-  providers: [DashboardService],
+  providers: [
+    DashboardService,
+    { provide: DASHBOARD_CLOCK, useValue: () => new Date() },
+  ],
 })
 export class DashboardModule {}

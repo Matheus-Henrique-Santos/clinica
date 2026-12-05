@@ -1,5 +1,5 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { Test, TestingModuleBuilder } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
 import type { App } from 'supertest/types';
@@ -18,11 +18,14 @@ export interface TestApp {
  * `init()` would sit behind Nest's not-found handler.
  */
 export async function createTestApp(
-  options: { beforeInit?: (app: INestApplication<App>) => void } = {},
+  options: {
+    beforeInit?: (app: INestApplication<App>) => void;
+    /** Swaps providers, e.g. a fixed clock. */
+    override?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
+  } = {},
 ): Promise<TestApp> {
-  const moduleRef = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+  const builder = Test.createTestingModule({ imports: [AppModule] });
+  const moduleRef = await (options.override?.(builder) ?? builder).compile();
 
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);

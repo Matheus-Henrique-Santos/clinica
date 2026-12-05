@@ -1,4 +1,9 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, SelectQueryBuilder } from 'typeorm';
 import {
@@ -21,7 +26,6 @@ import {
   dailyCounts,
   DayCount,
   DayTotals,
-  NO_SHOWS,
   OFF_THE_BOOKS,
   StatusCount,
   summarizeStatuses,
@@ -34,6 +38,10 @@ export const ATTENDANCE_WINDOW_DAYS = 30;
 /** Days in the "coming up" strip, starting on the selected day. */
 export const WEEK_DAYS = 7;
 const PENDING_RECORDS_LIMIT = 20;
+
+/** Current instant; swapped in tests to pin "today". */
+export const DASHBOARD_CLOCK = Symbol('DASHBOARD_CLOCK');
+export type Clock = () => Date;
 
 export interface AgendaItem {
   id: string;
@@ -90,6 +98,7 @@ export class DashboardService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly holidays: HolidayCalendarService,
+    @Inject(DASHBOARD_CLOCK) private readonly now: Clock,
   ) {}
 
   async day(
@@ -97,12 +106,20 @@ export class DashboardService {
     user: AuthenticatedUser,
     requested?: CalendarDate,
   ): Promise<DayDashboard> {
-    const clinic = await this.dataSource.manager.findOneOrFail(Clinic, {
+    const clinic = await this.dataSource.manager.findOne(Clinic, {
       where: { id: clinicId },
       select: { id: true, timeZone: true },
     });
+    if (!clinic) {
+      throw new NotFoundException('Clínica não encontrada');
+    }
     const timeZone = clinic.timeZone;
-    const date = requested ?? wallClock(new Date(), timeZone).date;
+    // The agenda follows the selected day; the follow-up lists (attendance,
+    // pending records) always look back from today, so browsing another day
+    // never hides work that is still open.
+    const today = wallClock(this.now(), timeZone).date;
+    const date = requested ?? today;
+    const todayEnd = zonedInstant(today, 24 * 60, timeZone);
     const scope: Scope = {
       clinicId,
       professionalId: await this.ownProfessionalId(clinicId, user),
@@ -124,18 +141,18 @@ export class DashboardService {
         ),
         this.statusCounts(
           scope,
-          zonedInstant(addDays(date, 1 - ATTENDANCE_WINDOW_DAYS), 0, timeZone),
-          dayEnd,
+          zonedInstant(addDays(today, 1 - ATTENDANCE_WINDOW_DAYS), 0, timeZone),
+          todayEnd,
         ),
         writesRecords
           ? this.pendingRecords(
               scope,
               zonedInstant(
-                addDays(date, 1 - PENDING_RECORDS_WINDOW_DAYS),
+                addDays(today, 1 - PENDING_RECORDS_WINDOW_DAYS),
                 0,
                 timeZone,
               ),
-              dayEnd,
+              todayEnd,
             )
           : null,
       ]);
@@ -243,7 +260,10 @@ export class DashboardService {
     return rows;
   }
 
-  /** Start of every active appointment in the window (bucketed in memory). */
+  /**
+   * Start of every appointment still on the books in the window (same rule
+   * as `totals.scheduled`), bucketed by local day in memory.
+   */
   private async weekStarts(
     scope: Scope,
     from: Date,
@@ -252,9 +272,7 @@ export class DashboardService {
     const rows = await this.appointments(scope)
       .select('a.startTime', 'startTime')
       .andWhere('a.startTime >= :from AND a.startTime < :to', { from, to })
-      .andWhere('a.status NOT IN (:...off)', {
-        off: [...OFF_THE_BOOKS, ...NO_SHOWS],
-      })
+      .andWhere('a.status NOT IN (:...off)', { off: OFF_THE_BOOKS })
       .getRawMany<{ startTime: Date }>();
     return rows.map((r) => r.startTime);
   }

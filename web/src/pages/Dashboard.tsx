@@ -39,7 +39,7 @@ import { dashboardService, type DayDashboard } from '../services/dashboard.servi
 import { UserRole } from '../types';
 import { cn } from '../utils/cn';
 
-const STAFF: ReadonlySet<string> = new Set([UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL, UserRole.RECEPTIONIST]);
+const STAFF: ReadonlySet<string> = new Set([UserRole.ADMIN, UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL, UserRole.RECEPTIONIST]);
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -48,7 +48,7 @@ export function DashboardPage() {
   // Undefined = "today" as the clinic sees it; the API resolves it.
   const [date, setDate] = useState<string | undefined>();
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, isPlaceholderData, refetch } = useQuery({
     queryKey: ['dashboard', clinicId, date ?? 'today'],
     queryFn: () => dashboardService.day(clinicId, date),
     enabled: !!clinicId && isStaff,
@@ -98,7 +98,7 @@ export function DashboardPage() {
                 size="icon-sm"
                 aria-label="Dia anterior"
                 disabled={!data}
-                onClick={() => data && setDate(shiftDate(data.date, -1))}
+                onClick={() => data && setDate((current) => shiftDate(current ?? data.date, -1))}
               >
                 <ChevronLeft className="size-4" aria-hidden="true" />
               </Button>
@@ -110,7 +110,7 @@ export function DashboardPage() {
                 size="icon-sm"
                 aria-label="Próximo dia"
                 disabled={!data}
-                onClick={() => data && setDate(shiftDate(data.date, 1))}
+                onClick={() => data && setDate((current) => shiftDate(current ?? data.date, 1))}
               >
                 <ChevronRight className="size-4" aria-hidden="true" />
               </Button>
@@ -133,7 +133,9 @@ export function DashboardPage() {
       ) : isLoading || !data ? (
         <DashboardSkeleton />
       ) : (
-        <DashboardBody data={data} isToday={isToday} onSelectDate={(d) => setDate(d === today ? undefined : d)} />
+        <div aria-busy={isPlaceholderData} className={cn('transition-opacity', isPlaceholderData && 'pointer-events-none opacity-60')}>
+          <DashboardBody data={data} isToday={isToday} onSelectDate={(d) => setDate(d === today ? undefined : d)} />
+        </div>
       )}
     </div>
   );
@@ -326,10 +328,10 @@ function PendingRecords({
   pending: NonNullable<DayDashboard['pendingRecords']>;
 }) {
   return (
-    <Card>
+    <Card role="region" aria-labelledby="pending-records-title">
       <CardHeader>
         <div className="flex items-center justify-between gap-3">
-          <CardTitle>Evoluções pendentes</CardTitle>
+          <CardTitle id="pending-records-title">Evoluções pendentes</CardTitle>
           {pending.total > 0 && <Badge tone="warning">{pending.total}</Badge>}
         </div>
         <CardDescription>Sessões realizadas nos últimos {pending.windowDays} dias sem evolução assinada.</CardDescription>

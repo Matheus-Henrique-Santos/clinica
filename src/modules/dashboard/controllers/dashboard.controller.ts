@@ -1,5 +1,12 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { UserRole } from '../../auth/entities/user.entity';
 import { CurrentUser } from '../../../shared/decorators/current-user.decorator';
 import { Roles } from '../../../shared/decorators/roles.decorator';
@@ -20,7 +27,7 @@ export class DashboardController {
   @Get()
   @Roles(UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL, UserRole.RECEPTIONIST)
   day(
-    @Param('clinicId') clinicId: string,
+    @Param('clinicId', ParseUUIDPipe) clinicId: string,
     @Query() { date }: DashboardQuery,
     @CurrentUser() user: AuthenticatedUser,
   ) {

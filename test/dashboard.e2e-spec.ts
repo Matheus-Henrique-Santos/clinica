@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { DASHBOARD_CLOCK } from '../src/modules/dashboard/services/dashboard.service';
 import { createTestApp, signUp, TestApp } from './support/test-app';
 
 interface Dashboard {
@@ -135,7 +136,13 @@ describe('Dashboard (e2e)', () => {
     ).body as Dashboard;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    // "Today" in the clinic is the evening of DAY (18:00 in São Paulo).
+    t = await createTestApp({
+      override: (builder) =>
+        builder
+          .overrideProvider(DASHBOARD_CLOCK)
+          .useValue(() => new Date('2027-03-02T21:00:00Z')),
+    });
     db = t.app.get(DataSource);
     owner = (await signUp(t, 'Dona')).token;
     clinic = (
@@ -266,6 +273,23 @@ describe('Dashboard (e2e)', () => {
         hasDraft: false,
       }),
     ]);
+  });
+
+  it('keeps the follow-up lists on today while browsing other days', async () => {
+    const yesterday = await dashboard(owner, '2027-03-01');
+    expect(yesterday.agenda).toEqual([]);
+    expect(yesterday.pendingRecords?.total).toBe(2);
+    expect(yesterday.attendance).toMatchObject({ attended: 3, missed: 1 });
+
+    // Without a date the clinic's today (from the clock) is used.
+    const today = (
+      await t
+        .http()
+        .get(`/clinics/${clinic}/dashboard`)
+        .set(auth(owner))
+        .expect(200)
+    ).body as Dashboard;
+    expect(today.date).toBe(DAY);
   });
 
   it('reports attendance over the last 30 days', async () => {
