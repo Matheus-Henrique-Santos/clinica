@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -26,6 +27,7 @@ import { HolidayCalendarService } from '../services/holiday-calendar.service';
 
 const MANAGERS = [UserRole.CLINIC_OWNER, UserRole.RECEPTIONIST] as const;
 
+@ApiTags('Feriados e bloqueios')
 @Controller('clinics/:clinicId/holidays')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 export class HolidaysController {

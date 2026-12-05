@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -32,6 +33,7 @@ import { TimeOffService } from '../services/time-off.service';
 const MANAGERS = [UserRole.CLINIC_OWNER, UserRole.RECEPTIONIST] as const;
 
 /** Next free slots of a professional (skips closed days, time off, full slots). */
+@ApiTags('Disponibilidade')
 @Controller('clinics/:clinicId/availability')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard)
 export class AvailabilityController {
@@ -46,6 +48,7 @@ export class AvailabilityController {
   }
 }
 
+@ApiTags('Tipos de atendimento')
 @Controller('clinics/:clinicId/appointment-types')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 export class AppointmentTypesController {
@@ -80,6 +83,7 @@ export class AppointmentTypesController {
   }
 }
 
+@ApiTags('Ausências')
 @Controller('clinics/:clinicId/professionals/:professionalId/time-off')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard)
 export class TimeOffController {

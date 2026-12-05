@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -30,6 +31,7 @@ const STAFF = [
   UserRole.PROFESSIONAL,
 ] as const;
 
+@ApiTags('Pacotes de sessões')
 @Controller('clinics/:clinicId/appointment-series')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 @Roles(...STAFF)

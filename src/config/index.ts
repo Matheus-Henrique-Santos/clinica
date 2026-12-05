@@ -12,6 +12,7 @@ export interface AppConfig {
   port: number;
   apiUrl: string;
   corsOrigins: string[] | true;
+  apiDocs: boolean;
   database: {
     host: string;
     port: number;
@@ -74,6 +75,7 @@ export function appConfig(): AppConfig {
     corsOrigins: env.CORS_ORIGINS
       ? env.CORS_ORIGINS.split(',').map((origin) => origin.trim())
       : true,
+    apiDocs: env.API_DOCS_ENABLED ?? env.NODE_ENV !== Environment.Production,
     database: {
       host: env.DATABASE_HOST,
       port: env.DATABASE_PORT,

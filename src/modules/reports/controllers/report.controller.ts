@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import { Controller, Get, Param, Query, UseGuards, Res } from '@nestjs/common';
 import type { Response as ExpressResponse } from 'express';
 import { ReportService } from '../services/report.service';
@@ -7,6 +8,7 @@ import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard';
 import { ClinicMembershipGuard } from '../../../shared/guards/clinic-membership.guard';
 import { AppointmentStatus } from '../../appointments/entities/appointment.entity';
 
+@ApiTags('Relatórios')
 @Controller('clinics/:clinicId/reports')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard)
 export class ReportController {

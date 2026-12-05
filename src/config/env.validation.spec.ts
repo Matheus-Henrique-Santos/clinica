@@ -59,6 +59,14 @@ describe('validateEnvironment', () => {
     expect(env.NODE_ENV).toBe(Environment.Production);
   });
 
+  it('leaves the API docs flag unset unless given', () => {
+    expect(validateEnvironment(base).API_DOCS_ENABLED).toBeUndefined();
+    expect(
+      validateEnvironment({ ...base, API_DOCS_ENABLED: 'false' })
+        .API_DOCS_ENABLED,
+    ).toBe(false);
+  });
+
   it('rejects an invalid boolean flag', () => {
     expect(() =>
       validateEnvironment({ ...base, DATABASE_SSL: 'maybe' }),

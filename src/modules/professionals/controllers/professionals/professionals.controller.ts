@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Controller,
   Post,
@@ -21,6 +22,7 @@ import { UserRole } from '../../../auth/entities/user.entity';
  * Only the owner adds, edits or removes professionals: creating one hands
  * out a login with access to the patient records.
  */
+@ApiTags('Profissionais')
 @Controller('clinics/:clinicId/professionals')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 export class ProfessionalsController {

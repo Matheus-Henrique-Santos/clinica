@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -36,6 +37,7 @@ import { PatientRecordService } from '../services/patient-record.service';
  */
 const CLINICAL = [UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL] as const;
 
+@ApiTags('Prontuário — evoluções')
 @Controller('clinics/:clinicId/evolutions')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 @Roles(...CLINICAL)
@@ -107,6 +109,7 @@ export class EvolutionController {
   }
 }
 
+@ApiTags('Prontuário — avaliações')
 @Controller('clinics/:clinicId/assessments')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 @Roles(...CLINICAL)
@@ -178,6 +181,7 @@ export class AssessmentController {
   }
 }
 
+@ApiTags('Prontuário')
 @Controller('clinics/:clinicId/patients/:patientId/record')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 @Roles(...CLINICAL)

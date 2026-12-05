@@ -12,14 +12,21 @@ export interface TestApp {
   close: () => Promise<void>;
 }
 
-/** Boots the real AppModule on a freshly migrated test database. */
-export async function createTestApp(): Promise<TestApp> {
+/**
+ * Boots the real AppModule on a freshly migrated test database. `beforeInit`
+ * runs where `main.ts` mounts extras such as the API docs: routes added after
+ * `init()` would sit behind Nest's not-found handler.
+ */
+export async function createTestApp(
+  options: { beforeInit?: (app: INestApplication<App>) => void } = {},
+): Promise<TestApp> {
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();
 
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);
+  options.beforeInit?.(app);
   await app.init();
 
   const dataSource = app.get(DataSource);

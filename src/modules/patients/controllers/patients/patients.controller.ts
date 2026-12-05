@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Controller,
   Post,
@@ -15,6 +16,7 @@ import { UpdatePatientDto } from '../../dto/update-patient.dto';
 import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membership.guard';
 
+@ApiTags('Pacientes')
 @Controller('clinics/:clinicId/patients')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard)
 export class PatientsController {

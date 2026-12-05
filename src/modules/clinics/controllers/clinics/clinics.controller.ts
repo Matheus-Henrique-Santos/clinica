@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Controller,
   Post,
@@ -15,6 +16,7 @@ import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../../shared/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../../../shared/types/authenticated-user';
 
+@ApiTags('Clínicas')
 @Controller('clinics')
 @UseGuards(JwtAuthGuard)
 export class ClinicsController {

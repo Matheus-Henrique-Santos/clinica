@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -24,6 +25,7 @@ import { ParseUUIDPipe } from '@nestjs/common';
 import { AiGatewayService } from '../services/ai-gateway.service';
 import { RecordAssistantService } from '../services/record-assistant.service';
 
+@ApiTags('Assistente de IA')
 @Controller('clinics/:clinicId/ai')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 export class AiController {
@@ -72,6 +74,7 @@ export class AiController {
 }
 
 /** Per-professional conversation about one patient, grounded in the record. */
+@ApiTags('Conversa sobre o paciente')
 @Controller('clinics/:clinicId/patients/:patientId/chat')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 @Roles(UserRole.PROFESSIONAL, UserRole.CLINIC_OWNER)

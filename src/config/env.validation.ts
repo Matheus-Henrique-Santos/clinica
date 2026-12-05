@@ -129,6 +129,11 @@ export class EnvironmentVariables {
   @IsString()
   CORS_ORIGINS?: string;
 
+  /** Swagger UI at /docs. Unset: on outside production, off in production. */
+  @IsOptional()
+  @IsBoolean()
+  API_DOCS_ENABLED?: boolean;
+
   /** Unset: `fake` outside production, `disabled` in production. */
   @IsOptional()
   @IsEnum(AiProviderName)
@@ -206,6 +211,7 @@ const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
   'DATABASE_SSL',
   'DATABASE_MIGRATIONS_RUN',
   'MAIL_SECURE',
+  'API_DOCS_ENABLED',
 ]);
 
 const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([

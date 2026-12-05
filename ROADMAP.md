@@ -13,4 +13,5 @@ Base existente: API NestJS (auth JWT, clínicas, profissionais, pacientes, agend
 - [x] **C9 — Assistente de texto clínico:** integração com provedor de IA por API para corrigir e reescrever evoluções em formato técnico, sempre com comparação e aceite do profissional; dados identificáveis não saem do sistema.
 - [x] **C10 — Embasamento:** busca de artigos no PubMed com citação apenas de referências reais (PMID).
 - [x] **C11 — Conversa sobre o paciente:** perguntas sobre o histórico do paciente respondidas a partir das evoluções e da agenda (busca vetorial com pgvector), com citação da origem e histórico salvo.
+- [x] **Extra — Documentação da API:** OpenAPI 3 gerado dos controllers e DTOs, com segurança e papéis lidos dos guards; Swagger UI em `/docs` e teste que confere rotas × documento.
 - [ ] **C12 — Painel e acabamento:** painel do dia, testes e2e (Playwright) dos fluxos principais e documentação final com capturas de tela.
