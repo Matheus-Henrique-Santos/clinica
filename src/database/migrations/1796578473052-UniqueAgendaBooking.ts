@@ -13,13 +13,13 @@ export class UniqueAgendaBooking1796578473052 implements MigrationInterface {
       `DROP INDEX "public"."IDX_3ad7aba42a65838c3df5020439"`,
     );
     await queryRunner.query(
-      `CREATE UNIQUE INDEX "IDX_59f3243a38eefc6a8d5cc26171" ON "appointments" ("agendaBookingId") WHERE "agendaBookingId" IS NOT NULL`,
+      `CREATE UNIQUE INDEX "IDX_b7ab9ba23368de415c4467fd57" ON "appointments" ("agendaBookingId") WHERE "agendaBookingId" IS NOT NULL`,
     );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `DROP INDEX "public"."IDX_59f3243a38eefc6a8d5cc26171"`,
+      `DROP INDEX "public"."IDX_b7ab9ba23368de415c4467fd57"`,
     );
     await queryRunner.query(
       `CREATE INDEX "IDX_3ad7aba42a65838c3df5020439" ON "appointments" ("agendaBookingId") `,
