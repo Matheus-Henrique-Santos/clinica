@@ -43,7 +43,12 @@ describe('Paged listings (e2e)', () => {
         .set(auth())
         .send({
           firstName: `P${String(i).padStart(3, '0')}`,
-          lastName: i === 9 ? 'Conceição Teste' : 'Teste',
+          lastName:
+            i === 9
+              ? 'Conceição Teste'
+              : i === 11
+                ? 'ÉRICA ÂNGELA Teste'
+                : 'Teste',
           cpf: i === 7 ? '123.456.789-09' : undefined,
           phone: i === 8 ? '(11) 98888-7777' : undefined,
         })
@@ -172,6 +177,23 @@ describe('Paged listings (e2e)', () => {
     it('ignores accents and case in the name', async () => {
       expect(await search('conceicao')).toEqual(['P009']);
       expect(await search('CONCEIÇÃO teste')).toEqual(['P009']);
+      // Upper-case accents fold too, whatever the database locale.
+      expect(await search('erica angela')).toEqual(['P011']);
+      expect(await search('Érica')).toEqual(['P011']);
+    });
+
+    it('rejects a repeated or oversized q with 400', async () => {
+      await t
+        .http()
+        .get(`/clinics/${clinic}/patients/search?q=a&q=b`)
+        .set(auth())
+        .expect(400);
+      await t
+        .http()
+        .get(`/clinics/${clinic}/patients/search`)
+        .query({ q: 'x'.repeat(101) })
+        .set(auth())
+        .expect(400);
     });
 
     it('takes wildcards literally and caps results at 20', async () => {

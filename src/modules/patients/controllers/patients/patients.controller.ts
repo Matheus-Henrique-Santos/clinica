@@ -21,6 +21,7 @@ import {
   PageQuery,
   TOTAL_COUNT_HEADER,
 } from '../../../../shared/pagination/page.query';
+import { PatientSearchQuery } from '../../dto/patient-search.query';
 
 @ApiTags('Pacientes')
 @Controller('clinics/:clinicId/patients')
@@ -60,8 +61,11 @@ export class PatientsController {
   }
 
   @Get('search')
-  async search(@Param('clinicId') clinicId: string, @Query('q') query: string) {
-    return this.patientsService.search(clinicId, query);
+  async search(
+    @Param('clinicId') clinicId: string,
+    @Query() query: PatientSearchQuery,
+  ) {
+    return this.patientsService.search(clinicId, query.q);
   }
 
   @Get(':id')

@@ -160,9 +160,10 @@ export class PatientsService {
       .andWhere('patient.isActive = true');
 
     // Accent- and case-insensitive name match without the unaccent extension:
-    // both sides are lower-cased and folded with the same character map.
+    // accents (either case) are folded first, so lower() only ever sees ASCII
+    // letters and the match no longer depends on the database's LC_CTYPE.
     const conditions = [
-      `translate(lower(CONCAT_WS(' ', patient.firstName, patient.lastName)), '${ACCENTED}', '${PLAIN}') LIKE :folded`,
+      `lower(translate(CONCAT_WS(' ', patient.firstName, patient.lastName), '${ACCENTED}${ACCENTED.toUpperCase()}', '${PLAIN}${PLAIN}')) LIKE :folded`,
       'patient.cpf ILIKE :text',
       'patient.phone ILIKE :text',
     ];
