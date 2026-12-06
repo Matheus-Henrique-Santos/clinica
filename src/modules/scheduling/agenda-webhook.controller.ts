@@ -8,7 +8,14 @@ import {
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ApiExcludeController } from '@nestjs/swagger';
+import {
+  ApiHeader,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
 import { DataSource } from 'typeorm';
@@ -32,7 +39,7 @@ interface AgendaEvent {
  * there (by another system or an operator) changes anything here: the
  * appointment it held is cancelled, once, whatever the number of deliveries.
  */
-@ApiExcludeController()
+@ApiTags('Integrações')
 @Controller('integrations/agenda')
 export class AgendaWebhookController {
   constructor(
@@ -42,6 +49,19 @@ export class AgendaWebhookController {
 
   @Post('webhook')
   @HttpCode(204)
+  @ApiOperation({
+    summary: 'Eventos do serviço de agenda compartilhado',
+    description:
+      'Chamado pelo serviço de agenda (SCHEDULING_DRIVER=agenda-api), não por usuários. A autenticação é a assinatura HMAC-SHA256 do corpo; `booking.cancelled` cancela o atendimento ligado à reserva, uma única vez. Outros eventos são ignorados.',
+  })
+  @ApiHeader({
+    name: 'X-Agenda-Signature',
+    required: true,
+    description: 't=<unix>,v1=<hex HMAC-SHA256 de "t.corpo"> (janela de 5 min)',
+  })
+  @ApiNoContentResponse({ description: 'Evento aceito (ou ignorado).' })
+  @ApiUnauthorizedResponse({ description: 'Assinatura ausente ou inválida.' })
+  @ApiNotFoundResponse({ description: 'Driver de agenda local em uso.' })
   async receive(
     @Req() request: RawBodyRequest<Request>,
     @Headers('x-agenda-signature') signature: string | undefined,

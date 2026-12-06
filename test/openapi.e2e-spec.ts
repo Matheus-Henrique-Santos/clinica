@@ -11,7 +11,13 @@ interface ExpressLayer {
 }
 
 /** Routes that answer without a token; everything else needs the JWT. */
-const PUBLIC_ROUTES = ['GET /', 'POST /auth/login', 'POST /auth/register'];
+/** No JWT: the agenda webhook is authenticated by its HMAC signature. */
+const PUBLIC_ROUTES = [
+  'GET /',
+  'POST /auth/login',
+  'POST /auth/register',
+  'POST /integrations/agenda/webhook',
+];
 
 const SAMPLE_ID = '00000000-0000-4000-8000-000000000000';
 
