@@ -6,6 +6,7 @@ import type { AvailableSlot } from '../../services/appointments.service';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/Button';
 import { Skeleton } from '../ui/Skeleton';
+import { formatCalendarDate } from '../../utils/datetime';
 
 export interface FreeSlotPickerProps {
   clinicId: string;
@@ -22,8 +23,7 @@ export interface FreeSlotPickerProps {
 const SLOTS_PER_PAGE = 24;
 
 function dayLabel(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
+  return formatCalendarDate(date, { weekday: 'short', day: '2-digit', month: 'short' });
 }
 
 function nextDay(date: string): string {

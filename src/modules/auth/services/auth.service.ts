@@ -11,6 +11,8 @@ import { User, UserRole } from '../entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
 import type { JwtPayload } from '../../../shared/types/authenticated-user';
+import { Clinic } from '../../clinics/entities/clinic.entity';
+import { DEFAULT_TIME_ZONE } from '../../../shared/time/local-format';
 
 const INVALID_CREDENTIALS = 'Usuário/e-mail ou senha inválidos';
 
@@ -88,6 +90,16 @@ export class AuthService {
    * An "@" means e-mail (exact, as before); anything else is a username,
    * matched without case.
    */
+  /** The clinic's zone; São Paulo for someone not yet in a clinic. */
+  async timeZoneOf(clinicId: string | null): Promise<string> {
+    if (!clinicId) return DEFAULT_TIME_ZONE;
+    const clinic = await this.usersRepository.manager.findOne(Clinic, {
+      where: { id: clinicId },
+      select: { id: true, timeZone: true },
+    });
+    return clinic?.timeZone ?? DEFAULT_TIME_ZONE;
+  }
+
   private findByLogin(login: string): Promise<User | null> {
     if (login === '') return Promise.resolve(null);
     if (login.includes('@')) {

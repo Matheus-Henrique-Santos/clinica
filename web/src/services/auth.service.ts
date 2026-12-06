@@ -1,5 +1,6 @@
 import api from './api';
 import type { AuthResponse, User, UserRole } from '../types';
+import { setClinicTimeZone } from '../utils/datetime';
 
 interface RegisterPayload {
   email: string;
@@ -26,8 +27,10 @@ export const authService = {
     return response.data;
   },
 
+  /** The signed-in user; also sets the clinic's time zone every date on screen uses. */
   async getProfile(): Promise<User> {
-    const response = await api.get<{ user: User }>('/auth/profile');
+    const response = await api.get<{ user: User; timeZone?: string }>('/auth/profile');
+    setClinicTimeZone(response.data.timeZone);
     return response.data.user;
   },
 

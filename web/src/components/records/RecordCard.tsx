@@ -6,6 +6,7 @@ import { Card } from '../ui/Card';
 import { Textarea } from '../ui/Textarea';
 import { apiErrorMessage } from '../agenda/agendaModel';
 import type { Addendum, RecordIntegrity, RecordStatus } from '../../types';
+import { formatDateTime } from '../../utils/datetime';
 
 export interface RecordSection {
   key: string;
@@ -34,9 +35,6 @@ export interface RecordCardProps {
   onAddendum: (text: string) => Promise<void>;
 }
 
-function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-}
 
 /** One evolution or assessment in the patient's timeline. */
 export function RecordCard({

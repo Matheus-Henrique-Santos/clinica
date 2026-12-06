@@ -20,6 +20,7 @@ import { toast } from '../store/toastStore';
 import { UserRole } from '../types';
 import type { Assessment, Evolution, RecordType } from '../types';
 import { cn } from '../utils/cn';
+import { formatCalendarDate, formatDateTime } from '../utils/datetime';
 
 type Tab = 'evolutions' | 'assessments' | 'chat' | 'access';
 
@@ -38,8 +39,7 @@ const ACTION_LABELS: Record<AccessLogEntry['action'], string> = {
 };
 
 function formatDay(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  return formatCalendarDate(date, { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
 }
 
 function contentOf(record: object, keys: readonly string[]): RecordDraft {
@@ -306,7 +306,7 @@ export function PatientRecordPage() {
                     {entry.recordType === 'evolution' ? 'uma evolução' : entry.recordType === 'assessment' ? 'uma avaliação' : 'o prontuário'}
                   </span>
                   <time className="tabular-nums text-fg-subtle" dateTime={entry.createdAt}>
-                    {new Date(entry.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
+                    {formatDateTime(entry.createdAt)}
                   </time>
                 </li>
               ))}

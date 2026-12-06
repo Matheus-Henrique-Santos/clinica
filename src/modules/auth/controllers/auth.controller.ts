@@ -24,9 +24,10 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
+  /** The signed-in user and the IANA zone of their clinic, which the screens format dates in. */
   @Get('profile')
   @UseGuards(JwtAuthGuard)
-  getProfile(@CurrentUser() user: AuthenticatedUser) {
-    return { user };
+  async getProfile(@CurrentUser() user: AuthenticatedUser) {
+    return { user, timeZone: await this.authService.timeZoneOf(user.clinicId) };
   }
 }

@@ -9,6 +9,7 @@ import { Badge } from '../ui/Badge';
 import { AppointmentStatus } from '../../types';
 import type { Appointment } from '../../types';
 import { apiErrorMessage, isMovable, statusLabels, statusTones } from './agendaModel';
+import { formatClock, formatInstant } from '../../utils/datetime';
 
 interface StatusAction {
   label: string;
@@ -40,11 +41,8 @@ export interface AppointmentDetailsModalProps {
 }
 
 function formatRange(appointment: Appointment): string {
-  const start = new Date(appointment.startTime);
-  const end = new Date(appointment.endTime);
-  const day = start.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
-  const time = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return `${day}, ${time(start)}–${time(end)}`;
+  const day = formatInstant(appointment.startTime, { weekday: 'long', day: '2-digit', month: 'long' });
+  return `${day}, ${formatClock(appointment.startTime)}–${formatClock(appointment.endTime)}`;
 }
 
 export function AppointmentDetailsModal({

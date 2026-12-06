@@ -3,6 +3,7 @@ import { cn } from '../../utils/cn';
 import { Input } from '../ui/Input';
 import { Skeleton } from '../ui/Skeleton';
 import type { SeriesPreview } from '../../services/series.service';
+import { formatCalendarDate, formatClock } from '../../utils/datetime';
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const WEEKDAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -18,12 +19,11 @@ export interface SeriesPanelProps {
 }
 
 function formatDate(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  return formatCalendarDate(date, { weekday: 'short', day: '2-digit', month: '2-digit' });
 }
 
 function formatTime(instant: string): string {
-  return new Date(instant).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return formatClock(instant);
 }
 
 /**
