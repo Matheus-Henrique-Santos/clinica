@@ -6,7 +6,7 @@ import { DEMO, login, upcomingAppointment } from './support.ts';
 test.use({ timezoneId: 'America/Manaus' });
 
 test('the agenda and the appointment form follow the clinic clock, not the browser', async ({ page }) => {
-  const { patientName, hour } = await upcomingAppointment();
+  const { patientName, day, hour } = await upcomingAppointment();
   await login(page, DEMO.reception);
   await page.goto('/appointments');
   await page.getByRole('button', { name: 'Lista' }).click();
@@ -23,6 +23,7 @@ test('the agenda and the appointment form follow the clinic clock, not the brows
   await expect(details).toContainText(`${hour}:00`);
   await details.getByRole('button', { name: 'Editar' }).click();
 
-  const form = page.getByRole('dialog');
-  await expect(form.getByLabel('Horário')).toHaveValue(`${hour}:00`);
+  const form = page.getByRole('dialog', { name: 'Editar agendamento' });
+  await expect(form.getByLabel('Data', { exact: true })).toHaveValue(day);
+  await expect(form.getByLabel('Horário', { exact: true })).toHaveValue(`${hour}:00`);
 });
