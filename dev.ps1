@@ -26,15 +26,55 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 }
 $nodeMajor = [int](node -p 'process.versions.node.split(".")[0]')
 if ($nodeMajor -lt 22) { Fail "Node $(node -v) é antigo; o projeto precisa do Node 22+." }
-foreach ($port in 3000, 5173) {
-  if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
-    Fail "A porta $port já está em uso. Encerre o processo que a ocupa e tente de novo."
-  }
-}
-
 Step 'Arquivos de ambiente'
 if (-not (Test-Path .env)) { Copy-Item .env.example .env; Write-Host '  .env criado a partir do .env.example' }
 if (-not (Test-Path web\.env.local)) { Copy-Item web\.env.example web\.env.local; Write-Host '  web\.env.local criado' }
+
+# Portas com a mesma precedência do Docker Compose e da API: variável de ambiente > .env > padrão.
+function Get-EnvFileValue([string]$Name) {
+  $line = Get-Content .env | Where-Object { $_ -match "^$Name=" } | Select-Object -Last 1
+  if ($line) { return ($line -replace "^$Name=", '').Trim().Trim('"', "'") }
+  return $null
+}
+function Resolve-Port([string]$Name, [string]$Default) {
+  $value = [Environment]::GetEnvironmentVariable($Name)
+  if (-not $value) { $value = Get-EnvFileValue $Name }
+  if (-not $value) { $value = $Default }
+  return $value
+}
+function Test-PortInUse([int]$Port) {
+  $client = New-Object System.Net.Sockets.TcpClient
+  try {
+    $connect = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+    return ($connect.AsyncWaitHandle.WaitOne(500) -and $client.Connected)
+  } catch { return $false } finally { $client.Close() }
+}
+function Assert-PortFree([string]$Port, [string]$What) {
+  if (-not (Test-PortInUse ([int]$Port))) { return }
+  $owner = docker ps --filter "publish=$Port" --format '{{.Names}}' | Select-Object -First 1
+  $who = if ($owner) { "pelo container '$owner'" } else { 'por outro processo' }
+  Fail "A porta $Port ($What) já está em uso $who. Encerre quem a ocupa ou escolha outra porta no .env."
+}
+
+$ApiPort = Resolve-Port 'PORT' '8040'
+$WebPort = Resolve-Port 'WEB_PORT' '8041'
+$env:MAILPIT_PORT = Resolve-Port 'MAILPIT_PORT' '8065'
+$env:DATABASE_PORT = Resolve-Port 'DATABASE_PORT' '5440'
+$env:REDIS_PORT = Resolve-Port 'REDIS_PORT' '6380'
+$env:MAIL_PORT = Resolve-Port 'MAIL_PORT' '1040'
+$ApiUrl = "http://localhost:$ApiPort"
+$WebUrl = "http://localhost:$WebPort"
+
+Assert-PortFree $ApiPort 'API, PORT'
+Assert-PortFree $WebPort 'web, WEB_PORT'
+# A infraestrutura deste projeto já no ar ocupa as próprias portas; senão elas precisam estar livres.
+$running = docker compose ps --status running -q postgres 2> $null
+if (-not $running) {
+  Assert-PortFree $env:DATABASE_PORT 'PostgreSQL, DATABASE_PORT'
+  Assert-PortFree $env:REDIS_PORT 'Redis, REDIS_PORT'
+  Assert-PortFree $env:MAIL_PORT 'SMTP do Mailpit, MAIL_PORT'
+  Assert-PortFree $env:MAILPIT_PORT 'Mailpit, MAILPIT_PORT'
+}
 
 Step 'Subindo PostgreSQL, Redis e Mailpit'
 Invoke-Checked { docker compose up -d --wait } 'docker compose up'
@@ -52,13 +92,17 @@ Invoke-Checked { npm run --silent db:seed } 'db:seed'
 
 New-Item -ItemType Directory -Force -Path .dev | Out-Null
 Step 'Iniciando a API (log em .dev\api.log)'
+# A API e a web herdam estas variáveis, que valem mais que os arquivos .env.
+$env:PORT = $ApiPort
+$env:CORS_ORIGINS = $WebUrl
+$env:VITE_API_URL = $ApiUrl
 $api = Start-Process -FilePath 'npm.cmd' -ArgumentList 'run', 'start:dev' -PassThru -WindowStyle Hidden `
   -RedirectStandardOutput .dev\api.log -RedirectStandardError .dev\api.err.log
 
 try {
   $ready = $false
   for ($i = 0; $i -lt 90; $i++) {
-    try { Invoke-WebRequest -Uri 'http://localhost:3000/' -UseBasicParsing -TimeoutSec 2 | Out-Null; $ready = $true; break } catch { }
+    try { Invoke-WebRequest -Uri "$ApiUrl/" -UseBasicParsing -TimeoutSec 2 | Out-Null; $ready = $true; break } catch { }
     if ($api.HasExited) { Get-Content .dev\api.log, .dev\api.err.log -Tail 30 -ErrorAction SilentlyContinue; Fail 'A API parou ao iniciar (veja .dev\api.log).' }
     Start-Sleep -Seconds 2
   }
@@ -66,16 +110,16 @@ try {
 
   Write-Host ''
   Write-Host '  ZenFisio pronto' -ForegroundColor Green
-  Write-Host '    Web:      http://localhost:5173'
-  Write-Host '    API:      http://localhost:3000   (docs em http://localhost:3000/docs)'
-  Write-Host '    E-mails:  http://localhost:8025   (Mailpit)'
+  Write-Host "    Web:      $WebUrl"
+  Write-Host "    API:      $ApiUrl   (docs em $ApiUrl/docs)"
+  Write-Host "    E-mails:  http://localhost:$($env:MAILPIT_PORT)   (Mailpit)"
   Write-Host '    Login:    Matheus / 123           (ou dona@zenfisio.local / zenfisio-demo)'
   Write-Host ''
   Write-Host '  Ctrl+C encerra a web e a API. Para parar o banco: docker compose stop'
   Write-Host ''
 
   Push-Location web
-  try { npm run dev -- --port 5173 --strictPort } finally { Pop-Location }
+  try { npm run dev -- --port $WebPort --strictPort } finally { Pop-Location }
 }
 finally {
   # npm.cmd starts node as a child: end the whole tree.

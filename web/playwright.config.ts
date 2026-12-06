@@ -9,7 +9,7 @@ import { defineConfig, devices } from '@playwright/test';
  * web/), so run `npm run build` in both after changing code. Tests create
  * their own data and can run repeatedly against the same database.
  */
-const API_URL = process.env.E2E_API_URL ?? 'http://localhost:3000';
+const API_URL = process.env.E2E_API_URL ?? 'http://localhost:8040';
 const WEB_URL = 'http://localhost:4173';
 
 export default defineConfig({
@@ -33,6 +33,9 @@ export default defineConfig({
     {
       command: 'node dist/main',
       cwd: '..',
+      // Process env wins over the root .env: the API listens where the tests
+      // look for it and accepts the preview origin, whatever the dev ports are.
+      env: { PORT: new URL(API_URL).port, CORS_ORIGINS: WEB_URL },
       url: `${API_URL}/`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,

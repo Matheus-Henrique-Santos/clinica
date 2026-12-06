@@ -54,7 +54,7 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(1)
   @Max(65535)
-  PORT = 3000;
+  PORT = 8040;
 
   @IsString()
   DATABASE_HOST = 'localhost';
@@ -128,7 +128,7 @@ export class EnvironmentVariables {
   MAIL_FROM = 'noreply@zenfisio.local';
 
   @IsUrl({ require_tld: false })
-  API_URL = 'http://localhost:3000';
+  API_URL = 'http://localhost:8040';
 
   @IsOptional()
   @IsString()

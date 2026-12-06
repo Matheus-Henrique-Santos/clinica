@@ -88,7 +88,18 @@ powershell -ExecutionPolicy Bypass -File .\dev.ps1
 ./dev.sh
 ```
 
-Ao terminar, o script mostra os endereços: web em http://localhost:5173, API em http://localhost:3000 (Swagger em `/docs`) e Mailpit em http://localhost:8025. **Login: `Matheus` / `123`** — usuário de desenvolvimento, dono da clínica de demonstração, criado pelo seed só com `NODE_ENV=development` ou `DEV_SEED_USER=true` (nunca em produção). A tela de login aceita usuário ou e-mail. Ctrl+C encerra a API e a web; `docker compose stop` para o banco.
+Ao terminar, o script mostra os endereços:
+
+| O quê | Onde |
+|---|---|
+| Web | <http://localhost:8041> |
+| API | <http://localhost:8040> (Swagger em `/docs`) |
+| E-mails | <http://localhost:8065> (Mailpit) |
+| Login | **`Matheus`** / **`123`** (ou `dona@zenfisio.local` / `zenfisio-demo`) |
+
+Cada projeto do portfólio tem portas próprias, para rodarem juntos na mesma máquina: Super Gestão 8010 (e-mails 8035), Meus Gastos 8020 (8045), Torque 8030 (8055) e ZenFisio 8040/8041 (8065; PostgreSQL 5440 e Redis 6380, presos a `127.0.0.1`). Para mudar, edite `PORT`, `WEB_PORT`, `MAILPIT_PORT`, `DATABASE_PORT`, `REDIS_PORT` ou `MAIL_PORT` no `.env` — o `docker-compose.yml` lê as mesmas variáveis — e os scripts avisam, antes de subir qualquer coisa, se uma porta já estiver em uso.
+
+**Login: `Matheus` / `123`** — usuário de desenvolvimento, dono da clínica de demonstração, criado pelo seed só com `NODE_ENV=development` ou `DEV_SEED_USER=true` (nunca em produção). A tela de login aceita usuário ou e-mail. Ctrl+C encerra a API e a web; `docker compose stop` para o banco.
 
 ### Passo a passo (sem os scripts)
 
@@ -103,16 +114,16 @@ cp .env.example .env          # valores já batem com o docker-compose.yml
 npm ci
 npm run migration:run         # aplica as migrations
 npm run db:seed               # clínica fictícia de demonstração (idempotente)
-npm run start:dev             # http://localhost:3000
+npm run start:dev             # http://localhost:8040
 
 # Web
 cd web
-cp .env.example .env.local    # VITE_API_URL=http://localhost:3000
+cp .env.example .env.local    # VITE_API_URL=http://localhost:8040
 npm ci
-npm run dev                   # http://localhost:5173
+npm run dev -- --port 8041     # http://localhost:8041 (liberado em CORS_ORIGINS)
 ```
 
-Login de demonstração: `dona@zenfisio.local` / `zenfisio-demo` (também `recepcao@`, `rafael@` e `lia@zenfisio.local`, mesma senha). Os e-mails enviados pela API aparecem no Mailpit em http://localhost:8025. Todos os dados do seed são fictícios. Com `NODE_ENV=production` o seed não cria nada (nem a clínica demo, nem o usuário dev). O login aceita `LOGIN_RATE_LIMIT` tentativas por minuto para o mesmo IP + usuário (padrão 10; depois, 429).
+Login de demonstração: `dona@zenfisio.local` / `zenfisio-demo` (também `recepcao@`, `rafael@` e `lia@zenfisio.local`, mesma senha). Os e-mails enviados pela API aparecem no Mailpit em http://localhost:8065. Todos os dados do seed são fictícios. Com `NODE_ENV=production` o seed não cria nada (nem a clínica demo, nem o usuário dev). O login aceita `LOGIN_RATE_LIMIT` tentativas por minuto para o mesmo IP + usuário (padrão 10; depois, 429).
 
 | Comando | O que faz |
 | --- | --- |
@@ -136,7 +147,7 @@ O CI roda os mesmos comandos em todo push e pull request, em quatro jobs: API (l
 
 ## Principais rotas da API
 
-O contrato completo está em OpenAPI 3: com a API rodando, a Swagger UI fica em [`/docs`](http://localhost:3000/docs) e o JSON em `/docs/openapi.json` (YAML em `/docs/openapi.yaml`). O documento é gerado do próprio código — schemas dos DTOs e das validações pelo plugin do `@nestjs/swagger`, e segurança (`bearer`), respostas 401/403 e papéis exigidos (`x-roles`) lidos dos mesmos guards e do `@Roles` que o Nest aplica —, então rota nova já aparece documentada. Um teste e2e garante que rotas registradas × `paths` batem, que só login, cadastro e `/` são públicos e que toda rota marcada como protegida responde 401 sem token. Fica ligada fora de produção; em produção só com `API_DOCS_ENABLED=true`.
+O contrato completo está em OpenAPI 3: com a API rodando, a Swagger UI fica em [`/docs`](http://localhost:8040/docs) e o JSON em `/docs/openapi.json` (YAML em `/docs/openapi.yaml`). O documento é gerado do próprio código — schemas dos DTOs e das validações pelo plugin do `@nestjs/swagger`, e segurança (`bearer`), respostas 401/403 e papéis exigidos (`x-roles`) lidos dos mesmos guards e do `@Roles` que o Nest aplica —, então rota nova já aparece documentada. Um teste e2e garante que rotas registradas × `paths` batem, que só login, cadastro e `/` são públicos e que toda rota marcada como protegida responde 401 sem token. Fica ligada fora de produção; em produção só com `API_DOCS_ENABLED=true`.
 
 Listas não devolvem o histórico inteiro: pacientes e profissionais vêm em páginas (`?limit=` 1–100, padrão 50, e `?offset=`) com o total no cabeçalho `X-Total-Count` — o corpo continua sendo um array. A busca de pacientes (`/patients/search?q=`) procura no nome completo, CPF e telefone (também só pelos dígitos) e devolve até 20. Agendamentos sempre cobrem uma janela: a pedida em `startDate`/`endDate` (até 62 dias) ou, sem ela, 30 dias antes e depois de agora.
 

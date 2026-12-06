@@ -83,6 +83,54 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  scripts:
+    name: Dev scripts (bash + PowerShell)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax and ShellCheck
+        run: |
+          bash -n dev.sh
+          shellcheck dev.sh
+          pwsh -NoProfile -Command '
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD/dev.ps1", [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { Write-Host $_ }; exit 1 }'
+      - name: Both scripts refuse busy ports, reading them from .env
+        run: |
+          # A fake docker: the scripts must stop before "compose up".
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '%s\n' '#!/bin/sh' \
+            'case "$1 $2" in "compose up") touch "$RUNNER_TEMP/up"; exit 3;; esac' \
+            'exit 0' > "$RUNNER_TEMP/bin/docker"
+          chmod +x "$RUNNER_TEMP/bin/docker"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+
+          expect_refusal() { # porta ocupada, comando...
+            local port=$1; shift
+            python3 -m http.server "$port" --bind 127.0.0.1 > /dev/null 2>&1 &
+            local server=$!
+            sleep 1
+            rm -f "$RUNNER_TEMP/up"
+            if "$@" > out.txt 2>&1; then cat out.txt; kill "$server"; return 1; fi
+            kill "$server"
+            cat out.txt
+            grep -q "porta $port " out.txt
+            test ! -e "$RUNNER_TEMP/up"
+          }
+
+          for script in "./dev.sh" "pwsh -NoProfile -File ./dev.ps1"; do
+            rm -f .env
+            # shellcheck disable=SC2086
+            expect_refusal 8040 $script
+            sed -i 's/^DATABASE_PORT=.*/DATABASE_PORT=5999/' .env
+            # shellcheck disable=SC2086
+            expect_refusal 5999 $script
+          done
+
   browser:
     name: Browser e2e (Playwright)
     runs-on: ubuntu-latest

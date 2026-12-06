@@ -17,7 +17,7 @@ export async function login(page: Page, email: string, password: string = DEMO.p
   await expect(page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), / })).toBeVisible();
 }
 
-const API_URL = process.env.E2E_API_URL ?? 'http://localhost:3000';
+const API_URL = process.env.E2E_API_URL ?? 'http://localhost:8040';
 
 interface Session {
   token: string;
