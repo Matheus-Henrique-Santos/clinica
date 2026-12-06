@@ -533,6 +533,45 @@ describe('Availability (e2e)', () => {
       ]);
     });
 
+    it('labels each listed appointment with the patient name', async () => {
+      const patient = await t
+        .http()
+        .post(`/clinics/${clinic}/patients`)
+        .set(auth(owner))
+        .send({ firstName: 'Lúcia', lastName: 'Rótulo' })
+        .expect(201);
+      const named = await t
+        .http()
+        .post(`/clinics/${clinic}/appointments`)
+        .set(auth(owner))
+        .send({
+          professionalId: solo.id,
+          patientId: (patient.body as { id: string }).id,
+          startTime: '2027-04-08T11:00:00.000Z',
+          endTime: '2027-04-08T12:00:00.000Z',
+        })
+        .expect(201);
+      const pending = await book(
+        solo.id,
+        '2027-04-08T12:00:00.000Z',
+        '2027-04-08T13:00:00.000Z',
+      ).expect(201);
+
+      const listed = await list({
+        professionalId: solo.id,
+        startDate: '2027-04-08T00:00:00.000Z',
+        endDate: '2027-04-09T00:00:00.000Z',
+      }).expect(200);
+
+      const names = new Map(
+        (listed.body as { id: string; patientName: string | null }[]).map(
+          (a) => [a.id, a.patientName],
+        ),
+      );
+      expect(names.get((named.body as { id: string }).id)).toBe('Lúcia Rótulo');
+      expect(names.get((pending.body as { id: string }).id)).toBeNull();
+    });
+
     it('clears the patient of a booking when the agenda sends null', async () => {
       const patient = await t
         .http()

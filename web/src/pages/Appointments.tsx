@@ -40,7 +40,6 @@ import {
 } from '../components/agenda/agendaModel';
 import { useAuth } from '../hooks/useAuth';
 import { appointmentsService } from '../services/appointments.service';
-import { patientsService } from '../services/patients.service';
 import { professionalsService } from '../services/professionals.service';
 import { scheduleService } from '../services/schedule.service';
 import { seriesService } from '../services/series.service';
@@ -152,11 +151,6 @@ export function AppointmentsPage() {
     enabled: !!clinicId && wantsFreeSlots,
   });
 
-  const { data: patients } = useQuery({
-    queryKey: ['patients', clinicId],
-    queryFn: () => patientsService.list(clinicId),
-    enabled: !!clinicId,
-  });
   const { data: professionals } = useQuery({
     queryKey: ['professionals', clinicId],
     queryFn: () => professionalsService.list(clinicId),
@@ -165,11 +159,10 @@ export function AppointmentsPage() {
 
   const lookups = useMemo(
     () => ({
-      patients: new Map((patients ?? []).map((p) => [p.id, p])),
       professionals: new Map((professionals ?? []).map((p) => [p.id, p])),
       colors: professionalColorMap(professionals),
     }),
-    [patients, professionals],
+    [professionals],
   );
 
   const closed = useMemo(() => closedDays(holidays), [holidays]);

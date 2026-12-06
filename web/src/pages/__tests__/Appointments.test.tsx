@@ -32,9 +32,8 @@ beforeEach(() => {
   vi.spyOn(professionalsService, 'list').mockResolvedValue([
     { id: 'pro-1', clinicId: 'clinic-1', firstName: 'Ana', lastName: 'Souza', specialty: 'Pilates', isActive: true },
   ]);
-  vi.spyOn(patientsService, 'list').mockResolvedValue([
-    { id: 'pat-1', clinicId: 'clinic-1', firstName: 'João', lastName: 'Araújo', isActive: true },
-  ]);
+  // The agenda never loads the patient list: names come with each appointment.
+  vi.spyOn(patientsService, 'page').mockRejectedValue(new Error('agenda must not page patients'));
   vi.spyOn(scheduleService, 'holidays').mockResolvedValue([
     { date: todayIso, name: 'Feriado de teste', type: 'municipal', closed: true, source: 'clinic' },
   ]);
@@ -44,6 +43,7 @@ beforeEach(() => {
       clinicId: 'clinic-1',
       professionalId: 'pro-1',
       patientId: 'pat-1',
+      patientName: 'João Araújo',
       startTime: at(9),
       endTime: at(9, 50),
       status: AppointmentStatus.CONFIRMED,
@@ -70,6 +70,7 @@ describe('AppointmentsPage', () => {
     expect(await screen.findByText('João Araújo')).toBeInTheDocument();
     expect(await screen.findByText('Feriado de teste')).toBeInTheDocument();
     expect(screen.queryByText('Contato pendente')).not.toBeInTheDocument();
+    expect(patientsService.page).not.toHaveBeenCalled();
 
     const [, query] = vi.mocked(appointmentsService.list).mock.calls[0];
     const days = (new Date(query!.endDate!).getTime() - new Date(query!.startDate!).getTime()) / 86_400_000;

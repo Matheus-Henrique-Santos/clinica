@@ -72,16 +72,15 @@ export interface AppointmentEventProps {
   professionalName: string;
 }
 
+/** The patient's name comes with each listed appointment (patientName). */
 export interface AgendaLookups {
-  patients: Map<string, Patient>;
   professionals: Map<string, Professional>;
   colors: Map<string, string>;
 }
 
 export function toAppointmentEvent(appointment: Appointment, lookups: AgendaLookups): EventInput {
-  const patient = appointment.patientId ? lookups.patients.get(appointment.patientId) : undefined;
   const professional = lookups.professionals.get(appointment.professionalId);
-  const patientName = appointment.patientId ? personName(patient) || 'Paciente' : 'Contato pendente';
+  const patientName = appointment.patientId ? appointment.patientName || 'Paciente' : 'Contato pendente';
   const extendedProps: AppointmentEventProps = {
     kind: 'appointment',
     appointment,

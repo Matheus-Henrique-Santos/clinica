@@ -96,6 +96,8 @@ export interface Appointment {
   appointmentTypeId?: string | null;
   /** Package of sessions this one belongs to. */
   seriesId?: string | null;
+  /** Filled by the agenda listing; absent on other endpoints. */
+  patientName?: string | null;
   startTime: Date;
   endTime: Date;
   status: AppointmentStatus;

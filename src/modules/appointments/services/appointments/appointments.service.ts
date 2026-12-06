@@ -7,7 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import {
   Appointment,
   AppointmentStatus,
@@ -129,7 +129,42 @@ export class AppointmentsService {
       .andWhere('appointment.startTime < :to', { to })
       .andWhere('appointment.endTime > :from', { from });
 
-    return query.orderBy('appointment.startTime', 'ASC').getMany();
+    const appointments = await query
+      .orderBy('appointment.startTime', 'ASC')
+      .getMany();
+    return this.withPatientNames(clinicId, appointments);
+  }
+
+  /**
+   * Adds `patientName` to each listed appointment with one extra query, so the
+   * agenda never has to load the clinic's whole patient list to label events.
+   */
+  private async withPatientNames(
+    clinicId: string,
+    appointments: Appointment[],
+  ) {
+    const ids = [
+      ...new Set(appointments.map((a) => a.patientId).filter((id) => !!id)),
+    ];
+    const patients = ids.length
+      ? await this.patientsRepository.find({
+          where: { clinicId, id: In(ids) },
+          select: { id: true, firstName: true, lastName: true },
+        })
+      : [];
+    const names = new Map(
+      patients.map((p) => [
+        p.id,
+        [p.firstName, p.lastName].filter(Boolean).join(' '),
+      ]),
+    );
+    return appointments.map((appointment) =>
+      Object.assign(appointment, {
+        patientName: appointment.patientId
+          ? (names.get(appointment.patientId) ?? null)
+          : null,
+      }),
+    );
   }
 
   /**

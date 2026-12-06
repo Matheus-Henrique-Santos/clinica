@@ -32,6 +32,7 @@ const appointment = (status: AppointmentStatus, extra: Partial<Appointment> = {}
   clinicId: 'c',
   professionalId: 'pro-1',
   patientId: 'pat-1',
+  patientName: 'João Araújo',
   startTime: new Date('2027-03-01T12:00:00Z'),
   endTime: new Date('2027-03-01T13:00:00Z'),
   status,
@@ -41,7 +42,6 @@ const appointment = (status: AppointmentStatus, extra: Partial<Appointment> = {}
 });
 
 const lookups = {
-  patients: new Map([[patient.id, patient]]),
   professionals: new Map([['pro-1', professional('pro-1')]]),
   colors: new Map([['pro-1', '#6d28d9']]),
 };

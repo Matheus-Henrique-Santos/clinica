@@ -1,6 +1,6 @@
 import api from './api';
 import type { Patient } from '../types';
-import { fetchAllPages, toPage, type Page } from './pagination';
+import { toPage, type Page } from './pagination';
 
 export interface CreatePatientPayload {
   userId?: string;
@@ -29,11 +29,6 @@ export const patientsService = {
       params: { offset, limit },
     });
     return toPage(response);
-  },
-
-  /** Every active patient, fetched page by page (lookups and pickers). */
-  async list(clinicId: string) {
-    return fetchAllPages((offset, limit) => patientsService.page(clinicId, offset, limit));
   },
 
   async search(clinicId: string, query: string) {
