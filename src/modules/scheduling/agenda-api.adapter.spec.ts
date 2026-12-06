@@ -281,12 +281,12 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
     expect(accepted).not.toBe(refused);
   });
 
-  it('cancels only booked appointments and accepts one already gone', async () => {
+  it('cancels only booked appointments, accepts one already gone and forgets the booking', async () => {
     api.reply('POST /v1/bookings/bk-1/cancel', { status: 404 });
-    const { em } = managerWith({
+    const { manager, em } = managerWith({
       appointments: [
-        { id: 'apt-1', agendaBookingId: 'bk-1' },
-        { id: 'apt-2', agendaBookingId: null },
+        { id: 'apt-1', clinicId: 'clinic-a', agendaBookingId: 'bk-1' },
+        { id: 'apt-2', clinicId: 'clinic-a', agendaBookingId: null },
       ],
     });
 
@@ -294,9 +294,63 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
 
     const [cancel] = api.calls('POST /v1/bookings/bk-1/cancel');
     expect(cancel.headers['idempotency-key']).toBe(
-      'zenfisio:appointment:apt-1:cancel',
+      'zenfisio:booking:bk-1:cancel',
     );
     expect(api.received).toHaveLength(1);
+    // Only while the appointment still holds that booking and is cancelled.
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        id: 'apt-1',
+        clinicId: 'clinic-a',
+        agendaBookingId: 'bk-1',
+        status: 'cancelled',
+      },
+      { agendaBookingId: null },
+    );
+  });
+
+  it('never throws after the commit: a release the service refuses waits for the sweep', async () => {
+    api.reply('POST /v1/bookings/bk-1/cancel', { status: 503 });
+    const { manager, em } = managerWith({
+      appointments: [
+        { id: 'apt-1', clinicId: 'clinic-a', agendaBookingId: 'bk-1' },
+      ],
+    });
+
+    await expect(
+      adapter.release(em, 'clinic-a', ['apt-1']),
+    ).resolves.toBeUndefined();
+    expect(api.calls('POST /v1/bookings/bk-1/cancel')).toHaveLength(3);
+    expect(manager.update).not.toHaveBeenCalled();
+  });
+
+  it('sweeps every cancelled appointment still holding a booking, page by page', async () => {
+    api.reply('POST /v1/bookings/bk-1/cancel', { status: 200 });
+    api.reply('POST /v1/bookings/bk-2/cancel', { status: 503 });
+    api.reply('POST /v1/bookings/bk-3/cancel', { status: 200 });
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      id: `apt-${String(i).padStart(3, '0')}`,
+      clinicId: 'clinic-a',
+      agendaBookingId: i === 0 ? 'bk-1' : i === 1 ? 'bk-2' : null,
+    }));
+    const { manager, em } = managerWith({});
+    manager.find
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce([
+        { id: 'apt-100', clinicId: 'clinic-b', agendaBookingId: 'bk-3' },
+      ]);
+
+    await expect(adapter.sweepReleases(em)).resolves.toBe(2);
+
+    // bk-2 failed: left as it is for the next sweep.
+    expect(manager.update).toHaveBeenCalledTimes(2);
+    expect(manager.find).toHaveBeenCalledTimes(2);
+    const secondQuery = manager.find.mock.calls[1] as [
+      unknown,
+      { where: { id: unknown } },
+    ];
+    expect(JSON.stringify(secondQuery[1].where.id)).toContain('apt-099');
   });
 
   it('reads national holidays per year and keeps only the range', async () => {

@@ -2,6 +2,7 @@ import { createServer, IncomingMessage, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DataSource } from 'typeorm';
 import { AgendaApiAdapter } from '../src/modules/scheduling/agenda-api.adapter';
+import { AgendaReleaseSweeper } from '../src/modules/scheduling/agenda-release.sweeper';
 import { SCHEDULING_PORT } from '../src/modules/scheduling/scheduling.port';
 import { signAgendaWebhook } from '../src/modules/scheduling/webhook-signature';
 import { createTestApp, signUp, TestApp } from './support/test-app';
@@ -29,6 +30,7 @@ describe('Agenda service driver (e2e)', () => {
   let professional: string;
   const received: Received[] = [];
   let refuseNextBooking = false;
+  let failCancels = false;
   let bookings = 0;
 
   const auth = () => ({ Authorization: `Bearer ${owner}` });
@@ -60,6 +62,10 @@ describe('Agenda service driver (e2e)', () => {
           res.statusCode = 201;
           return res.end(JSON.stringify({ id: `bk-${++bookings}` }));
         }
+        if (failCancels && route.endsWith('/cancel')) {
+          res.statusCode = 503;
+          return res.end('{}');
+        }
         res.statusCode = 200;
         res.end('{}');
       });
@@ -74,6 +80,7 @@ describe('Agenda service driver (e2e)', () => {
             url,
             apiKey: 'ag_e2e',
             timeoutMs: 2000,
+            retries: 1,
             retryDelayMs: 1,
           }),
         ),
@@ -217,5 +224,91 @@ describe('Agenda service driver (e2e)', () => {
       .set(auth())
       .expect(200);
     expect((appointment.body as { status: string }).status).toBe('cancelled');
+  });
+
+  const bookingOf = async (
+    id: string,
+  ): Promise<{ agendaBookingId: string | null; status: string }> => {
+    const rows: { agendaBookingId: string | null; status: string }[] =
+      await t.app
+        .get(DataSource)
+        .query(
+          `SELECT "agendaBookingId", status FROM appointments WHERE id = $1`,
+          [id],
+        );
+    return rows[0];
+  };
+
+  const signed = (payload: unknown) => {
+    const body = JSON.stringify(payload);
+    return t
+      .http()
+      .post('/integrations/agenda/webhook')
+      .set('Content-Type', 'application/json')
+      .set(
+        'X-Agenda-Signature',
+        signAgendaWebhook(body, WEBHOOK_SECRET, Math.floor(Date.now() / 1000)),
+      )
+      .send(body);
+  };
+
+  it('forgets the booking once the service reported its cancellation', async () => {
+    expect(await bookingOf(appointmentId)).toEqual({
+      agendaBookingId: null,
+      status: 'cancelled',
+    });
+  });
+
+  it('ignores a cancellation that names another clinic', async () => {
+    const created = await book(
+      '2027-03-04T12:00:00.000Z',
+      '2027-03-04T13:00:00.000Z',
+    ).expect(201);
+    const id = (created.body as { id: string }).id;
+    const { agendaBookingId } = await bookingOf(id);
+
+    await signed({
+      type: 'booking.cancelled',
+      data: { id: agendaBookingId, metadata: { clinic_id: 'another-clinic' } },
+    }).expect(204);
+
+    expect(await bookingOf(id)).toEqual({ agendaBookingId, status: 'pending' });
+  });
+
+  it('cancels here even with the service down, and the sweep releases it there later', async () => {
+    const created = await book(
+      '2027-03-03T12:00:00.000Z',
+      '2027-03-03T13:00:00.000Z',
+    ).expect(201);
+    const id = (created.body as { id: string }).id;
+    const { agendaBookingId } = await bookingOf(id);
+    const cancelRoute = `POST /v1/bookings/${agendaBookingId}/cancel`;
+
+    failCancels = true;
+    await t
+      .http()
+      .delete(`/clinics/${clinic}/appointments/${id}`)
+      .set(auth())
+      .expect(200);
+    // Committed here; the booking is still held there, so its id stays.
+    expect(await bookingOf(id)).toEqual({
+      agendaBookingId,
+      status: 'cancelled',
+    });
+    expect(
+      received.filter((r) => r.route === cancelRoute).length,
+    ).toBeGreaterThan(0);
+
+    failCancels = false;
+    const sweeper = t.app.get(AgendaReleaseSweeper);
+    expect(await sweeper.sweep()).toBe(1);
+    expect(await bookingOf(id)).toEqual({
+      agendaBookingId: null,
+      status: 'cancelled',
+    });
+
+    const calls = received.filter((r) => r.route === cancelRoute).length;
+    expect(await sweeper.sweep()).toBe(0);
+    expect(received.filter((r) => r.route === cancelRoute)).toHaveLength(calls);
   });
 });

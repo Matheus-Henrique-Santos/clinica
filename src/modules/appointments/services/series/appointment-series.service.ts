@@ -201,11 +201,6 @@ export class AppointmentSeriesService {
       async (manager) => {
         const found = await this.following(manager, clinicId, id, dto, now);
         if (found.following.length > 0) {
-          await this.scheduling.release(
-            manager,
-            clinicId,
-            found.following.map((a) => a.id),
-          );
           await manager.update(
             Appointment,
             { id: In(found.following.map((a) => a.id)), clinicId },
@@ -215,6 +210,16 @@ export class AppointmentSeriesService {
         return found;
       },
     );
+
+    // After the commit, so a failure in a later session never leaves the
+    // earlier ones freed in the shared agenda and still booked here.
+    if (following.length > 0) {
+      await this.scheduling.release(
+        this.dataSource.manager,
+        clinicId,
+        following.map((a) => a.id),
+      );
+    }
 
     if (following.length > 0 && series.patientId) {
       await this.notifyCancellation(clinicId, series.patientId, following[0]);

@@ -44,9 +44,22 @@ describe('validateEnvironment', () => {
       SCHEDULING_DRIVER: 'agenda-api',
       AGENDA_API_URL: 'http://agenda:3000',
       AGENDA_API_KEY: 'ag_live_123',
+      AGENDA_WEBHOOK_SECRET: 'whsec_0123456789abcdef',
       AGENDA_API_TIMEOUT_MS: '3000',
     });
     expect(env.AGENDA_API_TIMEOUT_MS).toBe(3000);
+    expect(env.AGENDA_SWEEP_INTERVAL_MS).toBe(60_000);
+  });
+
+  it('refuses the agenda service without the webhook secret', () => {
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        SCHEDULING_DRIVER: 'agenda-api',
+        AGENDA_API_URL: 'http://agenda:3000',
+        AGENDA_API_KEY: 'ag_live_123',
+      }),
+    ).toThrow(/AGENDA_WEBHOOK_SECRET: required/);
   });
 
   it('rejects a short JWT secret in production', () => {

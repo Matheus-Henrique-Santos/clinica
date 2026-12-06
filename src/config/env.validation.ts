@@ -239,6 +239,12 @@ export class EnvironmentVariables {
   @Min(500)
   @Max(30000)
   AGENDA_API_TIMEOUT_MS = 5000;
+
+  /** How often cancellations not yet released in the agenda service are retried. */
+  @IsInt()
+  @Min(5000)
+  @Max(3_600_000)
+  AGENDA_SWEEP_INTERVAL_MS = 60_000;
 }
 
 const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
@@ -259,6 +265,7 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
   'AI_MAX_RETRIES',
   'AI_DAILY_REQUESTS_PER_CLINIC',
   'AGENDA_API_TIMEOUT_MS',
+  'AGENDA_SWEEP_INTERVAL_MS',
 ]);
 
 const DECIMAL_KEYS = new Set<keyof EnvironmentVariables>([
@@ -355,6 +362,17 @@ export function validateEnvironment(
   ) {
     messages.push(
       'AGENDA_API_URL/AGENDA_API_KEY: required when SCHEDULING_DRIVER=agenda-api',
+    );
+  }
+
+  // Without it every webhook is refused, so cancellations made in the shared
+  // agenda would silently never reach this clinic.
+  if (
+    env.SCHEDULING_DRIVER === SchedulingDriverName.AgendaApi &&
+    !env.AGENDA_WEBHOOK_SECRET
+  ) {
+    messages.push(
+      'AGENDA_WEBHOOK_SECRET: required when SCHEDULING_DRIVER=agenda-api',
     );
   }
 

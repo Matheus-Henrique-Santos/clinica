@@ -6,9 +6,12 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
-import { In } from 'typeorm';
+import { In, IsNull, MoreThan, Not } from 'typeorm';
 import { SchedulingDriverName } from '../../config/env.validation';
-import { Appointment } from '../appointments/entities/appointment.entity';
+import {
+  Appointment,
+  AppointmentStatus,
+} from '../appointments/entities/appointment.entity';
 import {
   CalendarDate,
   parseCalendarDate,
@@ -32,6 +35,7 @@ export interface AgendaApiOptions {
 }
 
 const HOLIDAY_CACHE_MS = 12 * 60 * 60 * 1000;
+const SWEEP_PAGE = 100;
 
 type Method = 'GET' | 'POST' | 'PATCH';
 
@@ -209,20 +213,84 @@ export class AgendaApiAdapter implements SchedulingPort {
     appointmentIds: string[],
   ): Promise<void> {
     if (appointmentIds.length === 0) return;
-    const booked = await manager.find(Appointment, {
-      where: { clinicId, id: In(appointmentIds) },
-      select: { id: true, agendaBookingId: true },
-    });
-    for (const appointment of booked) {
-      if (!appointment.agendaBookingId) continue;
-      await this.call(
-        'POST',
-        `/v1/bookings/${encodeURIComponent(appointment.agendaBookingId)}/cancel`,
-        undefined,
-        `zenfisio:appointment:${appointment.id}:cancel`,
-        { notFoundIsOk: true },
+    try {
+      const held = await manager.find(Appointment, {
+        where: {
+          clinicId,
+          id: In(appointmentIds),
+          status: AppointmentStatus.CANCELLED,
+          agendaBookingId: Not(IsNull()),
+        },
+        select: { id: true, clinicId: true, agendaBookingId: true },
+      });
+      await this.releaseBookings(manager, held);
+    } catch (error) {
+      // The cancellation is already committed; the sweep retries it.
+      this.logger.warn(
+        `Could not release cancelled appointments now: ${String(error)}`,
       );
     }
+  }
+
+  async sweepReleases(manager: EntityManager): Promise<number> {
+    let released = 0;
+    let after = '';
+    for (;;) {
+      const page = await manager.find(Appointment, {
+        where: {
+          status: AppointmentStatus.CANCELLED,
+          agendaBookingId: Not(IsNull()),
+          ...(after ? { id: MoreThan(after) } : {}),
+        },
+        select: { id: true, clinicId: true, agendaBookingId: true },
+        order: { id: 'ASC' },
+        take: SWEEP_PAGE,
+      });
+      released += await this.releaseBookings(manager, page);
+      if (page.length < SWEEP_PAGE) return released;
+      after = page[page.length - 1].id;
+    }
+  }
+
+  /**
+   * Cancels each booking in the service, then forgets its id (only if the
+   * appointment still holds that same booking). A failure is logged and left
+   * for the next sweep.
+   */
+  private async releaseBookings(
+    manager: EntityManager,
+    held: Pick<Appointment, 'id' | 'clinicId' | 'agendaBookingId'>[],
+  ): Promise<number> {
+    let released = 0;
+    for (const appointment of held) {
+      const bookingId = appointment.agendaBookingId;
+      if (!bookingId) continue;
+      try {
+        await this.call(
+          'POST',
+          `/v1/bookings/${encodeURIComponent(bookingId)}/cancel`,
+          undefined,
+          `zenfisio:booking:${bookingId}:cancel`,
+          { notFoundIsOk: true },
+        );
+        await manager.update(
+          Appointment,
+          {
+            id: appointment.id,
+            clinicId: appointment.clinicId,
+            agendaBookingId: bookingId,
+            status: AppointmentStatus.CANCELLED,
+          },
+          { agendaBookingId: null },
+        );
+        released += 1;
+      } catch (error) {
+        this.logger.warn(
+          `Could not release booking ${bookingId} of appointment ${appointment.id}: ${String(error)}`,
+        );
+      }
+    }
+    return released;
   }
 
   private async createBooking(

@@ -47,6 +47,14 @@ describe('AppointmentsService', () => {
     reserve: jest.Mock;
     move: jest.Mock;
     release: jest.Mock;
+    sweepReleases: jest.Mock;
+  };
+  /** The data source's own manager, outside any transaction. */
+  const outside = { outside: true };
+  let dataSource: {
+    transaction: jest.Mock;
+    getRepository: jest.Mock;
+    manager: typeof outside;
   };
 
   const slot = {
@@ -97,8 +105,10 @@ describe('AppointmentsService', () => {
       reserve: jest.fn().mockResolvedValue(undefined),
       move: jest.fn().mockResolvedValue(undefined),
       release: jest.fn().mockResolvedValue(undefined),
+      sweepReleases: jest.fn().mockResolvedValue(0),
     };
-    const dataSource = {
+    dataSource = {
+      manager: outside,
       transaction: jest.fn((work: (m: typeof manager) => unknown) =>
         work(manager),
       ),
@@ -426,9 +436,13 @@ describe('AppointmentsService', () => {
     it('frees the slot when the appointment is cancelled, and only then', async () => {
       appointments.findOne.mockResolvedValue(existing());
       await service.delete('apt-1', 'clinic-a');
-      expect(scheduling.release).toHaveBeenCalledWith(manager, 'clinic-a', [
+      // After the commit, with the manager outside the transaction.
+      expect(scheduling.release).toHaveBeenCalledWith(outside, 'clinic-a', [
         'apt-1',
       ]);
+      expect(manager.update.mock.invocationCallOrder[0]).toBeLessThan(
+        scheduling.release.mock.invocationCallOrder[0],
+      );
 
       scheduling.release.mockClear();
       appointments.findOne.mockResolvedValue(existing());
@@ -436,6 +450,20 @@ describe('AppointmentsService', () => {
         'apt-1',
         { status: AppointmentStatus.CONFIRMED },
         'clinic-a',
+      );
+      expect(scheduling.release).not.toHaveBeenCalled();
+    });
+
+    it('never frees the slot in the shared agenda when the cancellation rolls back', async () => {
+      dataSource.transaction.mockImplementationOnce(
+        async (work: (m: typeof manager) => unknown) => {
+          await work(manager);
+          throw new Error('commit failed');
+        },
+      );
+
+      await expect(service.delete('apt-1', 'clinic-a')).rejects.toThrow(
+        'commit failed',
       );
       expect(scheduling.release).not.toHaveBeenCalled();
     });

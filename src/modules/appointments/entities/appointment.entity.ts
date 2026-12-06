@@ -81,7 +81,7 @@ export class Appointment {
   seriesId: string | null;
 
   /** This appointment's booking in the shared agenda service, if used. */
-  @Index()
+  @Index({ unique: true, where: '"agendaBookingId" IS NOT NULL' })
   @Column({ type: 'varchar', length: 100, nullable: true })
   agendaBookingId: string | null;
 

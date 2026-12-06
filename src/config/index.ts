@@ -56,6 +56,7 @@ export interface AppConfig {
     agendaApiKey?: string;
     webhookSecret?: string;
     timeoutMs: number;
+    sweepIntervalMs: number;
   };
   evidence: {
     source: EvidenceSourceName;
@@ -147,6 +148,7 @@ export function appConfig(): AppConfig {
       agendaApiKey: env.AGENDA_API_KEY,
       webhookSecret: env.AGENDA_WEBHOOK_SECRET,
       timeoutMs: env.AGENDA_API_TIMEOUT_MS,
+      sweepIntervalMs: env.AGENDA_SWEEP_INTERVAL_MS,
     },
   };
 

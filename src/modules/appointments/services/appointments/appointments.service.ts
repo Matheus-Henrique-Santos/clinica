@@ -375,15 +375,15 @@ export class AppointmentsService {
    * Status change under the appointment's row lock, read inside the
    * transaction: a move that commits meanwhile is neither overwritten (only
    * the status column is written) nor judged against a stale status. A
-   * cancellation also frees the agenda slot.
+   * cancellation frees the slot in the shared agenda after the commit.
    */
-  private transitionStatus(
+  private async transitionStatus(
     id: string,
     clinicId: string,
     next: AppointmentStatus,
     check: (current: AppointmentStatus) => 'unchanged' | void,
   ): Promise<{ appointment: Appointment }> {
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const current = await manager.findOne(Appointment, {
         where: { id, clinicId },
         lock: { mode: 'pessimistic_write' },
@@ -392,14 +392,17 @@ export class AppointmentsService {
         throw new NotFoundException('Agendamento não encontrado');
       }
       if (check(current.status) === 'unchanged') {
-        return { appointment: current };
-      }
-      if (next === AppointmentStatus.CANCELLED) {
-        await this.scheduling.release(manager, clinicId, [id]);
+        return { appointment: current, changed: false };
       }
       await manager.update(Appointment, { id, clinicId }, { status: next });
-      return { appointment: { ...current, status: next } };
+      return { appointment: { ...current, status: next }, changed: true };
     });
+    // Only once the cancellation is committed: a rollback must never leave
+    // the slot freed in the shared agenda and still taken here.
+    if (result.changed && next === AppointmentStatus.CANCELLED) {
+      await this.scheduling.release(this.dataSource.manager, clinicId, [id]);
+    }
+    return { appointment: result.appointment };
   }
 
   /**

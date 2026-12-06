@@ -6,22 +6,22 @@ Sistema de gestão para clínicas de fisioterapia: agenda interativa com feriado
 
 Todas as etapas planejadas estão entregues — veja o [ROADMAP](ROADMAP.md).
 
-| Painel do dia | Agenda |
-| --- | --- |
+| Painel do dia                                                                                                | Agenda                                                                                       |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | ![Painel do dia com agenda, indicadores, próximos 7 dias e evoluções pendentes](docs/screenshots/painel.png) | ![Agenda semanal com atendimentos lado a lado por profissional](docs/screenshots/agenda.png) |
-| **Prontuário** | **Modo escuro (visão do profissional)** |
-| ![Prontuário com evoluções SOAP assinadas](docs/screenshots/prontuario.png) | ![Painel no modo escuro](docs/screenshots/painel-escuro.png) |
+| **Prontuário**                                                                                               | **Modo escuro (visão do profissional)**                                                      |
+| ![Prontuário com evoluções SOAP assinadas](docs/screenshots/prontuario.png)                                  | ![Painel no modo escuro](docs/screenshots/painel-escuro.png)                                 |
 
 As capturas saem da clínica de demonstração (dados fictícios) e são geradas pelo próprio Playwright: `cd web && npm run screenshots`.
 
 ## Stack
 
-| Camada | Tecnologias |
-| --- | --- |
-| API | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, CASL, Bull (Redis), Nodemailer, ExcelJS, PDFKit |
-| Web | React 19, Vite, Tailwind CSS 4 (tokens próprios), Radix Dialog, FullCalendar 6 (plugins MIT), TanStack Query, Zustand, React Hook Form + Zod, React Router |
-| Qualidade | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, Vitest + Testing Library + axe-core, Playwright (navegador contra a stack real), GitHub Actions |
-| Infra local | Docker Compose: PostgreSQL 16 + pgvector, Redis, Mailpit |
+| Camada      | Tecnologias                                                                                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API         | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, CASL, Bull (Redis), Nodemailer, ExcelJS, PDFKit                                                                   |
+| Web         | React 19, Vite, Tailwind CSS 4 (tokens próprios), Radix Dialog, FullCalendar 6 (plugins MIT), TanStack Query, Zustand, React Hook Form + Zod, React Router                      |
+| Qualidade   | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, Vitest + Testing Library + axe-core, Playwright (navegador contra a stack real), GitHub Actions |
+| Infra local | Docker Compose: PostgreSQL 16 + pgvector, Redis, Mailpit                                                                                                                        |
 
 ## Arquitetura
 
@@ -37,19 +37,19 @@ flowchart LR
 
 A API é organizada por módulos de domínio em `src/modules`:
 
-| Módulo | Responsabilidade |
-| --- | --- |
-| `auth` | Cadastro, login, JWT e regras de permissão (CASL) |
-| `clinics` | Clínica e dono; quem cria a clínica vira `clinic_owner` |
-| `professionals` / `patients` | Cadastros vinculados à clínica, com conta de acesso opcional |
-| `appointments` | Agenda: marcação, remarcação, conflito de sala e transições de status |
-| `availability` | Jornada semanal, ausências, tipos de atendimento, capacidade simultânea e busca dos próximos horários livres |
-| `evolution` | Prontuário: evoluções por paciente e por atendimento |
-| `holidays` | Calendário de feriados nacionais (calculados localmente a partir da Páscoa), feriados locais e bloqueios da clínica |
-| `notifications` | Fila Bull com confirmação, cancelamento e lembrete 24 h antes |
-| `reports` | Relatórios de agenda (toda a equipe), financeiro e por profissional (só o dono) em Excel/PDF |
-| `dashboard` | Resumo do dia: agenda, indicadores, próximos 7 dias, faltas e evoluções pendentes |
-| `ai` | Gateway de IA (assistente SOAP, embasamento no PubMed, conversa sobre o paciente com pgvector) e registro de uso/custo |
+| Módulo                       | Responsabilidade                                                                                                       |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `auth`                       | Cadastro, login, JWT e regras de permissão (CASL)                                                                      |
+| `clinics`                    | Clínica e dono; quem cria a clínica vira `clinic_owner`                                                                |
+| `professionals` / `patients` | Cadastros vinculados à clínica, com conta de acesso opcional                                                           |
+| `appointments`               | Agenda: marcação, remarcação, conflito de sala e transições de status                                                  |
+| `availability`               | Jornada semanal, ausências, tipos de atendimento, capacidade simultânea e busca dos próximos horários livres           |
+| `evolution`                  | Prontuário: evoluções por paciente e por atendimento                                                                   |
+| `holidays`                   | Calendário de feriados nacionais (calculados localmente a partir da Páscoa), feriados locais e bloqueios da clínica    |
+| `notifications`              | Fila Bull com confirmação, cancelamento e lembrete 24 h antes                                                          |
+| `reports`                    | Relatórios de agenda (toda a equipe), financeiro e por profissional (só o dono) em Excel/PDF                           |
+| `dashboard`                  | Resumo do dia: agenda, indicadores, próximos 7 dias, faltas e evoluções pendentes                                      |
+| `ai`                         | Gateway de IA (assistente SOAP, embasamento no PubMed, conversa sobre o paciente com pgvector) e registro de uso/custo |
 
 Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuthGuard` + `ClinicMembershipGuard`, que recusa (403) qualquer `clinicId` diferente do vínculo do usuário. As consultas dos serviços também filtram por `clinicId`, então um id de outra clínica responde 404. A clínica nunca vem do corpo da requisição (campo extra → 400), e todo id referenciado no corpo — profissional, paciente, agendamento — é conferido pelo `ClinicReferences` contra a clínica da rota (422 se for de outra). Os papéis e o que cada um pode fazer estão em [docs/permissoes.md](docs/permissoes.md).
 
@@ -72,7 +72,7 @@ Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuth
 - **Evidência só com fonte verificável.** O painel de embasamento transforma a pergunta (ou a evolução, já mascarada) em termos do PubMed, busca por relevância nas E-utilities do NCBI (gratuitas, sem dependência extra) e pede um resumo que só pode usar os artigos retornados. O servidor confere cada citação: PMID que não veio da busca é removido e ponto sem fonte é descartado, então a IA não consegue "inventar" referência. Cada ponto leva ao artigo no PubMed.
 - **Conversa com o prontuário, não com a internet.** Cada evolução, avaliação, adendo e um resumo da agenda viram trechos com embedding em `patient_record_chunks` (pgvector, 256 dimensões), recalculados só quando o texto muda. Por padrão os embeddings são locais (feature hashing, nada sai do servidor); um modelo semântico OpenAI-compatível pode substituí-los recebendo texto mascarado. A pergunta busca os trechos mais próximos e os mais recentes, a IA responde só com eles e o servidor mantém apenas citações `[n]` que apontam para trechos reais, com origem e data. Cada profissional tem sua conversa por paciente, restrita a quem o atende, e cada pergunta entra na trilha de acesso.
 - **Painel do dia em poucas consultas agregadas.** `GET /dashboard` monta a agenda do dia (com nomes, via join), os totais por status, os próximos 7 dias, a taxa de faltas de 30 dias e as sessões realizadas nos últimos 14 dias sem evolução assinada (rascunho conta como pendente) — sem consulta por linha. O "dia" é o da clínica (`timeZone`), não o do servidor nem o UTC: às 21:00 em São Paulo ainda é hoje. O profissional vê só a própria agenda; a recepção não recebe a lista de evoluções pendentes. Cada pendência abre o prontuário já no editor daquele atendimento.
-- **Agenda atrás de uma porta.** Marcar, remarcar e cancelar (avulso ou pacote) avisam um `SchedulingPort` na mesma transação, depois das regras da clínica e sob o mesmo lock; os feriados nacionais também vêm dele. Com `SCHEDULING_DRIVER=local` (padrão) a agenda é só este banco e nada muda. Com `agenda-api`, cada mudança é confirmada no serviço de agenda compartilhado (o mesmo usado por outros sistemas): o profissional vira um recurso lá, a reserva usa o id do atendimento como `Idempotency-Key` (retry após timeout não duplica), 409 do serviço vira 409 aqui e desfaz a transação, falha de rede vira 503 e o que já tinha sido reservado na mesma operação é liberado. Cancelamentos feitos no serviço chegam por webhook em `POST /integrations/agenda/webhook`, assinado com HMAC-SHA256 (`X-Agenda-Signature: t=…,v1=…`, janela de 5 min) e aplicados uma única vez.
+- **Agenda atrás de uma porta.** Marcar e remarcar (avulso ou pacote) avisam um `SchedulingPort` na mesma transação, depois das regras da clínica e sob o mesmo lock; cancelar avisa só depois do commit (um rollback nunca libera lá fora um horário que segue ocupado aqui) e, se o serviço estiver fora, uma varredura periódica refaz a liberação até ele confirmar; os feriados nacionais também vêm dele. Com `SCHEDULING_DRIVER=local` (padrão) a agenda é só este banco e nada muda. Com `agenda-api`, cada mudança é confirmada no serviço de agenda compartilhado (o mesmo usado por outros sistemas): o profissional vira um recurso lá, a reserva usa o id do atendimento como `Idempotency-Key` (retry após timeout não duplica), 409 do serviço vira 409 aqui e desfaz a transação, falha de rede vira 503 e o que já tinha sido reservado na mesma operação é liberado. Cancelamentos feitos no serviço chegam por webhook em `POST /integrations/agenda/webhook`, assinado com HMAC-SHA256 (`X-Agenda-Signature: t=…,v1=…`, janela de 5 min; `AGENDA_WEBHOOK_SECRET` obrigatório com esse driver), conferidos contra a clínica dona da reserva e aplicados uma única vez.
 - **Notificação não derruba a operação.** Falha ao enfileirar e-mail é registrada, e a mudança de status continua valendo.
 
 ## Rodar localmente
@@ -91,12 +91,12 @@ powershell -ExecutionPolicy Bypass -File .\dev.ps1
 
 Ao terminar, o script mostra os endereços:
 
-| O quê | Onde |
-|---|---|
-| Web | <http://localhost:8041> |
-| API | <http://localhost:8040> (Swagger em `/docs`) |
-| E-mails | <http://localhost:8065> (Mailpit) |
-| Login | **`Matheus`** / **`123`** (ou `dona@zenfisio.local` / `zenfisio-demo`) |
+| O quê   | Onde                                                                   |
+| ------- | ---------------------------------------------------------------------- |
+| Web     | <http://localhost:8041>                                                |
+| API     | <http://localhost:8040> (Swagger em `/docs`)                           |
+| E-mails | <http://localhost:8065> (Mailpit)                                      |
+| Login   | **`Matheus`** / **`123`** (ou `dona@zenfisio.local` / `zenfisio-demo`) |
 
 Outros comandos: `./dev.sh status` (containers e se a API e a web respondem), `./dev.sh down` (para o Docker; o banco é mantido), `./dev.sh logs [api|postgres|redis|mailpit]` e `./dev.sh reset` (apaga o banco e recria os dados de demonstração; pede confirmação). No Windows: `.\dev.ps1 -Acao Status`, `-Acao Down`, `-Acao Logs [-Servico api]` e `-Acao Reset [-Sim]`. No WSL, mantenha o projeto dentro do Linux (ex.: `~/projetos`), não em `/mnt/c` — o script avisa, porque npm e Docker ficam bem mais lentos lá.
 
@@ -128,12 +128,12 @@ npm run dev -- --port 8041     # http://localhost:8041 (liberado em CORS_ORIGINS
 
 Login de demonstração: `dona@zenfisio.local` / `zenfisio-demo` (também `recepcao@`, `rafael@` e `lia@zenfisio.local`, mesma senha). Os e-mails enviados pela API aparecem no Mailpit em http://localhost:8065. Todos os dados do seed são fictícios. Com `NODE_ENV=production` o seed não cria nada (nem a clínica demo, nem o usuário dev). O login aceita `LOGIN_RATE_LIMIT` tentativas por minuto para o mesmo IP + usuário (padrão 10; depois, 429).
 
-| Comando | O que faz |
-| --- | --- |
-| `npm run migration:generate src/database/migrations/Nome` | Gera migration a partir das entidades |
-| `npm run migration:run` / `migration:revert` | Aplica / desfaz a última migration |
-| `npm run migration:check` | Falha se houver mudança de entidade sem migration |
-| `npm run db:seed` | Cria a clínica de demonstração (e o usuário Matheus / 123 fora de produção) |
+| Comando                                                   | O que faz                                                                   |
+| --------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `npm run migration:generate src/database/migrations/Nome` | Gera migration a partir das entidades                                       |
+| `npm run migration:run` / `migration:revert`              | Aplica / desfaz a última migration                                          |
+| `npm run migration:check`                                 | Falha se houver mudança de entidade sem migration                           |
+| `npm run db:seed`                                         | Cria a clínica de demonstração (e o usuário Matheus / 123 fora de produção) |
 
 ## Qualidade
 
@@ -154,28 +154,28 @@ O contrato completo está em OpenAPI 3: com a API rodando, a Swagger UI fica em 
 
 Listas não devolvem o histórico inteiro: pacientes e profissionais vêm em páginas (`?limit=` 1–100, padrão 50, e `?offset=`) com o total no cabeçalho `X-Total-Count` — o corpo continua sendo um array. A busca de pacientes (`/patients/search?q=`) procura no nome completo, CPF e telefone (também só pelos dígitos) e devolve até 20. Agendamentos sempre cobrem uma janela: a pedida em `startDate`/`endDate` (até 62 dias) ou, sem ela, 30 dias antes e depois de agora.
 
-| Método | Rota | Descrição |
-| --- | --- | --- |
-| POST | `/auth/register`, `/auth/login` | Cadastro e login (retorna `access_token`) |
-| GET | `/auth/profile` | Usuário autenticado |
-| POST/GET/PUT/DELETE | `/clinics`, `/clinics/:id` | Clínicas do dono |
-| CRUD | `/clinics/:clinicId/patients` | Pacientes (`/search` para busca) |
-| CRUD | `/clinics/:clinicId/professionals` | Profissionais |
-| CRUD | `/clinics/:clinicId/appointments` | Agenda; listagem por janela `startDate`/`endDate` (ISO com fuso, até 62 dias, devolve o que intercepta a janela); `PUT /:id/status` muda status; com `appointmentTypeId` o término é calculado. Dia fechado, fora da jornada ou ausência → 422; sem vaga → 409 |
-| GET | `/clinics/:clinicId/availability?professionalId=…&from=AAAA-MM-DD&days=…&appointmentTypeId=…` | Próximos horários livres (até 60 dias) com `remaining` por horário; pula feriados, bloqueios, ausências e horários lotados |
-| POST | `/clinics/:clinicId/appointment-series/preview`, `/appointment-series` | Prévia e marcação de pacote (`weekdays`, `startTime`, `sessions`, `expectedStarts` da prévia); `POST /:id/cancel` e `/:id/reschedule` alteram a sessão indicada e as seguintes |
-| POST/GET/PUT/DELETE | `/clinics/:clinicId/evolutions`, `/clinics/:clinicId/assessments` | Prontuário: rascunho do autor; `POST /:id/sign` assina (imutável), `POST /:id/addenda` acrescenta adendo |
-| GET | `/clinics/:clinicId/patients/:patientId/record` | Prontuário completo com adendos e checagem de integridade; `/access-log` (dono) mostra quem acessou |
-| GET/POST | `/clinics/:clinicId/patients/:patientId/chat` | Conversa do profissional sobre o paciente, com citações do prontuário |
-| POST | `/clinics/:clinicId/ai/evidence` | Busca no PubMed + resumo que cita só os PMIDs retornados |
-| POST | `/clinics/:clinicId/ai/record-assist` | Assistente do prontuário (`correct`, `soap`, `suggest`); `GET /ai/usage` (dono) mostra uso e custo, `GET /ai/status` diz se a IA está ativa |
-| GET/POST/PUT | `/clinics/:clinicId/appointment-types` | Tipos de atendimento com duração (escrita: dono e recepção; desativar em vez de apagar) |
-| GET/POST/DELETE | `/clinics/:clinicId/professionals/:id/time-off` | Férias e ausências; o POST informa quantos atendimentos ativos caem no período |
-| GET | `/clinics/:clinicId/holidays?from=AAAA-MM-DD&to=AAAA-MM-DD` | Feriados e bloqueios dia a dia com `closed` (até 400 dias por consulta) |
-| CRUD | `/clinics/:clinicId/holidays/custom` | Feriados estaduais/municipais e bloqueios da clínica (escrita: dono e recepção) |
-| CRUD | `/clinics/:clinicId/evolutions` | Evoluções; filtros por paciente e por atendimento |
-| GET | `/clinics/:clinicId/reports/{appointments,financial,professionals}/{excel,pdf}?startDate=AAAA-MM-DD&endDate=AAAA-MM-DD` | Relatórios (período de até 366 dias, datas inclusivas; 400 se inválido) |
-| GET | `/clinics/:clinicId/dashboard?date=AAAA-MM-DD` | Resumo do dia no fuso da clínica (padrão: hoje); profissional vê só a própria agenda |
+| Método              | Rota                                                                                                                    | Descrição                                                                                                                                                                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST                | `/auth/register`, `/auth/login`                                                                                         | Cadastro e login (retorna `access_token`)                                                                                                                                                                                                                      |
+| GET                 | `/auth/profile`                                                                                                         | Usuário autenticado                                                                                                                                                                                                                                            |
+| POST/GET/PUT/DELETE | `/clinics`, `/clinics/:id`                                                                                              | Clínicas do dono                                                                                                                                                                                                                                               |
+| CRUD                | `/clinics/:clinicId/patients`                                                                                           | Pacientes (`/search` para busca)                                                                                                                                                                                                                               |
+| CRUD                | `/clinics/:clinicId/professionals`                                                                                      | Profissionais                                                                                                                                                                                                                                                  |
+| CRUD                | `/clinics/:clinicId/appointments`                                                                                       | Agenda; listagem por janela `startDate`/`endDate` (ISO com fuso, até 62 dias, devolve o que intercepta a janela); `PUT /:id/status` muda status; com `appointmentTypeId` o término é calculado. Dia fechado, fora da jornada ou ausência → 422; sem vaga → 409 |
+| GET                 | `/clinics/:clinicId/availability?professionalId=…&from=AAAA-MM-DD&days=…&appointmentTypeId=…`                           | Próximos horários livres (até 60 dias) com `remaining` por horário; pula feriados, bloqueios, ausências e horários lotados                                                                                                                                     |
+| POST                | `/clinics/:clinicId/appointment-series/preview`, `/appointment-series`                                                  | Prévia e marcação de pacote (`weekdays`, `startTime`, `sessions`, `expectedStarts` da prévia); `POST /:id/cancel` e `/:id/reschedule` alteram a sessão indicada e as seguintes                                                                                 |
+| POST/GET/PUT/DELETE | `/clinics/:clinicId/evolutions`, `/clinics/:clinicId/assessments`                                                       | Prontuário: rascunho do autor; `POST /:id/sign` assina (imutável), `POST /:id/addenda` acrescenta adendo                                                                                                                                                       |
+| GET                 | `/clinics/:clinicId/patients/:patientId/record`                                                                         | Prontuário completo com adendos e checagem de integridade; `/access-log` (dono) mostra quem acessou                                                                                                                                                            |
+| GET/POST            | `/clinics/:clinicId/patients/:patientId/chat`                                                                           | Conversa do profissional sobre o paciente, com citações do prontuário                                                                                                                                                                                          |
+| POST                | `/clinics/:clinicId/ai/evidence`                                                                                        | Busca no PubMed + resumo que cita só os PMIDs retornados                                                                                                                                                                                                       |
+| POST                | `/clinics/:clinicId/ai/record-assist`                                                                                   | Assistente do prontuário (`correct`, `soap`, `suggest`); `GET /ai/usage` (dono) mostra uso e custo, `GET /ai/status` diz se a IA está ativa                                                                                                                    |
+| GET/POST/PUT        | `/clinics/:clinicId/appointment-types`                                                                                  | Tipos de atendimento com duração (escrita: dono e recepção; desativar em vez de apagar)                                                                                                                                                                        |
+| GET/POST/DELETE     | `/clinics/:clinicId/professionals/:id/time-off`                                                                         | Férias e ausências; o POST informa quantos atendimentos ativos caem no período                                                                                                                                                                                 |
+| GET                 | `/clinics/:clinicId/holidays?from=AAAA-MM-DD&to=AAAA-MM-DD`                                                             | Feriados e bloqueios dia a dia com `closed` (até 400 dias por consulta)                                                                                                                                                                                        |
+| CRUD                | `/clinics/:clinicId/holidays/custom`                                                                                    | Feriados estaduais/municipais e bloqueios da clínica (escrita: dono e recepção)                                                                                                                                                                                |
+| CRUD                | `/clinics/:clinicId/evolutions`                                                                                         | Evoluções; filtros por paciente e por atendimento                                                                                                                                                                                                              |
+| GET                 | `/clinics/:clinicId/reports/{appointments,financial,professionals}/{excel,pdf}?startDate=AAAA-MM-DD&endDate=AAAA-MM-DD` | Relatórios (período de até 366 dias, datas inclusivas; 400 se inválido)                                                                                                                                                                                        |
+| GET                 | `/clinics/:clinicId/dashboard?date=AAAA-MM-DD`                                                                          | Resumo do dia no fuso da clínica (padrão: hoje); profissional vê só a própria agenda                                                                                                                                                                           |
 
 ## Licença
 

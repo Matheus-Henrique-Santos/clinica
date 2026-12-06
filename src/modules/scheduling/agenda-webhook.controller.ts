@@ -3,6 +3,7 @@ import {
   Headers,
   HttpCode,
   Inject,
+  Logger,
   NotFoundException,
   Post,
   Req,
@@ -31,7 +32,7 @@ import { verifyAgendaWebhook } from './webhook-signature';
 
 interface AgendaEvent {
   type?: unknown;
-  data?: { id?: unknown };
+  data?: { id?: unknown; metadata?: { clinic_id?: unknown } };
 }
 
 /**
@@ -42,6 +43,8 @@ interface AgendaEvent {
 @ApiTags('Integrações')
 @Controller('integrations/agenda')
 export class AgendaWebhookController {
+  private readonly logger = new Logger(AgendaWebhookController.name);
+
   constructor(
     @Inject(SCHEDULING_PORT) private readonly scheduling: SchedulingPort,
     private readonly dataSource: DataSource,
@@ -86,18 +89,31 @@ export class AgendaWebhookController {
     const bookingId = event.data?.id;
     if (typeof bookingId !== 'string' || bookingId === '') return;
 
+    const clinicId = event.data?.metadata?.clinic_id;
+
     await this.dataSource.transaction(async (manager) => {
       const appointment = await manager.findOne(Appointment, {
         where: { agendaBookingId: bookingId },
         lock: { mode: 'pessimistic_write' },
       });
-      if (appointment && ACTIVE_STATUSES.includes(appointment.status)) {
-        await manager.update(
-          Appointment,
-          { id: appointment.id, clinicId: appointment.clinicId },
-          { status: AppointmentStatus.CANCELLED },
+      if (!appointment) return;
+      // The booking was made with this clinic's id in its metadata; an event
+      // naming another clinic is not about this appointment.
+      if (clinicId !== undefined && clinicId !== appointment.clinicId) {
+        this.logger.warn(
+          `Ignored booking.cancelled for ${bookingId}: clinic does not match`,
         );
+        return;
       }
+      // Already cancelled there: nothing left to release, so the booking id
+      // is dropped and the release sweep leaves it alone.
+      await manager.update(
+        Appointment,
+        { id: appointment.id, clinicId: appointment.clinicId },
+        ACTIVE_STATUSES.includes(appointment.status)
+          ? { status: AppointmentStatus.CANCELLED, agendaBookingId: null }
+          : { agendaBookingId: null },
+      );
     });
   }
 }

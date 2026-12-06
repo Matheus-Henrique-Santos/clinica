@@ -18,7 +18,8 @@ export interface AgendaSlot {
  * Where the agenda is kept beyond this database. The clinic's own rules
  * (working hours, time off, closed days, capacity, rooms) are always checked
  * here first, under the professional's agenda lock; the port is then told
- * about the change, inside the same transaction, and may refuse it.
+ * about new and moved appointments inside the same transaction, and may
+ * refuse them. Cancellations reach it only after the commit.
  *
  * - `local`: this database is the whole agenda; every call but the holiday
  *   lookup is a no-op.
@@ -49,10 +50,22 @@ export interface SchedulingPort {
     slots: AgendaSlot[],
   ): Promise<void>;
 
-  /** Appointments that no longer hold a place (cancelled). */
+  /**
+   * Cancelled appointments, called only AFTER the cancellation is committed
+   * (with a manager outside that transaction), so a rollback never frees a
+   * slot that is still taken here. Never throws: what cannot be released now
+   * keeps its booking id and is picked up by {@link sweepReleases}.
+   */
   release(
     manager: EntityManager,
     clinicId: string,
     appointmentIds: string[],
   ): Promise<void>;
+
+  /**
+   * Releases every cancelled appointment that still holds a booking in the
+   * shared agenda (a release that failed after the commit). Idempotent;
+   * returns how many were released.
+   */
+  sweepReleases(manager: EntityManager): Promise<number>;
 }
