@@ -20,6 +20,15 @@ import {
   pageOptions,
 } from '../../../../shared/pagination/page.query';
 
+const ACCENTED = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+const PLAIN = 'aaaaaeeeeiiiiooooouuuucn';
+
+/** Same folding as the SQL translate() above, for the search text. */
+export function foldAccents(text: string): string {
+  const map = new Map([...ACCENTED].map((c, i) => [c, PLAIN[i]]));
+  return [...text.toLowerCase()].map((c) => map.get(c) ?? c).join('');
+}
+
 @Injectable()
 export class PatientsService {
   constructor(
@@ -150,8 +159,10 @@ export class PatientsService {
       .where('patient.clinicId = :clinicId', { clinicId })
       .andWhere('patient.isActive = true');
 
+    // Accent- and case-insensitive name match without the unaccent extension:
+    // both sides are lower-cased and folded with the same character map.
     const conditions = [
-      "CONCAT_WS(' ', patient.firstName, patient.lastName) ILIKE :text",
+      `translate(lower(CONCAT_WS(' ', patient.firstName, patient.lastName)), '${ACCENTED}', '${PLAIN}') LIKE :folded`,
       'patient.cpf ILIKE :text',
       'patient.phone ILIKE :text',
     ];
@@ -165,6 +176,7 @@ export class PatientsService {
     return qb
       .andWhere(`(${conditions.join(' OR ')})`, {
         text: likePattern(text),
+        folded: likePattern(foldAccents(text)),
         digits: likePattern(digits),
       })
       .orderBy('patient.firstName', 'ASC')

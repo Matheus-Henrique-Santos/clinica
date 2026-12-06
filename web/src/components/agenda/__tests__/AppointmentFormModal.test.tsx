@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppointmentFormModal } from '../../appointments/AppointmentFormModal';
@@ -31,7 +31,10 @@ function renderForm(props: Partial<React.ComponentProps<typeof AppointmentFormMo
 }
 
 beforeEach(() => {
-  vi.spyOn(patientsService, 'list').mockResolvedValue(patients);
+  vi.spyOn(patientsService, 'search').mockImplementation(async (_clinic, q) =>
+    patients.filter((p) => `${p.firstName} ${p.lastName}`.toLowerCase().includes(q.toLowerCase())),
+  );
+  vi.spyOn(patientsService, 'getById').mockImplementation(async (_clinic, id) => patients.find((p) => p.id === id)!);
   vi.spyOn(professionalsService, 'list').mockResolvedValue(professionals);
   vi.spyOn(scheduleService, 'appointmentTypes').mockResolvedValue([
     { id: 'type-1', clinicId: 'c', name: 'Pilates em grupo', durationMinutes: 45, isActive: true },
@@ -136,7 +139,7 @@ describe('AppointmentFormModal', () => {
     expect(duration).not.toHaveAttribute('readonly');
 
     await screen.findByRole('option', { name: 'Pilates em grupo' });
-    expect(screen.getByRole('combobox', { name: 'Paciente' })).toHaveValue('João Araújo');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Paciente' })).toHaveValue('João Araújo'));
     await userEvent.click(screen.getByRole('button', { name: 'Limpar' }));
     await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
 

@@ -15,7 +15,6 @@ import { FreeSlotPicker } from '../agenda/FreeSlotPicker';
 import { SeriesPanel } from '../agenda/SeriesPanel';
 import { apiErrorMessage, localDate, localTime, personName } from '../agenda/agendaModel';
 import { appointmentsService } from '../../services/appointments.service';
-import { patientsService } from '../../services/patients.service';
 import { professionalsService } from '../../services/professionals.service';
 import { scheduleService } from '../../services/schedule.service';
 import { seriesService, type SeriesRule } from '../../services/series.service';
@@ -89,11 +88,6 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
   const [sessions, setSessions] = useState(10);
   const queryClient = useQueryClient();
 
-  const { data: patients = [] } = useQuery({
-    queryKey: ['patients', clinicId],
-    queryFn: () => patientsService.list(clinicId),
-    enabled: !!clinicId && open,
-  });
   const { data: professionals = [] } = useQuery({
     queryKey: ['professionals', clinicId],
     queryFn: () => professionalsService.list(clinicId),
@@ -252,7 +246,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
         )}
 
         <Field label="Paciente" hint="Deixe em branco para reservar o horário de um contato ainda sem cadastro.">
-          <PatientPicker id="patientId" patients={patients} value={patientField.value} onChange={patientField.onChange} />
+          <PatientPicker id="patientId" clinicId={clinicId} value={patientField.value} onChange={patientField.onChange} />
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">

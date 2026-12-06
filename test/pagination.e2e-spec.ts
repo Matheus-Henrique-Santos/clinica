@@ -43,7 +43,7 @@ describe('Paged listings (e2e)', () => {
         .set(auth())
         .send({
           firstName: `P${String(i).padStart(3, '0')}`,
-          lastName: 'Teste',
+          lastName: i === 9 ? 'Conceição Teste' : 'Teste',
           cpf: i === 7 ? '123.456.789-09' : undefined,
           phone: i === 8 ? '(11) 98888-7777' : undefined,
         })
@@ -167,6 +167,11 @@ describe('Paged listings (e2e)', () => {
       expect(await search('12345678909')).toEqual(['P007']);
       expect(await search('98888-7777')).toEqual(['P008']);
       expect(await search('988887777')).toEqual(['P008']);
+    });
+
+    it('ignores accents and case in the name', async () => {
+      expect(await search('conceicao')).toEqual(['P009']);
+      expect(await search('CONCEIÇÃO teste')).toEqual(['P009']);
     });
 
     it('takes wildcards literally and caps results at 20', async () => {

@@ -42,7 +42,7 @@ function renderForm() {
 }
 
 beforeEach(() => {
-  vi.spyOn(patientsService, 'list').mockResolvedValue([]);
+  vi.spyOn(patientsService, 'search').mockResolvedValue([]);
   vi.spyOn(professionalsService, 'list').mockResolvedValue([
     { id: 'pro-1', clinicId: 'c', firstName: 'Ana', lastName: 'Souza', specialty: 'Pilates', isActive: true },
   ]);
