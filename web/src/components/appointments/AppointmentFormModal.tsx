@@ -20,6 +20,7 @@ import { scheduleService } from '../../services/schedule.service';
 import { seriesService, type SeriesRule } from '../../services/series.service';
 import { toast } from '../../store/toastStore';
 import type { Appointment } from '../../types';
+import { calendarWeekday, clinicInstant } from '../../utils/datetime';
 
 const appointmentSchema = z
   .object({
@@ -133,7 +134,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
   ]);
   const selectedType = appointmentTypes.find((t) => t.id === appointmentTypeId);
   const today = localDate(new Date());
-  const selectedStart = date && startTime ? new Date(`${date}T${startTime}:00`).toISOString() : undefined;
+  const selectedStart = date && startTime ? clinicInstant(date, startTime).toISOString() : undefined;
 
   const duration = Number(durationMinutes);
   const seriesRule: SeriesRule | null =
@@ -159,8 +160,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
   const toggleRepeat = (on: boolean) => {
     setRepeat(on);
     if (on && weekdays.length === 0 && date) {
-      const [y, m, d] = date.split('-').map(Number);
-      setWeekdays([new Date(y, m - 1, d).getDay()]);
+      setWeekdays([calendarWeekday(date)]);
     }
   };
 
@@ -196,7 +196,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
       }
       return;
     }
-    const start = new Date(`${data.date}T${data.startTime}:00`);
+    const start = clinicInstant(data.date, data.startTime);
     const end = new Date(start.getTime() + data.durationMinutes * 60000);
     // On edit, an emptied field is sent as null so the API clears it.
     const empty = isEditing ? null : undefined;

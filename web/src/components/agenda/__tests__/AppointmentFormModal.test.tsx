@@ -57,7 +57,7 @@ beforeEach(() => {
 describe('AppointmentFormModal', () => {
   it('books a free slot of next month with the patient and type chosen', async () => {
     const create = vi.spyOn(appointmentsService, 'create').mockResolvedValue({} as Appointment);
-    const { onSuccess } = renderForm({ draft: { start: new Date(2027, 2, 1, 9, 0), professionalId: 'pro-1' } });
+    const { onSuccess } = renderForm({ draft: { start: new Date('2027-03-01T09:00:00-03:00'), professionalId: 'pro-1' } });
 
     await userEvent.type(screen.getByRole('combobox', { name: 'Paciente' }), 'mar');
     await userEvent.click(await screen.findByRole('option', { name: /Maria Lima/ }));
@@ -78,15 +78,15 @@ describe('AppointmentFormModal', () => {
         patientId: 'pat-2',
         professionalId: 'pro-1',
         appointmentTypeId: 'type-1',
-        startTime: new Date(2027, 3, 5, 14, 30),
-        endTime: new Date(2027, 3, 5, 15, 15),
+        startTime: new Date('2027-04-05T14:30:00-03:00'),
+        endTime: new Date('2027-04-05T15:15:00-03:00'),
       }),
     );
     expect(onSuccess).toHaveBeenCalled();
   });
 
   it('searches the free slots with the type, so the API sizes them', async () => {
-    renderForm({ draft: { start: new Date(2030, 0, 7, 9, 0), professionalId: 'pro-1' } });
+    renderForm({ draft: { start: new Date('2030-01-07T09:00:00-03:00'), professionalId: 'pro-1' } });
     await userEvent.selectOptions(screen.getByLabelText('Tipo de atendimento'), await screen.findByRole('option', { name: 'Pilates em grupo' }));
 
     expect(appointmentsService.availability).toHaveBeenLastCalledWith(
@@ -99,7 +99,7 @@ describe('AppointmentFormModal', () => {
     vi.spyOn(appointmentsService, 'create').mockRejectedValue({
       response: { data: { message: 'Não há vaga para este profissional neste horário' } },
     });
-    const { onClose } = renderForm({ draft: { start: new Date(2027, 2, 2, 8, 0), professionalId: 'pro-1' } });
+    const { onClose } = renderForm({ draft: { start: new Date('2027-03-02T08:00:00-03:00'), professionalId: 'pro-1' } });
     await screen.findByRole('option', { name: /Ana Souza/ });
 
     await userEvent.click(screen.getByRole('button', { name: 'Agendar' }));
@@ -126,8 +126,8 @@ describe('AppointmentFormModal', () => {
         professionalId: 'pro-1',
         patientId: 'pat-1',
         appointmentTypeId: 'type-1',
-        startTime: new Date(2027, 2, 2, 8, 0),
-        endTime: new Date(2027, 2, 2, 9, 20),
+        startTime: new Date('2027-03-02T08:00:00-03:00'),
+        endTime: new Date('2027-03-02T09:20:00-03:00'),
         status: 'confirmed',
         isActive: true,
         createdAt: new Date(),
@@ -146,12 +146,12 @@ describe('AppointmentFormModal', () => {
     expect(update).toHaveBeenCalledWith(
       'c',
       'a-1',
-      expect.objectContaining({ patientId: null, appointmentTypeId: 'type-1', endTime: new Date(2027, 2, 2, 9, 20) }),
+      expect.objectContaining({ patientId: null, appointmentTypeId: 'type-1', endTime: new Date('2027-03-02T09:20:00-03:00') }),
     );
   });
 
   it('has no accessibility violations', async () => {
-    renderForm({ draft: { start: new Date(2027, 2, 1, 9, 0), professionalId: 'pro-1' } });
+    renderForm({ draft: { start: new Date('2027-03-01T09:00:00-03:00'), professionalId: 'pro-1' } });
     await screen.findByRole('group', { name: /abr/ });
     await expectNoAxeViolations(screen.getByRole('dialog'));
   });

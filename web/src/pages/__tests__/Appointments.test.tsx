@@ -8,16 +8,16 @@ import { patientsService } from '../../services/patients.service';
 import { professionalsService } from '../../services/professionals.service';
 import { scheduleService } from '../../services/schedule.service';
 import { AppointmentStatus } from '../../types';
+import { clinicDate, clinicInstant } from '../../utils/datetime';
 
 vi.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'u', clinicId: 'clinic-1' }, isLoading: false, isAuthenticated: true }),
 }));
 
-const today = new Date();
-const at = (hours: number, minutes = 0) =>
-  new Date(today.getFullYear(), today.getMonth(), today.getDate(), hours, minutes);
+// The agenda shows the clinic's clock (São Paulo by default), not the test runner's.
 const pad = (n: number) => String(n).padStart(2, '0');
-const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+const todayIso = clinicDate(new Date());
+const at = (hours: number, minutes = 0) => clinicInstant(todayIso, `${pad(hours)}:${pad(minutes)}`);
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -34,7 +34,7 @@ function renderForm() {
         clinicId="c"
         onClose={() => {}}
         onSuccess={onSuccess}
-        draft={{ start: new Date(2027, 3, 19, 9, 0), professionalId: 'pro-1' }}
+        draft={{ start: new Date('2027-04-19T09:00:00-03:00'), professionalId: 'pro-1' }}
       />
     </QueryClientProvider>,
   );
@@ -103,8 +103,8 @@ describe('package actions on a session', () => {
     clinicId: 'c',
     professionalId: 'pro-1',
     seriesId: 's-1',
-    startTime: new Date(2027, 3, 26, 9),
-    endTime: new Date(2027, 3, 26, 9, 50),
+    startTime: new Date('2027-04-26T09:00:00-03:00'),
+    endTime: new Date('2027-04-26T09:50:00-03:00'),
     status: AppointmentStatus.PENDING,
     isActive: true,
     createdAt: new Date(),

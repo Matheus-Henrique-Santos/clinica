@@ -4,6 +4,7 @@ import type { Appointment, Patient, Professional } from '../../types';
 import type { AvailableSlot } from '../../services/appointments.service';
 import type { CalendarHoliday } from '../../services/schedule.service';
 import type { BadgeProps } from '../ui/Badge';
+import { addCalendarDays, clinicDate, clinicInstant, clinicTime } from '../../utils/datetime';
 
 /**
  * Pure mapping between API data and calendar events. Kept free of React and
@@ -133,24 +134,23 @@ export function closedDays(holidays: CalendarHoliday[] | undefined): Set<string>
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Local civil date of an instant (the browser runs in the clinic's zone). */
+/** Civil date of an instant on the clinic's clock (not the browser's). */
 export function localDate(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return clinicDate(date);
 }
 
+/** "HH:mm" of an instant on the clinic's clock. */
 export function localTime(date: Date): string {
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return clinicTime(date);
 }
 
-/** Whether [start, end) touches a closed day. */
+/** Whether [start, end) touches a closed day of the clinic's calendar. */
 export function touchesClosedDay(start: Date, end: Date, closed: Set<string>): boolean {
-  const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-  const last = new Date(end.getTime() - 1);
-  while (cursor <= last) {
-    if (closed.has(localDate(cursor))) {
+  const last = clinicDate(new Date(Math.max(start.getTime(), end.getTime() - 1)));
+  for (let day = clinicDate(start); day <= last; day = addCalendarDays(day, 1)) {
+    if (closed.has(day)) {
       return true;
     }
-    cursor.setDate(cursor.getDate() + 1);
   }
   return false;
 }
@@ -166,7 +166,7 @@ export interface VisibleRange {
  * (past slots are never offered) and covers at most `maxDays`.
  */
 export function freeSlotWindow(range: VisibleRange, today: Date, maxDays = 60): { from: string; days: number } | null {
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const startOfToday = clinicInstant(clinicDate(today), '00:00');
   const from = range.start > startOfToday ? range.start : startOfToday;
   const days = Math.round((range.end.getTime() - from.getTime()) / 86_400_000);
   if (days < 1) {

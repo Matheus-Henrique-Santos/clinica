@@ -5,6 +5,7 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import listPlugin from '@fullcalendar/list';
 import interactionPlugin from '@fullcalendar/interaction';
+import luxonPlugin from '@fullcalendar/luxon3';
 import ptBrLocale from '@fullcalendar/core/locales/pt-br';
 import type {
   DateSelectArg,
@@ -47,6 +48,7 @@ import { toast } from '../store/toastStore';
 import { AppointmentStatus, UserRole } from '../types';
 import type { Appointment } from '../types';
 import { cn } from '../utils/cn';
+import { clinicTimeZone } from '../utils/datetime';
 
 type AgendaView = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth' | 'listWeek';
 
@@ -373,7 +375,8 @@ export function AppointmentsPage() {
         <div className="zf-calendar p-2 sm:p-4">
           <FullCalendar
             ref={calendarRef}
-            plugins={[timeGridPlugin, dayGridPlugin, listPlugin, interactionPlugin]}
+            plugins={[timeGridPlugin, dayGridPlugin, listPlugin, interactionPlugin, luxonPlugin]}
+            timeZone={clinicTimeZone()}
             locale={ptBrLocale}
             initialView={view}
             headerToolbar={false}
@@ -457,9 +460,8 @@ export function AppointmentsPage() {
   );
 }
 
+/** The next :00 or :30 (Brazilian zones are whole hours from UTC, so this is the same on any of their clocks). */
 function nextHalfHour(): Date {
-  const date = new Date();
-  date.setSeconds(0, 0);
-  date.setMinutes(date.getMinutes() < 30 ? 30 : 60);
-  return date;
+  const step = 30 * 60_000;
+  return new Date(Math.floor(Date.now() / step) * step + step);
 }

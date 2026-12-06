@@ -89,31 +89,58 @@ describe('holidays', () => {
 
   it('detects ranges that touch a closed day, including ones crossing midnight', () => {
     const closed = new Set(['2027-04-21']);
-    expect(touchesClosedDay(new Date(2027, 3, 21, 9), new Date(2027, 3, 21, 10), closed)).toBe(true);
-    expect(touchesClosedDay(new Date(2027, 3, 20, 23), new Date(2027, 3, 21, 1), closed)).toBe(true);
-    expect(touchesClosedDay(new Date(2027, 3, 20, 9), new Date(2027, 3, 21, 0), closed)).toBe(false);
+    const sp = (wall: string) => new Date(`${wall}-03:00`);
+    expect(touchesClosedDay(sp('2027-04-21T09:00'), sp('2027-04-21T10:00'), closed)).toBe(true);
+    expect(touchesClosedDay(sp('2027-04-20T23:00'), sp('2027-04-21T01:00'), closed)).toBe(true);
+    expect(touchesClosedDay(sp('2027-04-20T09:00'), sp('2027-04-21T00:00'), closed)).toBe(false);
+  });
+
+  it('reads closed days on the clinic clock, whatever the browser zone', () => {
+    const closed = new Set(['2027-04-21']);
+    const original = process.env.TZ;
+    try {
+      // 22:00 on the 20th in São Paulo is already the 21st in Tokyo and in UTC.
+      for (const tz of ['UTC', 'Asia/Tokyo', 'America/Manaus']) {
+        process.env.TZ = tz;
+        expect(touchesClosedDay(new Date('2027-04-21T01:00:00Z'), new Date('2027-04-21T02:00:00Z'), closed)).toBe(false);
+        expect(touchesClosedDay(new Date('2027-04-21T03:00:00Z'), new Date('2027-04-21T04:00:00Z'), closed)).toBe(true);
+      }
+    } finally {
+      process.env.TZ = original;
+    }
   });
 });
 
 describe('freeSlotWindow', () => {
-  const today = new Date(2027, 2, 10, 15, 30);
+  // FullCalendar reports the visible range as the clinic's midnights.
+  const midnight = (date: string) => new Date(`${date}T00:00:00-03:00`);
+  const today = new Date('2027-03-10T15:30:00-03:00');
 
   it('never searches the past', () => {
-    expect(freeSlotWindow({ start: new Date(2027, 2, 7), end: new Date(2027, 2, 14) }, today)).toEqual({
+    expect(freeSlotWindow({ start: midnight('2027-03-07'), end: midnight('2027-03-14') }, today)).toEqual({
       from: '2027-03-10',
       days: 4,
     });
   });
 
   it('covers a future month up to the 60-day search limit', () => {
-    expect(freeSlotWindow({ start: new Date(2027, 3, 1), end: new Date(2027, 5, 15) }, today)).toEqual({
+    expect(freeSlotWindow({ start: midnight('2027-04-01'), end: midnight('2027-06-15') }, today)).toEqual({
       from: '2027-04-01',
       days: 60,
     });
   });
 
   it('returns nothing for a window entirely in the past', () => {
-    expect(freeSlotWindow({ start: new Date(2027, 1, 1), end: new Date(2027, 1, 8) }, today)).toBeNull();
+    expect(freeSlotWindow({ start: midnight('2027-02-01'), end: midnight('2027-02-08') }, today)).toBeNull();
+  });
+
+  it('starts at the clinic\'s today even when the browser is already on tomorrow', () => {
+    // 23:30 on the 10th in São Paulo is the 11th in UTC.
+    const lateEvening = new Date('2027-03-11T02:30:00Z');
+    expect(freeSlotWindow({ start: midnight('2027-03-07'), end: midnight('2027-03-14') }, lateEvening)).toEqual({
+      from: '2027-03-10',
+      days: 4,
+    });
   });
 });
 

@@ -81,3 +81,35 @@ export async function finishedSessionWithoutRecord(): Promise<string> {
   }
   throw new Error('Nenhum horário livre para Rafael nos últimos 10 dias');
 }
+
+/**
+ * Books Rafael for a new patient on the next open weekday (within two weeks)
+ * at a round hour of the clinic's clock. Returns the patient's name, the day
+ * ("YYYY-MM-DD", São Paulo) and the hour ("14").
+ */
+export async function upcomingAppointment(): Promise<{ patientName: string; day: string; hour: string }> {
+  const owner = await apiLogin(DEMO.owner);
+  const base = `/clinics/${owner.clinicId}`;
+  const lastName = `Fuso ${Date.now()}`;
+
+  const patient = await call<{ id: string }>('POST', `${base}/patients`, owner.token, { firstName: 'Iara', lastName });
+  expect(patient.status).toBe(201);
+  const professionals = await call<Array<{ id: string; email: string }>>('GET', `${base}/professionals`, owner.token);
+  const rafael = professionals.body.find((p) => p.email === DEMO.professional);
+  expect(rafael).toBeDefined();
+
+  const now = Date.now();
+  for (let ahead = 1; ahead <= 14; ahead++) {
+    const day = new Date(now + ahead * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    for (const hour of ['14', '15', '16', '10', '11']) {
+      const booked = await call('POST', `${base}/appointments`, owner.token, {
+        professionalId: rafael!.id,
+        patientId: patient.body.id,
+        startTime: `${day}T${hour}:00:00-03:00`,
+        endTime: `${day}T${hour}:50:00-03:00`,
+      });
+      if (booked.status === 201) return { patientName: `Iara ${lastName}`, day, hour };
+    }
+  }
+  throw new Error('Nenhum horário livre para Rafael nas próximas duas semanas');
+}
