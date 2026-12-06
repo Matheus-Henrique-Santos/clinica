@@ -10,8 +10,9 @@ const appointment = (status: AppointmentStatus): Appointment => ({
   clinicId: 'c',
   professionalId: 'pro-1',
   patientId: 'pat-1',
-  startTime: new Date(2027, 2, 1, 9, 0),
-  endTime: new Date(2027, 2, 1, 9, 50),
+  // 09:00 on the clinic clock (São Paulo), whatever zone the test runs in.
+  startTime: new Date('2027-03-01T09:00:00-03:00'),
+  endTime: new Date('2027-03-01T09:50:00-03:00'),
   status,
   notes: 'Trazer exames',
   isActive: true,
