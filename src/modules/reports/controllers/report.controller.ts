@@ -31,7 +31,10 @@ export class ReportController {
     @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
-    const range = reportRange(period);
+    const range = reportRange(
+      period,
+      await this.reportService.clinicTimeZone(clinicId),
+    );
     const report = await this.reportService.generateAppointmentsReport(
       clinicId,
       range.start,
@@ -57,7 +60,10 @@ export class ReportController {
     @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
-    const range = reportRange(period);
+    const range = reportRange(
+      period,
+      await this.reportService.clinicTimeZone(clinicId),
+    );
     const report = await this.reportService.generateAppointmentsReport(
       clinicId,
       range.start,
@@ -83,7 +89,10 @@ export class ReportController {
     @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
-    const range = reportRange(period);
+    const range = reportRange(
+      period,
+      await this.reportService.clinicTimeZone(clinicId),
+    );
     const report = await this.reportService.generateFinancialReport(
       clinicId,
       range.start,
@@ -109,7 +118,10 @@ export class ReportController {
     @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
-    const range = reportRange(period);
+    const range = reportRange(
+      period,
+      await this.reportService.clinicTimeZone(clinicId),
+    );
     const report = await this.reportService.generateFinancialReport(
       clinicId,
       range.start,
@@ -133,7 +145,10 @@ export class ReportController {
     @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
-    const range = reportRange(period);
+    const range = reportRange(
+      period,
+      await this.reportService.clinicTimeZone(clinicId),
+    );
     const report = await this.reportService.generateProfessionalReport(
       clinicId,
       range.start,
@@ -159,7 +174,10 @@ export class ReportController {
     @Query() period: ReportPeriodQuery,
     @Res() res?: ExpressResponse,
   ) {
-    const range = reportRange(period);
+    const range = reportRange(
+      period,
+      await this.reportService.clinicTimeZone(clinicId),
+    );
     const report = await this.reportService.generateProfessionalReport(
       clinicId,
       range.start,

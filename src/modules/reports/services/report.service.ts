@@ -190,7 +190,7 @@ export class ReportService {
   }
 
   /** Report dates are the clinic's wall clock, not the server's. */
-  private async clinicTimeZone(clinicId: string): Promise<string | undefined> {
+  async clinicTimeZone(clinicId: string): Promise<string | undefined> {
     const clinic = await this.appointmentsRepository.manager.findOne(Clinic, {
       where: { id: clinicId },
       select: { id: true, timeZone: true },
