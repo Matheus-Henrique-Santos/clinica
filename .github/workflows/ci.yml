@@ -99,6 +99,15 @@ jobs:
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile("$PWD/dev.ps1", [ref]$null, [ref]$errors) | Out-Null
             if ($errors) { $errors | ForEach-Object { Write-Host $_ }; exit 1 }'
+      - name: PSScriptAnalyzer finds no errors in dev.ps1
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
+            Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+          }
+          $findings = Invoke-ScriptAnalyzer -Path ./dev.ps1 -Severity Error, ParseError
+          $findings | Format-Table -AutoSize | Out-String | Write-Host
+          if ($findings) { exit 1 }
       - name: Both scripts refuse busy ports, reading them from .env
         run: |
           # A fake docker: the scripts must stop before "compose up".
@@ -130,6 +139,45 @@ jobs:
             # shellcheck disable=SC2086
             expect_refusal 5999 $script
           done
+
+  dev-script:
+    name: ./dev.sh on a clean machine (login Matheus / 123)
+    runs-on: ubuntu-latest
+    needs: [scripts]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - name: Start everything with ./dev.sh, as on a developer machine
+        run: |
+          nohup ./dev.sh > dev.log 2>&1 &
+          echo $! > dev.pid
+          for _ in $(seq 1 180); do
+            curl -fsS http://localhost:8041/ > /dev/null 2>&1 && break
+            kill -0 "$(cat dev.pid)" 2> /dev/null || break
+            sleep 2
+          done
+          cat dev.log
+          curl -fsS http://localhost:8041/ | grep -q 'id="root"'
+          grep -q 'ZenFisio pronto' dev.log
+      - name: Matheus / 123 signs in from the web origin
+        run: |
+          curl -fsS -D headers.txt -o login.json -H 'Content-Type: application/json' \
+            -H 'Origin: http://localhost:8041' -d '{"login":"Matheus","password":"123"}' \
+            http://localhost:8040/auth/login
+          grep -qi '^access-control-allow-origin: http://localhost:8041' headers.txt
+          token=$(jq -r '.access_token' login.json)
+          test -n "$token" && test "$token" != null
+          curl -fsS -H "Authorization: Bearer $token" http://localhost:8040/auth/profile > profile.json
+          jq -e '.user != null' profile.json > /dev/null
+      - name: API log on failure
+        if: failure()
+        run: cat .dev/api.log || true
 
   browser:
     name: Browser e2e (Playwright)
