@@ -324,4 +324,63 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
     });
     expect(days.some((d) => d.date === '2027-02-08')).toBe(false);
   });
+
+  it('reuses a year of holidays until the cache expires', async () => {
+    let now = 0;
+    adapter = new AgendaApiAdapter({
+      url: api.url,
+      apiKey: 'ag_test_key',
+      timeoutMs: 2000,
+      retries: 0,
+      holidayCacheMs: 1000,
+      now: () => now,
+    });
+    api.reply('GET /v1/holidays', {
+      status: 200,
+      body: { data: [{ date: '2026-12-25', name: 'Natal', type: 'national' }] },
+    });
+
+    await adapter.nationalHolidays('2026-12-01', '2026-12-31');
+    await adapter.nationalHolidays('2026-12-01', '2026-12-31');
+    expect(api.calls('GET /v1/holidays')).toHaveLength(1);
+
+    now = 1001;
+    await adapter.nationalHolidays('2026-12-01', '2026-12-31');
+    expect(api.calls('GET /v1/holidays')).toHaveLength(2);
+  });
+
+  it('keeps the agenda open when the holiday lookup fails', async () => {
+    let now = 0;
+    adapter = new AgendaApiAdapter({
+      url: api.url,
+      apiKey: 'ag_test_key',
+      timeoutMs: 2000,
+      retries: 0,
+      retryDelayMs: 1,
+      holidayCacheMs: 1000,
+      now: () => now,
+    });
+    api.reply(
+      'GET /v1/holidays',
+      { status: 503 },
+      {
+        status: 200,
+        body: {
+          data: [{ date: '2026-11-20', name: 'Do serviço', type: 'national' }],
+        },
+      },
+      { status: 503 },
+    );
+
+    // Nothing cached for 2027 yet: the computed national calendar is used.
+    const computed = await adapter.nationalHolidays('2027-12-25', '2027-12-25');
+    expect(computed.map((d) => d.name)).toEqual(['Natal']);
+
+    // A year seen before keeps its last list after the cache expires.
+    const fresh = await adapter.nationalHolidays('2026-11-20', '2026-11-20');
+    now = 5000;
+    const stale = await adapter.nationalHolidays('2026-11-20', '2026-11-20');
+    expect(stale).toEqual(fresh);
+    expect(stale.map((d) => d.name)).toEqual(['Do serviço']);
+  });
 });

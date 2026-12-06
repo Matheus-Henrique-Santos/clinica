@@ -14,6 +14,7 @@ import {
   parseCalendarDate,
 } from '../holidays/domain/calendar-date';
 import { Holiday, HolidayType } from '../holidays/domain/holiday';
+import { nationalHolidays as computedNationalHolidays } from '../holidays/domain/national-holidays';
 import { Professional } from '../professionals/entities/professional.entity';
 import type { AgendaSlot, SchedulingPort } from './scheduling.port';
 
@@ -24,8 +25,13 @@ export interface AgendaApiOptions {
   /** Extra attempts after a 5xx or a network failure. */
   retries?: number;
   retryDelayMs?: number;
+  /** How long a year's holiday list is reused before asking again. */
+  holidayCacheMs?: number;
   fetch?: typeof fetch;
+  now?: () => number;
 }
+
+const HOLIDAY_CACHE_MS = 12 * 60 * 60 * 1000;
 
 type Method = 'GET' | 'POST' | 'PATCH';
 
@@ -49,6 +55,10 @@ export class AgendaApiAdapter implements SchedulingPort {
   readonly driver = SchedulingDriverName.AgendaApi;
   private readonly logger = new Logger(AgendaApiAdapter.name);
   private readonly fetch: typeof fetch;
+  private readonly holidaysByYear = new Map<
+    number,
+    { at: number; days: Holiday[] }
+  >();
 
   constructor(private readonly options: AgendaApiOptions) {
     this.fetch =
@@ -65,21 +75,43 @@ export class AgendaApiAdapter implements SchedulingPort {
     const first = parseCalendarDate(from).year;
     const last = parseCalendarDate(to).year;
     for (let year = first; year <= last; year++) {
-      const body = await this.call('GET', `/v1/holidays?year=${year}`);
-      for (const entry of dataOf(body)) {
-        const date = typeof entry.date === 'string' ? entry.date : '';
-        if (date < from || date > to) continue;
-        days.push({
-          date,
-          name: typeof entry.name === 'string' ? entry.name : '',
-          type:
-            entry.type === 'optional'
-              ? HolidayType.OPTIONAL
-              : HolidayType.NATIONAL,
-        });
+      for (const day of await this.holidaysOf(year)) {
+        if (day.date >= from && day.date <= to) days.push(day);
       }
     }
     return days;
+  }
+
+  /**
+   * A year's holidays, cached: every availability check and free-slot search
+   * asks for them. If the service is unreachable the last list is kept, or
+   * the national calendar computed here is used, so the agenda still opens.
+   */
+  private async holidaysOf(year: number): Promise<Holiday[]> {
+    const now = (this.options.now ?? Date.now)();
+    const cached = this.holidaysByYear.get(year);
+    const ttl = this.options.holidayCacheMs ?? HOLIDAY_CACHE_MS;
+    if (cached && now - cached.at < ttl) return cached.days;
+
+    try {
+      const body = await this.call('GET', `/v1/holidays?year=${year}`);
+      const days = dataOf(body).map((entry): Holiday => ({
+        date: typeof entry.date === 'string' ? entry.date : '',
+        name: typeof entry.name === 'string' ? entry.name : '',
+        type:
+          entry.type === 'optional'
+            ? HolidayType.OPTIONAL
+            : HolidayType.NATIONAL,
+      }));
+      this.holidaysByYear.set(year, { at: now, days });
+      return days;
+    } catch (error) {
+      if (!(error instanceof ServiceUnavailableException)) throw error;
+      this.logger.warn(
+        `Holidays of ${year} unavailable from agenda-api, using ${cached ? 'the cached list' : 'the computed national calendar'}`,
+      );
+      return cached?.days ?? computedNationalHolidays(year);
+    }
   }
 
   async reserve(
