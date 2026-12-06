@@ -4,6 +4,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
 import { In } from 'typeorm';
 import { SchedulingDriverName } from '../../config/env.validation';
@@ -212,7 +213,11 @@ export class AgendaApiAdapter implements SchedulingPort {
         external_ref: `zenfisio:appointment:${slot.appointmentId}`,
         metadata: { clinic_id: clinicId },
       },
-      `zenfisio:appointment:${slot.appointmentId}`,
+      // One key per attempt, shared by its retries: a later attempt for the
+      // same appointment (a move retried after a 409, or after its booking was
+      // cancelled by the compensation) must not get the stored answer of the
+      // earlier one, nor be refused for reusing a key with another body.
+      `zenfisio:appointment:${slot.appointmentId}:${randomUUID()}`,
     );
     return idOf(body);
   }

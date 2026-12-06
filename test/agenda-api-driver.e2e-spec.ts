@@ -123,7 +123,7 @@ describe('Agenda service driver (e2e)', () => {
 
   let appointmentId: string;
 
-  it('confirms the booking in the shared agenda with the appointment as key', async () => {
+  it('confirms the booking in the shared agenda keyed by the appointment', async () => {
     // Monday 01/03/2027, 09:00 in São Paulo.
     const created = await book(
       '2027-03-01T12:00:00.000Z',
@@ -133,7 +133,9 @@ describe('Agenda service driver (e2e)', () => {
 
     const booking = received.find((r) => r.route === 'POST /v1/bookings');
     expect(booking).toMatchObject({
-      key: `zenfisio:appointment:${appointmentId}`,
+      key: expect.stringMatching(
+        new RegExp(`^zenfisio:appointment:${appointmentId}:[0-9a-f-]{36}$`),
+      ) as unknown,
       body: {
         resource_id: 'res-1',
         starts_at: '2027-03-01T12:00:00.000Z',

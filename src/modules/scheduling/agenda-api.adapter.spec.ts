@@ -81,6 +81,9 @@ function managerWith(rows: {
   return { manager, em: manager as unknown as EntityManager };
 }
 
+const BOOKING_KEY = (id: string) =>
+  new RegExp(`^zenfisio:appointment:${id}:[0-9a-f-]{36}$`);
+
 const slot = (id: string, hour: number) => ({
   appointmentId: id,
   professionalId: 'pro-1',
@@ -121,9 +124,7 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
     expect(resource.body).toMatchObject({ name: 'Ana Lima' });
 
     const [booking] = api.calls('POST /v1/bookings');
-    expect(booking.headers['idempotency-key']).toBe(
-      'zenfisio:appointment:apt-1',
-    );
+    expect(booking.headers['idempotency-key']).toMatch(BOOKING_KEY('apt-1'));
     expect(booking.body).toEqual({
       resource_id: 'res-9',
       starts_at: '2026-12-07T13:00:00.000Z',
@@ -171,10 +172,9 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
 
     const attempts = api.calls('POST /v1/bookings');
     expect(attempts).toHaveLength(2);
-    expect(attempts.map((a) => a.headers['idempotency-key'])).toEqual([
-      'zenfisio:appointment:apt-1',
-      'zenfisio:appointment:apt-1',
-    ]);
+    const [first, second] = attempts.map((a) => a.headers['idempotency-key']);
+    expect(first).toMatch(BOOKING_KEY('apt-1'));
+    expect(second).toBe(first);
   });
 
   it('answers 503 when the service stays down', async () => {
@@ -255,6 +255,30 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
       { id: 'apt-1', clinicId: 'clinic-a' },
       { agendaBookingId: 'bk-7' },
     );
+  });
+
+  it('uses a new key when an appointment is booked again after a refusal', async () => {
+    api.reply(
+      'POST /v1/bookings',
+      { status: 409 },
+      { status: 201, body: { id: 'bk-8' } },
+    );
+    const { em } = managerWith({
+      professional: { agendaResourceId: 'res-9' },
+      appointments: [{ id: 'apt-1', agendaBookingId: null }],
+    });
+
+    await expect(
+      adapter.move(em, 'clinic-a', [slot('apt-1', 15)]),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await adapter.move(em, 'clinic-a', [slot('apt-1', 16)]);
+
+    const [refused, accepted] = api
+      .calls('POST /v1/bookings')
+      .map((c) => c.headers['idempotency-key']);
+    expect(refused).toMatch(BOOKING_KEY('apt-1'));
+    expect(accepted).toMatch(BOOKING_KEY('apt-1'));
+    expect(accepted).not.toBe(refused);
   });
 
   it('cancels only booked appointments and accepts one already gone', async () => {
