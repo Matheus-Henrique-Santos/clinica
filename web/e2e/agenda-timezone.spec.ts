@@ -24,6 +24,6 @@ test('the agenda and the appointment form follow the clinic clock, not the brows
   await details.getByRole('button', { name: 'Editar' }).click();
 
   const form = page.getByRole('dialog', { name: 'Editar agendamento' });
-  await expect(form.getByLabel('Data', { exact: true })).toHaveValue(day);
-  await expect(form.getByLabel('Horário', { exact: true })).toHaveValue(`${hour}:00`);
+  await expect(form.locator('input#date')).toHaveValue(day);
+  await expect(form.locator('input#startTime')).toHaveValue(`${hour}:00`);
 });
