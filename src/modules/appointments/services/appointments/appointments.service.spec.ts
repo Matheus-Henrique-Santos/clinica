@@ -248,7 +248,7 @@ describe('AppointmentsService', () => {
       [AppointmentStatus.CONFIRMED, AppointmentStatus.COMPLETED],
       [AppointmentStatus.CONFIRMED, AppointmentStatus.NO_SHOW],
     ])('allows %s → %s', async (from, to) => {
-      appointments.findOne.mockResolvedValue(existing({ status: from }));
+      manager.findOne.mockResolvedValue(existing({ status: from }));
 
       const saved = await service.changeStatus(
         'apt-1',
@@ -264,12 +264,32 @@ describe('AppointmentsService', () => {
       [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED],
       [AppointmentStatus.CANCELLED, AppointmentStatus.CONFIRMED],
     ])('blocks %s → %s', async (from, to) => {
-      appointments.findOne.mockResolvedValue(existing({ status: from }));
+      manager.findOne.mockResolvedValue(existing({ status: from }));
 
       await expect(
         service.changeStatus('apt-1', { status: to }, 'clinic-a'),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(appointments.save).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('reads the status under a row lock and writes only the status', async () => {
+      manager.findOne.mockResolvedValue(existing());
+
+      await service.changeStatus(
+        'apt-1',
+        { status: AppointmentStatus.CONFIRMED },
+        'clinic-a',
+      );
+
+      expect(manager.findOne).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
+      );
+      expect(manager.update).toHaveBeenCalledWith(
+        expect.anything(),
+        { id: 'apt-1', clinicId: 'clinic-a' },
+        { status: AppointmentStatus.CONFIRMED },
+      );
     });
 
     it('queues a confirmation e-mail when the patient has an address', async () => {
@@ -318,11 +338,33 @@ describe('AppointmentsService', () => {
   });
 
   it('cancels instead of deleting', async () => {
-    appointments.findOne.mockResolvedValue(existing());
+    const result = await service.delete('apt-1', 'clinic-a');
+
+    expect(result.status).toBe(AppointmentStatus.CANCELLED);
+  });
+
+  it.each([AppointmentStatus.COMPLETED, AppointmentStatus.NO_SHOW])(
+    'keeps a %s appointment and its agenda history (409)',
+    async (status) => {
+      manager.findOne.mockResolvedValue(existing({ status }));
+
+      await expect(service.delete('apt-1', 'clinic-a')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(scheduling.release).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('cancelling twice is a no-op', async () => {
+    manager.findOne.mockResolvedValue(
+      existing({ status: AppointmentStatus.CANCELLED }),
+    );
 
     const result = await service.delete('apt-1', 'clinic-a');
 
     expect(result.status).toBe(AppointmentStatus.CANCELLED);
+    expect(scheduling.release).not.toHaveBeenCalled();
   });
 
   describe('agenda port', () => {

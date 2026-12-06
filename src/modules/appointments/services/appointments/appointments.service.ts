@@ -286,8 +286,6 @@ export class AppointmentsService {
   }
 
   async changeStatus(id: string, dto: ChangeStatusDto, clinicId: string) {
-    const appointment = await this.findById(id, clinicId);
-
     const validTransitions: Record<AppointmentStatus, AppointmentStatus[]> = {
       [AppointmentStatus.PENDING]: [
         AppointmentStatus.CONFIRMED,
@@ -305,15 +303,20 @@ export class AppointmentsService {
       [AppointmentStatus.RESCHEDULED]: [],
     };
 
-    const allowedTransitions = validTransitions[appointment.status] || [];
-    if (!allowedTransitions.includes(dto.status)) {
-      throw new BadRequestException(
-        `Transição inválida de ${appointment.status} para ${dto.status}`,
-      );
-    }
-
-    appointment.status = dto.status;
-    const saved = await this.saveStatus(appointment);
+    const { appointment } = await this.transitionStatus(
+      id,
+      clinicId,
+      dto.status,
+      (current) => {
+        const allowedTransitions = validTransitions[current] || [];
+        if (!allowedTransitions.includes(dto.status)) {
+          throw new BadRequestException(
+            `Transição inválida de ${current} para ${dto.status}`,
+          );
+        }
+      },
+    );
+    const saved = appointment;
 
     // Enviar notificações baseadas no status
     const patient = appointment.patientId
@@ -347,23 +350,55 @@ export class AppointmentsService {
     return saved;
   }
 
+  /**
+   * Cancels instead of deleting. Cancelling twice is a no-op; a finished
+   * appointment (completed, no-show) keeps its history and is a 409.
+   */
   async delete(id: string, clinicId: string) {
-    const appointment = await this.findById(id, clinicId);
-
-    appointment.status = AppointmentStatus.CANCELLED;
-    return this.saveStatus(appointment);
+    const { appointment } = await this.transitionStatus(
+      id,
+      clinicId,
+      AppointmentStatus.CANCELLED,
+      (current) => {
+        if (current === AppointmentStatus.CANCELLED) return 'unchanged';
+        if (!ACTIVE_STATUSES.includes(current)) {
+          throw new ConflictException(
+            'Só agendamentos pendentes ou confirmados podem ser cancelados',
+          );
+        }
+      },
+    );
+    return appointment;
   }
 
-  /** Saves a status change; a cancellation also frees the agenda slot. */
-  private saveStatus(appointment: Appointment): Promise<Appointment> {
-    if (appointment.status !== AppointmentStatus.CANCELLED) {
-      return this.appointmentsRepository.save(appointment);
-    }
+  /**
+   * Status change under the appointment's row lock, read inside the
+   * transaction: a move that commits meanwhile is neither overwritten (only
+   * the status column is written) nor judged against a stale status. A
+   * cancellation also frees the agenda slot.
+   */
+  private transitionStatus(
+    id: string,
+    clinicId: string,
+    next: AppointmentStatus,
+    check: (current: AppointmentStatus) => 'unchanged' | void,
+  ): Promise<{ appointment: Appointment }> {
     return this.dataSource.transaction(async (manager) => {
-      await this.scheduling.release(manager, appointment.clinicId, [
-        appointment.id,
-      ]);
-      return manager.save(appointment);
+      const current = await manager.findOne(Appointment, {
+        where: { id, clinicId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!current) {
+        throw new NotFoundException('Agendamento não encontrado');
+      }
+      if (check(current.status) === 'unchanged') {
+        return { appointment: current };
+      }
+      if (next === AppointmentStatus.CANCELLED) {
+        await this.scheduling.release(manager, clinicId, [id]);
+      }
+      await manager.update(Appointment, { id, clinicId }, { status: next });
+      return { appointment: { ...current, status: next } };
     });
   }
 
