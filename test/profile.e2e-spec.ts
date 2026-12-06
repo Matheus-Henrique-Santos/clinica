@@ -39,5 +39,15 @@ describe('Profile (e2e)', () => {
     expect(body.user.id).toBe(owner.userId);
     expect(body.user.clinicId).not.toBeNull();
     expect(body.timeZone).toBe('America/Manaus');
+
+    // The login answer carries it too, so no screen starts on São Paulo.
+    const login = await t
+      .http()
+      .post('/auth/login')
+      .send({ login: owner.email, password: 'senha-forte-123' })
+      .expect(201);
+    expect((login.body as { timeZone: string }).timeZone).toBe(
+      'America/Manaus',
+    );
   });
 });

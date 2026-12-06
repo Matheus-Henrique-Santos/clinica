@@ -22,8 +22,10 @@ export const authService = {
     return response.data;
   },
 
+  /** Also sets the clinic's time zone, before the first screen shows a date. */
   async login(payload: LoginPayload): Promise<AuthResponse> {
     const response = await api.post<AuthResponse>('/auth/login', payload);
+    setClinicTimeZone(response.data.timeZone);
     return response.data;
   },
 

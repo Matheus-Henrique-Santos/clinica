@@ -23,6 +23,11 @@ describe('AuthService', () => {
 
   beforeEach(() => {
     users = createRepositoryMock<User>();
+    Object.assign(users, {
+      manager: {
+        findOne: jest.fn().mockResolvedValue({ timeZone: 'America/Manaus' }),
+      },
+    });
     jwt = { sign: jest.fn().mockReturnValue('signed-token') };
     service = new AuthService(
       asRepository(users),
@@ -92,6 +97,7 @@ describe('AuthService', () => {
         clinicId: 'clinic-1',
       });
       expect(result.user).not.toHaveProperty('password');
+      expect(result.timeZone).toBe('America/Manaus');
     });
 
     it.each([

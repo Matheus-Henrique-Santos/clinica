@@ -165,6 +165,8 @@ export interface Assessment extends SignedRecord {
 export interface AuthResponse {
   access_token: string;
   user: User;
+  /** The clinic's IANA zone (login only). */
+  timeZone?: string;
 }
 
 export interface PaginatedResponse<T> {

@@ -71,6 +71,8 @@ export class AuthService {
     return {
       user: result,
       access_token: this.generateAccessToken(result),
+      // The screens need the clinic's clock before the first date they show.
+      timeZone: await this.timeZoneOf(user.clinicId),
     };
   }
 
