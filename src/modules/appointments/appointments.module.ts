@@ -7,6 +7,7 @@ import { AppointmentsController } from './controllers/appointments/appointments.
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AvailabilityModule } from '../availability/availability.module';
 import { AppointmentType } from '../availability/entities/appointment-type.entity';
+import { SchedulingModule } from '../scheduling/scheduling.module';
 import { AppointmentSeries } from './entities/appointment-series.entity';
 import { AppointmentSeriesService } from './services/series/appointment-series.service';
 import { AppointmentSeriesController } from './controllers/series/appointment-series.controller';
@@ -21,6 +22,7 @@ import { AppointmentSeriesController } from './controllers/series/appointment-se
     ]),
     NotificationsModule,
     AvailabilityModule,
+    SchedulingModule,
   ],
   providers: [AppointmentsService, AppointmentSeriesService],
   controllers: [AppointmentsController, AppointmentSeriesController],

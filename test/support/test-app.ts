@@ -27,7 +27,9 @@ export async function createTestApp(
   const builder = Test.createTestingModule({ imports: [AppModule] });
   const moduleRef = await (options.override?.(builder) ?? builder).compile();
 
-  const app = moduleRef.createNestApplication<INestApplication<App>>();
+  const app = moduleRef.createNestApplication<INestApplication<App>>({
+    rawBody: true,
+  });
   configureApp(app);
   options.beforeInit?.(app);
   await app.init();

@@ -80,6 +80,11 @@ export class Appointment {
   @Column({ type: 'uuid', nullable: true })
   seriesId: string | null;
 
+  /** This appointment's booking in the shared agenda service, if used. */
+  @Index()
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  agendaBookingId: string | null;
+
   @Column({ default: false })
   emailReminderSent: boolean;
 

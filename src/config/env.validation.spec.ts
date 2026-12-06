@@ -33,6 +33,22 @@ describe('validateEnvironment', () => {
     );
   });
 
+  it('keeps the agenda local by default and requires URL and key for the agenda service', () => {
+    expect(validateEnvironment(base).SCHEDULING_DRIVER).toBe('local');
+    expect(() =>
+      validateEnvironment({ ...base, SCHEDULING_DRIVER: 'agenda-api' }),
+    ).toThrow(/AGENDA_API_URL\/AGENDA_API_KEY/);
+
+    const env = validateEnvironment({
+      ...base,
+      SCHEDULING_DRIVER: 'agenda-api',
+      AGENDA_API_URL: 'http://agenda:3000',
+      AGENDA_API_KEY: 'ag_live_123',
+      AGENDA_API_TIMEOUT_MS: '3000',
+    });
+    expect(env.AGENDA_API_TIMEOUT_MS).toBe(3000);
+  });
+
   it('rejects a short JWT secret in production', () => {
     expect(() =>
       validateEnvironment({ ...base, NODE_ENV: 'production' }),

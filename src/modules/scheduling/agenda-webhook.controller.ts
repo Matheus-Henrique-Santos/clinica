@@ -1,0 +1,92 @@
+import {
+  Controller,
+  Headers,
+  HttpCode,
+  Inject,
+  NotFoundException,
+  Post,
+  Req,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+import type { RawBodyRequest } from '@nestjs/common';
+import type { Request } from 'express';
+import { DataSource } from 'typeorm';
+import { appConfig } from '../../config';
+import { SchedulingDriverName } from '../../config/env.validation';
+import {
+  Appointment,
+  AppointmentStatus,
+} from '../appointments/entities/appointment.entity';
+import { ACTIVE_STATUSES } from '../availability/services/availability.service';
+import { SCHEDULING_PORT, type SchedulingPort } from './scheduling.port';
+import { verifyAgendaWebhook } from './webhook-signature';
+
+interface AgendaEvent {
+  type?: unknown;
+  data?: { id?: unknown };
+}
+
+/**
+ * Receives the shared agenda service's events. Only a cancellation made
+ * there (by another system or an operator) changes anything here: the
+ * appointment it held is cancelled, once, whatever the number of deliveries.
+ */
+@ApiExcludeController()
+@Controller('integrations/agenda')
+export class AgendaWebhookController {
+  constructor(
+    @Inject(SCHEDULING_PORT) private readonly scheduling: SchedulingPort,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  @Post('webhook')
+  @HttpCode(204)
+  async receive(
+    @Req() request: RawBodyRequest<Request>,
+    @Headers('x-agenda-signature') signature: string | undefined,
+  ): Promise<void> {
+    if (this.scheduling.driver !== SchedulingDriverName.AgendaApi) {
+      throw new NotFoundException();
+    }
+    const body = request.rawBody;
+    if (
+      !body ||
+      !verifyAgendaWebhook(
+        signature,
+        body,
+        appConfig().scheduling.webhookSecret,
+      )
+    ) {
+      throw new UnauthorizedException('Assinatura inválida');
+    }
+
+    const event = parse(body);
+    if (event?.type !== 'booking.cancelled') return;
+    const bookingId = event.data?.id;
+    if (typeof bookingId !== 'string' || bookingId === '') return;
+
+    await this.dataSource.transaction(async (manager) => {
+      const appointment = await manager.findOne(Appointment, {
+        where: { agendaBookingId: bookingId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (appointment && ACTIVE_STATUSES.includes(appointment.status)) {
+        await manager.update(
+          Appointment,
+          { id: appointment.id, clinicId: appointment.clinicId },
+          { status: AppointmentStatus.CANCELLED },
+        );
+      }
+    });
+  }
+}
+
+function parse(body: Buffer): AgendaEvent | null {
+  try {
+    const parsed: unknown = JSON.parse(body.toString('utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}

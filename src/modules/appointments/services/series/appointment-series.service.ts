@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -29,6 +30,10 @@ import { NotificationService } from '../../../notifications/services/notificatio
 import { Patient } from '../../../patients/entities/patient.entity';
 import { AppointmentsService } from '../appointments/appointments.service';
 import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
+import {
+  SCHEDULING_PORT,
+  type SchedulingPort,
+} from '../../../scheduling/scheduling.port';
 import {
   CreateSeriesDto,
   RescheduleSeriesDto,
@@ -68,6 +73,7 @@ export class AppointmentSeriesService {
     private readonly references: ClinicReferences,
     private readonly appointments: AppointmentsService,
     private readonly notifications: NotificationService,
+    @Inject(SCHEDULING_PORT) private readonly scheduling: SchedulingPort,
   ) {}
 
   async preview(
@@ -145,6 +151,17 @@ export class AppointmentSeriesService {
         ),
       );
 
+      await this.scheduling.reserve(
+        manager,
+        clinicId,
+        appointments.map((a) => ({
+          appointmentId: a.id,
+          professionalId: a.professionalId,
+          start: a.startTime,
+          end: a.endTime,
+        })),
+      );
+
       return {
         series,
         appointments,
@@ -184,6 +201,11 @@ export class AppointmentSeriesService {
       async (manager) => {
         const found = await this.following(manager, clinicId, id, dto, now);
         if (found.following.length > 0) {
+          await this.scheduling.release(
+            manager,
+            clinicId,
+            found.following.map((a) => a.id),
+          );
           await manager.update(
             Appointment,
             { id: In(found.following.map((a) => a.id)), clinicId },
@@ -285,6 +307,18 @@ export class AppointmentSeriesService {
           { startTime: move.start, endTime: move.end },
           move.appointment.id,
         );
+      }
+      await this.scheduling.move(
+        manager,
+        clinicId,
+        moves.map((move) => ({
+          appointmentId: move.appointment.id,
+          professionalId: series.professionalId,
+          start: move.start,
+          end: move.end,
+        })),
+      );
+      for (const move of moves) {
         await manager.update(
           Appointment,
           { id: move.appointment.id, clinicId },

@@ -1,3 +1,4 @@
+import { SchedulingDriverName } from '../../../../config/env.validation';
 import {
   BadRequestException,
   ConflictException,
@@ -40,6 +41,13 @@ describe('AppointmentsService', () => {
     createQueryBuilder: jest.Mock;
   };
   let service: AppointmentsService;
+  let scheduling: {
+    driver: SchedulingDriverName;
+    nationalHolidays: jest.Mock;
+    reserve: jest.Mock;
+    move: jest.Mock;
+    release: jest.Mock;
+  };
 
   const slot = {
     patientId: 'patient-1',
@@ -83,6 +91,13 @@ describe('AppointmentsService', () => {
       update: jest.fn().mockResolvedValue({ affected: 1 }),
       createQueryBuilder: jest.fn(() => appointments.queryBuilder),
     };
+    scheduling = {
+      driver: SchedulingDriverName.Local,
+      nationalHolidays: jest.fn().mockResolvedValue([]),
+      reserve: jest.fn().mockResolvedValue(undefined),
+      move: jest.fn().mockResolvedValue(undefined),
+      release: jest.fn().mockResolvedValue(undefined),
+    };
     const dataSource = {
       transaction: jest.fn((work: (m: typeof manager) => unknown) =>
         work(manager),
@@ -96,6 +111,7 @@ describe('AppointmentsService', () => {
       references as unknown as ClinicReferences,
       availability as unknown as AvailabilityService,
       dataSource as unknown as DataSource,
+      scheduling,
     );
   });
 
@@ -301,6 +317,80 @@ describe('AppointmentsService', () => {
     const result = await service.delete('apt-1', 'clinic-a');
 
     expect(result.status).toBe(AppointmentStatus.CANCELLED);
+  });
+
+  describe('agenda port', () => {
+    it('reserves the saved appointment inside the booking transaction', async () => {
+      await service.create(slot, 'clinic-a');
+
+      expect(scheduling.reserve).toHaveBeenCalledWith(manager, 'clinic-a', [
+        {
+          appointmentId: 'apt-new',
+          professionalId: 'pro-1',
+          start: new Date(slot.startTime),
+          end: new Date(slot.endTime),
+        },
+      ]);
+      expect(manager.save.mock.invocationCallOrder[0]).toBeLessThan(
+        scheduling.reserve.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('fails the booking when the shared agenda refuses the slot', async () => {
+      scheduling.reserve.mockRejectedValueOnce(new ConflictException());
+
+      await expect(service.create(slot, 'clinic-a')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('tells the port about a move before writing the new time', async () => {
+      appointments.findOne.mockResolvedValue(existing());
+      manager.findOne.mockResolvedValue(existing());
+
+      await service.update(
+        'apt-1',
+        { startTime: '2026-12-08T17:00:00.000Z' },
+        'clinic-a',
+      );
+
+      expect(scheduling.move).toHaveBeenCalledWith(manager, 'clinic-a', [
+        {
+          appointmentId: 'apt-1',
+          professionalId: 'pro-1',
+          start: new Date('2026-12-08T17:00:00.000Z'),
+          end: new Date('2026-12-08T18:00:00.000Z'),
+        },
+      ]);
+      expect(scheduling.move.mock.invocationCallOrder[0]).toBeLessThan(
+        manager.update.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('does not touch the agenda for an edit that keeps the time', async () => {
+      appointments.findOne.mockResolvedValue(existing());
+
+      await service.update('apt-1', { notes: 'Trazer exames' }, 'clinic-a');
+
+      expect(scheduling.move).not.toHaveBeenCalled();
+    });
+
+    it('frees the slot when the appointment is cancelled, and only then', async () => {
+      appointments.findOne.mockResolvedValue(existing());
+      await service.delete('apt-1', 'clinic-a');
+      expect(scheduling.release).toHaveBeenCalledWith(manager, 'clinic-a', [
+        'apt-1',
+      ]);
+
+      scheduling.release.mockClear();
+      appointments.findOne.mockResolvedValue(existing());
+      await service.changeStatus(
+        'apt-1',
+        { status: AppointmentStatus.CONFIRMED },
+        'clinic-a',
+      );
+      expect(scheduling.release).not.toHaveBeenCalled();
+    });
   });
 
   describe('update', () => {

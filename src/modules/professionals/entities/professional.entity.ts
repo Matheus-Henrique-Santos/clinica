@@ -62,6 +62,10 @@ export class Professional {
   @Column({ type: 'int', default: 1 })
   maxConcurrentAppointments: number;
 
+  /** The professional's resource in the shared agenda service, if used. */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  agendaResourceId: string | null;
+
   @Column({ default: true })
   isActive: boolean;
 

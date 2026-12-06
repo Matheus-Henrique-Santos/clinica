@@ -8,7 +8,10 @@ import { TOTAL_COUNT_HEADER } from './shared/pagination/page.query';
 
 async function bootstrap() {
   const config = appConfig();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    // Webhook signatures are checked against the exact bytes received.
+    rawBody: true,
+  });
 
   configureApp(app);
   app.enableCors({

@@ -1,4 +1,5 @@
 import {
+  Inject,
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -27,6 +28,10 @@ import {
   ACTIVE_STATUSES,
   AvailabilityService,
 } from '../../../availability/services/availability.service';
+import {
+  SCHEDULING_PORT,
+  type SchedulingPort,
+} from '../../../scheduling/scheduling.port';
 
 @Injectable()
 export class AppointmentsService {
@@ -41,6 +46,7 @@ export class AppointmentsService {
     private references: ClinicReferences,
     private availability: AvailabilityService,
     private dataSource: DataSource,
+    @Inject(SCHEDULING_PORT) private scheduling: SchedulingPort,
   ) {}
 
   async create(dto: CreateAppointmentDto, clinicId: string) {
@@ -62,7 +68,7 @@ export class AppointmentsService {
         endTime,
       });
 
-      return manager.save(
+      const saved = await manager.save(
         manager.create(Appointment, {
           ...dto,
           startTime,
@@ -71,6 +77,15 @@ export class AppointmentsService {
           status: AppointmentStatus.PENDING,
         }),
       );
+      await this.scheduling.reserve(manager, clinicId, [
+        {
+          appointmentId: saved.id,
+          professionalId: saved.professionalId,
+          start: startTime,
+          end: endTime,
+        },
+      ]);
+      return saved;
     });
   }
 
@@ -226,6 +241,9 @@ export class AppointmentsService {
         );
       }
 
+      await this.scheduling.move(manager, clinicId, [
+        { appointmentId: id, professionalId, start: startTime, end: endTime },
+      ]);
       await manager.update(Appointment, { id, clinicId }, changes);
       return { ...fresh, ...changes };
     });
@@ -259,7 +277,7 @@ export class AppointmentsService {
     }
 
     appointment.status = dto.status;
-    const saved = await this.appointmentsRepository.save(appointment);
+    const saved = await this.saveStatus(appointment);
 
     // Enviar notificações baseadas no status
     const patient = appointment.patientId
@@ -296,7 +314,20 @@ export class AppointmentsService {
     const appointment = await this.findById(id, clinicId);
 
     appointment.status = AppointmentStatus.CANCELLED;
-    return this.appointmentsRepository.save(appointment);
+    return this.saveStatus(appointment);
+  }
+
+  /** Saves a status change; a cancellation also frees the agenda slot. */
+  private saveStatus(appointment: Appointment): Promise<Appointment> {
+    if (appointment.status !== AppointmentStatus.CANCELLED) {
+      return this.appointmentsRepository.save(appointment);
+    }
+    return this.dataSource.transaction(async (manager) => {
+      await this.scheduling.release(manager, appointment.clinicId, [
+        appointment.id,
+      ]);
+      return manager.save(appointment);
+    });
   }
 
   /**

@@ -73,6 +73,14 @@ describe('Holidays (e2e)', () => {
     await t?.close();
   });
 
+  it('keeps the agenda webhook closed while the local driver is in use', async () => {
+    await t
+      .http()
+      .post('/integrations/agenda/webhook')
+      .send({ type: 'booking.cancelled', data: { id: 'bk-1' } })
+      .expect(404);
+  });
+
   it('lists the computed national calendar for any member', async () => {
     const days = await t
       .http()

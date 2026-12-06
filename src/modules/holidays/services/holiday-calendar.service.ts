@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,7 +15,10 @@ import {
   parseCalendarDate,
 } from '../domain/calendar-date';
 import { Holiday, HolidayType } from '../domain/holiday';
-import { nationalHolidaysBetween } from '../domain/national-holidays';
+import {
+  SCHEDULING_PORT,
+  type SchedulingPort,
+} from '../../scheduling/scheduling.port';
 import { ClinicHoliday } from '../entities/clinic-holiday.entity';
 
 /** Widest window one calendar request may span (inclusive days). */
@@ -39,6 +43,8 @@ export class HolidayCalendarService {
     private readonly holidays: Repository<ClinicHoliday>,
     @InjectRepository(Clinic)
     private readonly clinics: Repository<Clinic>,
+    @Inject(SCHEDULING_PORT)
+    private readonly scheduling: SchedulingPort,
   ) {}
 
   async between(
@@ -56,7 +62,9 @@ export class HolidayCalendarService {
       throw new NotFoundException('Clínica não encontrada');
     }
 
-    const national = nationalHolidaysBetween(from, to).map(
+    // National days come through the agenda port: computed here (local
+    // driver) or from the shared agenda service.
+    const national = (await this.scheduling.nationalHolidays(from, to)).map(
       (h): CalendarHoliday => ({
         ...h,
         closed:

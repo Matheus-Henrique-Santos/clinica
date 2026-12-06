@@ -1,0 +1,411 @@
+import {
+  BadGatewayException,
+  ConflictException,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
+import { In } from 'typeorm';
+import { SchedulingDriverName } from '../../config/env.validation';
+import { Appointment } from '../appointments/entities/appointment.entity';
+import {
+  CalendarDate,
+  parseCalendarDate,
+} from '../holidays/domain/calendar-date';
+import { Holiday, HolidayType } from '../holidays/domain/holiday';
+import { Professional } from '../professionals/entities/professional.entity';
+import type { AgendaSlot, SchedulingPort } from './scheduling.port';
+
+export interface AgendaApiOptions {
+  url: string;
+  apiKey: string;
+  timeoutMs: number;
+  /** Extra attempts after a 5xx or a network failure. */
+  retries?: number;
+  retryDelayMs?: number;
+  fetch?: typeof fetch;
+}
+
+type Method = 'GET' | 'POST' | 'PATCH';
+
+/**
+ * Driver for the shared agenda service (SCHEDULING_DRIVER=agenda-api).
+ *
+ * The service is the judge of overlaps: a booking it refuses (409) rolls the
+ * local transaction back. Its ids are kept on the professional
+ * (`agendaResourceId`) and the appointment (`agendaBookingId`).
+ *
+ * Contract (agenda-api v1, `Authorization: Bearer <key>`):
+ * - POST  /v1/resources             {name, external_ref}                      → 201 {id}
+ * - POST  /v1/bookings              {resource_id, starts_at, ends_at, external_ref, metadata} → 201 {id} | 409
+ * - PATCH /v1/bookings/{id}         {resource_id, starts_at, ends_at}         → 200 | 404 | 409
+ * - POST  /v1/bookings/{id}/cancel                                            → 200 | 404
+ * - GET   /v1/holidays?year=YYYY    → 200 {data: [{date, name, type: national|optional}]}
+ * POSTs carry an Idempotency-Key derived from our ids, so retrying after a
+ * timeout never books twice; errors come as {error: {code, message}}.
+ */
+export class AgendaApiAdapter implements SchedulingPort {
+  readonly driver = SchedulingDriverName.AgendaApi;
+  private readonly logger = new Logger(AgendaApiAdapter.name);
+  private readonly fetch: typeof fetch;
+
+  constructor(private readonly options: AgendaApiOptions) {
+    this.fetch =
+      options.fetch ??
+      ((input: string | URL | Request, init?: RequestInit) =>
+        globalThis.fetch(input, init));
+  }
+
+  async nationalHolidays(
+    from: CalendarDate,
+    to: CalendarDate,
+  ): Promise<Holiday[]> {
+    const days: Holiday[] = [];
+    const first = parseCalendarDate(from).year;
+    const last = parseCalendarDate(to).year;
+    for (let year = first; year <= last; year++) {
+      const body = await this.call('GET', `/v1/holidays?year=${year}`);
+      for (const entry of dataOf(body)) {
+        const date = typeof entry.date === 'string' ? entry.date : '';
+        if (date < from || date > to) continue;
+        days.push({
+          date,
+          name: typeof entry.name === 'string' ? entry.name : '',
+          type:
+            entry.type === 'optional'
+              ? HolidayType.OPTIONAL
+              : HolidayType.NATIONAL,
+        });
+      }
+    }
+    return days;
+  }
+
+  async reserve(
+    manager: EntityManager,
+    clinicId: string,
+    slots: AgendaSlot[],
+  ): Promise<void> {
+    const created: string[] = [];
+    try {
+      for (const slot of slots) {
+        const bookingId = await this.createBooking(manager, clinicId, slot);
+        created.push(bookingId);
+        await manager.update(
+          Appointment,
+          { id: slot.appointmentId, clinicId },
+          { agendaBookingId: bookingId },
+        );
+      }
+    } catch (error) {
+      // All or nothing, like the local transaction that is about to roll back.
+      await this.cancelQuietly(created);
+      throw error;
+    }
+  }
+
+  async move(
+    manager: EntityManager,
+    clinicId: string,
+    slots: AgendaSlot[],
+  ): Promise<void> {
+    const current = await manager.find(Appointment, {
+      where: { clinicId, id: In(slots.map((s) => s.appointmentId)) },
+      select: {
+        id: true,
+        professionalId: true,
+        startTime: true,
+        endTime: true,
+        agendaBookingId: true,
+      },
+    });
+    const byId = new Map(current.map((a) => [a.id, a]));
+    const moved: AgendaSlot[] = [];
+    const created: string[] = [];
+
+    try {
+      for (const slot of slots) {
+        const before = byId.get(slot.appointmentId);
+        if (!before?.agendaBookingId) {
+          // Booked before the service was turned on: it joins it now.
+          const bookingId = await this.createBooking(manager, clinicId, slot);
+          created.push(bookingId);
+          await manager.update(
+            Appointment,
+            { id: slot.appointmentId, clinicId },
+            { agendaBookingId: bookingId },
+          );
+          continue;
+        }
+        await this.patchBooking(
+          manager,
+          clinicId,
+          before.agendaBookingId,
+          slot,
+        );
+        moved.push({
+          appointmentId: before.agendaBookingId,
+          professionalId: before.professionalId,
+          start: before.startTime,
+          end: before.endTime,
+        });
+      }
+    } catch (error) {
+      await this.cancelQuietly(created);
+      for (const previous of moved) {
+        try {
+          await this.patchBooking(
+            manager,
+            clinicId,
+            previous.appointmentId,
+            previous,
+          );
+        } catch (undo) {
+          this.logger.warn(
+            `Could not put booking ${previous.appointmentId} back after a failed move: ${String(undo)}`,
+          );
+        }
+      }
+      throw error;
+    }
+  }
+
+  async release(
+    manager: EntityManager,
+    clinicId: string,
+    appointmentIds: string[],
+  ): Promise<void> {
+    if (appointmentIds.length === 0) return;
+    const booked = await manager.find(Appointment, {
+      where: { clinicId, id: In(appointmentIds) },
+      select: { id: true, agendaBookingId: true },
+    });
+    for (const appointment of booked) {
+      if (!appointment.agendaBookingId) continue;
+      await this.call(
+        'POST',
+        `/v1/bookings/${encodeURIComponent(appointment.agendaBookingId)}/cancel`,
+        undefined,
+        `zenfisio:appointment:${appointment.id}:cancel`,
+        { notFoundIsOk: true },
+      );
+    }
+  }
+
+  private async createBooking(
+    manager: EntityManager,
+    clinicId: string,
+    slot: AgendaSlot,
+  ): Promise<string> {
+    const resourceId = await this.resourceFor(
+      manager,
+      clinicId,
+      slot.professionalId,
+    );
+    const body = await this.call(
+      'POST',
+      '/v1/bookings',
+      {
+        resource_id: resourceId,
+        starts_at: slot.start.toISOString(),
+        ends_at: slot.end.toISOString(),
+        external_ref: `zenfisio:appointment:${slot.appointmentId}`,
+        metadata: { clinic_id: clinicId },
+      },
+      `zenfisio:appointment:${slot.appointmentId}`,
+    );
+    return idOf(body);
+  }
+
+  private async patchBooking(
+    manager: EntityManager,
+    clinicId: string,
+    bookingId: string,
+    slot: Omit<AgendaSlot, 'appointmentId'>,
+  ): Promise<void> {
+    const resourceId = await this.resourceFor(
+      manager,
+      clinicId,
+      slot.professionalId,
+    );
+    await this.call('PATCH', `/v1/bookings/${encodeURIComponent(bookingId)}`, {
+      resource_id: resourceId,
+      starts_at: slot.start.toISOString(),
+      ends_at: slot.end.toISOString(),
+    });
+  }
+
+  /** The professional's resource, created in the service on first use. */
+  private async resourceFor(
+    manager: EntityManager,
+    clinicId: string,
+    professionalId: string,
+  ): Promise<string> {
+    const professional = await manager.findOne(Professional, {
+      where: { id: professionalId, clinicId },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        agendaResourceId: true,
+      },
+    });
+    if (!professional) {
+      throw new ConflictException('Profissional não encontrado nesta clínica');
+    }
+    if (professional.agendaResourceId) {
+      return professional.agendaResourceId;
+    }
+
+    // Same key every time: a retry or a rolled-back first attempt gets the
+    // resource the service already created instead of a second one.
+    const body = await this.call(
+      'POST',
+      '/v1/resources',
+      {
+        name: `${professional.firstName} ${professional.lastName}`.trim(),
+        external_ref: `zenfisio:clinic:${clinicId}:professional:${professionalId}`,
+      },
+      `zenfisio:professional:${professionalId}`,
+    );
+    const resourceId = idOf(body);
+    await manager.update(
+      Professional,
+      { id: professionalId, clinicId },
+      { agendaResourceId: resourceId },
+    );
+    return resourceId;
+  }
+
+  private async cancelQuietly(bookingIds: string[]): Promise<void> {
+    for (const id of bookingIds) {
+      try {
+        await this.call(
+          'POST',
+          `/v1/bookings/${encodeURIComponent(id)}/cancel`,
+          undefined,
+          `zenfisio:booking:${id}:cancel`,
+          { notFoundIsOk: true },
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Could not release booking ${id} after a local failure: ${String(error)}`,
+        );
+      }
+    }
+  }
+
+  /**
+   * One request with retries on 5xx and network failures. Only safe calls
+   * are retried: GET, PATCH (same body, same result) and POSTs that carry
+   * an Idempotency-Key.
+   */
+  private async call(
+    method: Method,
+    path: string,
+    body?: unknown,
+    idempotencyKey?: string,
+    { notFoundIsOk = false }: { notFoundIsOk?: boolean } = {},
+  ): Promise<Record<string, unknown>> {
+    const retries =
+      method === 'POST' && !idempotencyKey ? 0 : (this.options.retries ?? 2);
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${this.options.apiKey}`,
+      Accept: 'application/json',
+    };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+
+    for (let attempt = 0; ; attempt++) {
+      let response: Response;
+      try {
+        response = await this.fetch(
+          `${this.options.url.replace(/\/+$/, '')}${path}`,
+          {
+            method,
+            headers,
+            body: body === undefined ? undefined : JSON.stringify(body),
+            signal: AbortSignal.timeout(this.options.timeoutMs),
+          },
+        );
+      } catch (error) {
+        if (attempt < retries) {
+          await this.pause(attempt);
+          continue;
+        }
+        this.logger.warn(`${method} ${path} failed: ${String(error)}`);
+        throw unavailable();
+      }
+
+      if (response.status >= 500 && attempt < retries) {
+        await this.pause(attempt);
+        continue;
+      }
+      if (response.ok) {
+        return response.status === 204 ? {} : await json(response);
+      }
+      if (response.status === 404 && notFoundIsOk) {
+        return {};
+      }
+      if (response.status === 409) {
+        throw new ConflictException(
+          'Horário indisponível: já reservado na agenda compartilhada',
+        );
+      }
+      if (response.status >= 500) {
+        throw unavailable();
+      }
+      const detail = errorMessage(await json(response));
+      this.logger.warn(
+        `${method} ${path} refused with ${response.status}: ${detail}`,
+      );
+      throw new BadGatewayException(
+        'O serviço de agenda recusou a operação. Avise o suporte.',
+      );
+    }
+  }
+
+  private pause(attempt: number): Promise<void> {
+    const delay = (this.options.retryDelayMs ?? 200) * 2 ** attempt;
+    return new Promise((resolve) => setTimeout(resolve, delay));
+  }
+}
+
+function unavailable() {
+  return new ServiceUnavailableException(
+    'Serviço de agenda indisponível. Tente de novo em instantes.',
+  );
+}
+
+async function json(response: Response): Promise<Record<string, unknown>> {
+  try {
+    const parsed: unknown = await response.json();
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function idOf(body: Record<string, unknown>): string {
+  const id = body.id;
+  if (typeof id !== 'string' || id === '') {
+    throw new BadGatewayException('Resposta inesperada do serviço de agenda');
+  }
+  return id;
+}
+
+function dataOf(body: Record<string, unknown>): Record<string, unknown>[] {
+  return Array.isArray(body.data)
+    ? body.data.filter(
+        (entry): entry is Record<string, unknown> =>
+          !!entry && typeof entry === 'object',
+      )
+    : [];
+}
+
+function errorMessage(body: Record<string, unknown>): string {
+  const error = body.error as { message?: unknown } | undefined;
+  return typeof error?.message === 'string' ? error.message : 'sem detalhes';
+}

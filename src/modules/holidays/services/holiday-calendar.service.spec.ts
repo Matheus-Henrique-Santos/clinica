@@ -7,6 +7,7 @@ import {
   createRepositoryMock,
   RepositoryMock,
 } from '../../../shared/testing/mock-repository';
+import { LocalSchedulingAdapter } from '../../scheduling/local-scheduling.adapter';
 import { HolidayCalendarService } from './holiday-calendar.service';
 
 const stored = (overrides: Partial<ClinicHoliday>): ClinicHoliday =>
@@ -36,6 +37,7 @@ describe('HolidayCalendarService', () => {
     service = new HolidayCalendarService(
       asRepository(holidays),
       asRepository(clinics),
+      new LocalSchedulingAdapter(),
     );
   });
 

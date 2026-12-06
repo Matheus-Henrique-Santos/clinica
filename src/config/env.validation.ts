@@ -47,6 +47,12 @@ export enum EmbeddingsProviderName {
   OpenAi = 'openai',
 }
 
+/** Who keeps the agenda: this API alone, or the shared agenda service. */
+export enum SchedulingDriverName {
+  Local = 'local',
+  AgendaApi = 'agenda-api',
+}
+
 export class EnvironmentVariables {
   @IsEnum(Environment)
   NODE_ENV: Environment = Environment.Development;
@@ -210,6 +216,29 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsUrl({ require_tld: false })
   EMBEDDINGS_BASE_URL?: string;
+
+  /** `local` (default): the agenda lives only in this database. */
+  @IsEnum(SchedulingDriverName)
+  SCHEDULING_DRIVER = SchedulingDriverName.Local;
+
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  AGENDA_API_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AGENDA_API_KEY?: string;
+
+  /** Signs the agenda service's webhooks (HMAC-SHA256). */
+  @IsOptional()
+  @IsString()
+  @MinLength(16)
+  AGENDA_WEBHOOK_SECRET?: string;
+
+  @IsInt()
+  @Min(500)
+  @Max(30000)
+  AGENDA_API_TIMEOUT_MS = 5000;
 }
 
 const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
@@ -229,6 +258,7 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
   'AI_TIMEOUT_MS',
   'AI_MAX_RETRIES',
   'AI_DAILY_REQUESTS_PER_CLINIC',
+  'AGENDA_API_TIMEOUT_MS',
 ]);
 
 const DECIMAL_KEYS = new Set<keyof EnvironmentVariables>([
@@ -316,6 +346,15 @@ export function validateEnvironment(
   ) {
     messages.push(
       'AI_PROVIDER: the fake provider is not allowed in production',
+    );
+  }
+
+  if (
+    env.SCHEDULING_DRIVER === SchedulingDriverName.AgendaApi &&
+    (!env.AGENDA_API_URL || !env.AGENDA_API_KEY)
+  ) {
+    messages.push(
+      'AGENDA_API_URL/AGENDA_API_KEY: required when SCHEDULING_DRIVER=agenda-api',
     );
   }
 

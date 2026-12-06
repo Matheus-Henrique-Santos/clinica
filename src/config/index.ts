@@ -4,6 +4,7 @@ import {
   EmbeddingsProviderName,
   Environment,
   EvidenceSourceName,
+  SchedulingDriverName,
   validateEnvironment,
 } from './env.validation';
 
@@ -48,6 +49,13 @@ export interface AppConfig {
     model?: string;
     apiKey?: string;
     baseUrl?: string;
+  };
+  scheduling: {
+    driver: SchedulingDriverName;
+    agendaApiUrl?: string;
+    agendaApiKey?: string;
+    webhookSecret?: string;
+    timeoutMs: number;
   };
   evidence: {
     source: EvidenceSourceName;
@@ -132,6 +140,13 @@ export function appConfig(): AppConfig {
           : EvidenceSourceName.PubMed),
       pubmedApiKey: env.PUBMED_API_KEY,
       pubmedEmail: env.PUBMED_EMAIL,
+    },
+    scheduling: {
+      driver: env.SCHEDULING_DRIVER,
+      agendaApiUrl: env.AGENDA_API_URL,
+      agendaApiKey: env.AGENDA_API_KEY,
+      webhookSecret: env.AGENDA_WEBHOOK_SECRET,
+      timeoutMs: env.AGENDA_API_TIMEOUT_MS,
     },
   };
 
