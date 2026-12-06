@@ -1,20 +1,42 @@
 #!/usr/bin/env bash
-# Sobe o ZenFisio no WSL/Linux com um comando: infraestrutura no Docker
+# ZenFisio no WSL/Linux com um comando: infraestrutura no Docker
 # (PostgreSQL + pgvector, Redis, Mailpit), migrations, seed, API e web.
-# Uso: ./dev.sh   (Ctrl+C encerra a API e a web; o Docker continua de pé)
+#   ./dev.sh            sobe tudo (o mesmo que ./dev.sh up; Ctrl+C encerra API e web)
+#   ./dev.sh down       para a infraestrutura do Docker (o banco é mantido)
+#   ./dev.sh reset      apaga o banco e sobe tudo do zero (pede confirmação; -y pula)
+#   ./dev.sh logs       acompanha os logs (api = .dev/api.log; ou postgres, redis, mailpit)
+#   ./dev.sh status     mostra os containers e se a API e a web respondem
 set -euo pipefail
 cd "$(dirname "$0")"
 
 fail() { printf '\n\033[31m✗ %s\033[0m\n' "$1" >&2; exit 1; }
 step() { printf '\n\033[36m▸ %s\033[0m\n' "$1"; }
 
+usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; }
+
+ACTION="${1:-up}"
+[ $# -gt 0 ] && shift
+case "$ACTION" in
+  up | down | reset | logs | status) ;;
+  -h | --help | help) usage; exit 0 ;;
+  *) usage >&2; fail "Comando desconhecido: '$ACTION'." ;;
+esac
+
 step "Conferindo pré-requisitos"
 command -v docker >/dev/null || fail "Docker não encontrado. No WSL, instale o Docker Desktop no Windows e ative a integração com esta distro (Settings → Resources → WSL integration)."
 docker info >/dev/null 2>&1 || fail "O Docker não está rodando. Abra o Docker Desktop (ou 'sudo service docker start') e tente de novo."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 não encontrado ('docker compose')."
-command -v node >/dev/null || fail "Node.js não encontrado. Instale o Node 22+ (ex.: nvm install 22)."
-node_major=$(node -p 'process.versions.node.split(".")[0]')
-[ "$node_major" -ge 22 ] || fail "Node $(node -v) é antigo; o projeto precisa do Node 22+."
+if [ "$ACTION" = up ] || [ "$ACTION" = reset ]; then
+  command -v node >/dev/null || fail "Node.js não encontrado. Instale o Node 22+ (ex.: nvm install 22)."
+  node_major=$(node -p 'process.versions.node.split(".")[0]')
+  [ "$node_major" -ge 22 ] || fail "Node $(node -v) é antigo; o projeto precisa do Node 22+."
+fi
+case "$PWD" in
+  /mnt/[a-z]/*)
+    echo "  AVISO: o projeto está no disco do Windows ($PWD). No WSL, npm e Docker ficam bem mais lentos"
+    echo "         assim; clone dentro do Linux (ex.: ~/projetos)."
+    ;;
+esac
 step "Arquivos de ambiente"
 [ -f .env ] || { cp .env.example .env; echo "  .env criado a partir do .env.example"; }
 [ -f web/.env.local ] || { cp web/.env.example web/.env.local; echo "  web/.env.local criado"; }
@@ -46,6 +68,45 @@ check_free() { # porta, o que é
   [ -z "$owner" ] || who="pelo container '$owner'"
   fail "A porta $1 ($2) já está em uso $who. Encerre quem a ocupa ou escolha outra porta no .env."
 }
+api_answers() { curl -fsS "$API_URL/" >/dev/null 2>&1; }
+
+case "$ACTION" in
+  down)
+    docker compose down
+    echo "  Infraestrutura parada. O banco foi mantido; ./dev.sh sobe de novo."
+    exit 0
+    ;;
+  logs)
+    if [ "${1:-}" = api ]; then
+      [ -f .dev/api.log ] || fail "Ainda não há log da API (.dev/api.log); suba com ./dev.sh."
+      exec tail -n 100 -f .dev/api.log
+    fi
+    exec docker compose logs -f --tail=100 "$@"
+    ;;
+  status)
+    docker compose ps
+    web_state="não responde"
+    curl -fsS "$WEB_URL/" >/dev/null 2>&1 && web_state="respondendo"
+    echo "  Web ($WEB_URL): $web_state"
+    if api_answers; then
+      echo "  API ($API_URL): respondendo"
+    else
+      echo "  API ($API_URL): não responde (./dev.sh para subir)"
+      exit 1
+    fi
+    exit 0
+    ;;
+  reset)
+    if [ "${1:-}" != "-y" ] && [ "${1:-}" != "--yes" ]; then
+      printf '  Isso APAGA o banco local do ZenFisio (volume do PostgreSQL) e recria os dados de demonstração. Continuar? [s/N] '
+      read -r answer || answer=""
+      case "$answer" in s | S | sim | SIM) ;; *) echo "  Nada foi apagado."; exit 0 ;; esac
+    fi
+    step "Apagando a infraestrutura e o banco"
+    docker compose down -v --remove-orphans
+    ;;
+esac
+
 check_free "$API_PORT" "API, PORT"
 check_free "$WEB_PORT" "web, WEB_PORT"
 # A infraestrutura deste projeto já no ar ocupa as próprias portas; senão elas precisam estar livres.
@@ -74,11 +135,11 @@ api_pid=$!
 trap 'kill $api_pid 2>/dev/null || true' EXIT INT TERM
 
 for _ in $(seq 1 90); do
-  curl -fsS "$API_URL/" >/dev/null 2>&1 && break
+  api_answers && break
   kill -0 $api_pid 2>/dev/null || { tail -n 30 .dev/api.log; fail "A API parou ao iniciar (veja .dev/api.log)."; }
   sleep 2
 done
-curl -fsS "$API_URL/" >/dev/null 2>&1 || fail "A API não respondeu em 3 minutos (veja .dev/api.log)."
+api_answers || fail "A API não respondeu em 3 minutos (veja .dev/api.log)."
 
 cat <<INFO
 
@@ -88,7 +149,7 @@ cat <<INFO
     E-mails:  http://localhost:$MAILPIT_PORT   (Mailpit)
     Login:    Matheus / 123           (ou dona@zenfisio.local / zenfisio-demo)
 
-  Ctrl+C encerra a API e a web. Para parar o banco: docker compose stop
+  Ctrl+C encerra a API e a web. Infraestrutura: ./dev.sh down (ou reset para recomeçar do zero)
 
 INFO
 (cd web && VITE_API_URL="$API_URL" npm run dev -- --port "$WEB_PORT" --strictPort)

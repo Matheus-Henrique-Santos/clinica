@@ -97,9 +97,11 @@ Ao terminar, o script mostra os endereços:
 | E-mails | <http://localhost:8065> (Mailpit) |
 | Login | **`Matheus`** / **`123`** (ou `dona@zenfisio.local` / `zenfisio-demo`) |
 
+Outros comandos: `./dev.sh status` (containers e se a API e a web respondem), `./dev.sh down` (para o Docker; o banco é mantido), `./dev.sh logs [api|postgres|redis|mailpit]` e `./dev.sh reset` (apaga o banco e recria os dados de demonstração; pede confirmação). No Windows: `.\dev.ps1 -Acao Status`, `-Acao Down`, `-Acao Logs [-Servico api]` e `-Acao Reset [-Sim]`. No WSL, mantenha o projeto dentro do Linux (ex.: `~/projetos`), não em `/mnt/c` — o script avisa, porque npm e Docker ficam bem mais lentos lá.
+
 Cada projeto do portfólio tem portas próprias, para rodarem juntos na mesma máquina: Super Gestão 8010 (e-mails 8035), Meus Gastos 8020 (8045), Torque 8030 (8055) e ZenFisio 8040/8041 (8065; PostgreSQL 5440 e Redis 6380, presos a `127.0.0.1`). Para mudar, edite `PORT`, `WEB_PORT`, `MAILPIT_PORT`, `DATABASE_PORT`, `REDIS_PORT` ou `MAIL_PORT` no `.env` — o `docker-compose.yml` lê as mesmas variáveis — e os scripts avisam, antes de subir qualquer coisa, se uma porta já estiver em uso.
 
-**Login: `Matheus` / `123`** — usuário de desenvolvimento, dono da clínica de demonstração, criado pelo seed só com `NODE_ENV=development` ou `DEV_SEED_USER=true` (nunca em produção). A tela de login aceita usuário ou e-mail. Ctrl+C encerra a API e a web; `docker compose stop` para o banco.
+**Login: `Matheus` / `123`** — usuário de desenvolvimento, dono da clínica de demonstração, criado pelo seed só com `NODE_ENV=development` ou `DEV_SEED_USER=true` (nunca em produção). A tela de login aceita usuário ou e-mail. Ctrl+C encerra a API e a web; `./dev.sh down` para a infraestrutura.
 
 ### Passo a passo (sem os scripts)
 

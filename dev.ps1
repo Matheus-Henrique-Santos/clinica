@@ -1,8 +1,18 @@
-# Sobe o ZenFisio no Windows com um comando: infraestrutura no Docker Desktop
-# (backend WSL2), migrations, seed, API e web.
-# Uso (PowerShell, na pasta do projeto):
-#   powershell -ExecutionPolicy Bypass -File .\dev.ps1
-# Ctrl+C encerra a web e a API; o Docker continua de pé.
+# ZenFisio no Windows com um comando: infraestrutura no Docker Desktop
+# (backend WSL2), migrations, seed, API e web. Na pasta do projeto:
+#   .\dev.ps1                 sobe tudo (o mesmo que -Acao Up; Ctrl+C encerra web e API)
+#   .\dev.ps1 -Acao Down      para a infraestrutura do Docker (o banco é mantido)
+#   .\dev.ps1 -Acao Reset     apaga o banco e sobe tudo do zero (pede confirmação; -Sim pula)
+#   .\dev.ps1 -Acao Logs      acompanha os logs (-Servico api = .dev\api.log; ou postgres, redis, mailpit)
+#   .\dev.ps1 -Acao Status    mostra os containers e se a API e a web respondem
+# Se o PowerShell bloquear scripts: powershell -ExecutionPolicy Bypass -File .\dev.ps1
+param(
+  [ValidateSet('Up', 'Down', 'Reset', 'Logs', 'Status')]
+  [string]$Acao = 'Up',
+  [string]$Servico,
+  [switch]$Sim
+)
+
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
 
@@ -21,11 +31,13 @@ docker info *> $null
 if ($LASTEXITCODE -ne 0) { Fail 'O Docker Desktop não está rodando. Abra-o, espere ficar "running" e tente de novo.' }
 docker compose version *> $null
 if ($LASTEXITCODE -ne 0) { Fail 'Docker Compose v2 não encontrado ("docker compose").' }
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  Fail 'Node.js não encontrado. Instale o Node 22+ (https://nodejs.org ou winget install OpenJS.NodeJS.LTS).'
+if ($Acao -in 'Up', 'Reset') {
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    Fail 'Node.js não encontrado. Instale o Node 22+ (https://nodejs.org ou winget install OpenJS.NodeJS.LTS).'
+  }
+  $nodeMajor = [int](node -p 'process.versions.node.split(".")[0]')
+  if ($nodeMajor -lt 22) { Fail "Node $(node -v) é antigo; o projeto precisa do Node 22+." }
 }
-$nodeMajor = [int](node -p 'process.versions.node.split(".")[0]')
-if ($nodeMajor -lt 22) { Fail "Node $(node -v) é antigo; o projeto precisa do Node 22+." }
 Step 'Arquivos de ambiente'
 if (-not (Test-Path .env)) { Copy-Item .env.example .env; Write-Host '  .env criado a partir do .env.example' }
 if (-not (Test-Path web\.env.local)) { Copy-Item web\.env.example web\.env.local; Write-Host '  web\.env.local criado' }
@@ -64,6 +76,48 @@ $env:REDIS_PORT = Resolve-Port 'REDIS_PORT' '6380'
 $env:MAIL_PORT = Resolve-Port 'MAIL_PORT' '1040'
 $ApiUrl = "http://localhost:$ApiPort"
 $WebUrl = "http://localhost:$WebPort"
+
+function Test-Url([string]$Url) {
+  try { Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3 | Out-Null; return $true } catch { return $false }
+}
+
+switch ($Acao) {
+  'Down' {
+    docker compose down
+    Write-Host '  Infraestrutura parada. O banco foi mantido; .\dev.ps1 sobe de novo.'
+    exit 0
+  }
+  'Logs' {
+    if ($Servico -eq 'api') {
+      if (-not (Test-Path .dev\api.log)) { Fail 'Ainda não há log da API (.dev\api.log); suba com .\dev.ps1.' }
+      Get-Content .dev\api.log -Tail 100 -Wait
+    } elseif ($Servico) {
+      docker compose logs -f --tail=100 $Servico
+    } else {
+      docker compose logs -f --tail=100
+    }
+    exit 0
+  }
+  'Status' {
+    docker compose ps
+    $webState = if (Test-Url "$WebUrl/") { 'respondendo' } else { 'não responde' }
+    Write-Host "  Web ($WebUrl): $webState"
+    if (Test-Url "$ApiUrl/") {
+      Write-Host "  API ($ApiUrl): respondendo" -ForegroundColor Green
+      exit 0
+    }
+    Write-Host "  API ($ApiUrl): não responde (.\dev.ps1 para subir)" -ForegroundColor Yellow
+    exit 1
+  }
+  'Reset' {
+    if (-not $Sim) {
+      $answer = Read-Host '  Isso APAGA o banco local do ZenFisio (volume do PostgreSQL) e recria os dados de demonstração. Continuar? [s/N]'
+      if ($answer -notmatch '^(s|sim)$') { Write-Host '  Nada foi apagado.'; exit 0 }
+    }
+    Step 'Apagando a infraestrutura e o banco'
+    Invoke-Checked { docker compose down -v --remove-orphans } 'docker compose down -v'
+  }
+}
 
 Assert-PortFree $ApiPort 'API, PORT'
 Assert-PortFree $WebPort 'web, WEB_PORT'
@@ -115,7 +169,7 @@ try {
   Write-Host "    E-mails:  http://localhost:$($env:MAILPIT_PORT)   (Mailpit)"
   Write-Host '    Login:    Matheus / 123           (ou dona@zenfisio.local / zenfisio-demo)'
   Write-Host ''
-  Write-Host '  Ctrl+C encerra a web e a API. Para parar o banco: docker compose stop'
+  Write-Host '  Ctrl+C encerra a web e a API. Infraestrutura: .\dev.ps1 -Acao Down (ou -Acao Reset para recomeçar do zero)'
   Write-Host ''
 
   Push-Location web
