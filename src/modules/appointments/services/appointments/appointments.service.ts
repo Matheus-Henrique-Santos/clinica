@@ -22,6 +22,7 @@ import {
 } from '../../dto/list-appointments.query';
 import { NotificationService } from '../../../notifications/services/notification.service';
 import { Patient } from '../../../patients/entities/patient.entity';
+import { Clinic } from '../../../clinics/entities/clinic.entity';
 import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
 import { AppointmentType } from '../../../availability/entities/appointment-type.entity';
 import {
@@ -294,6 +295,7 @@ export class AppointmentsService {
             patientName: patient.firstName,
             patientEmail: patient.email,
             appointmentDate: appointment.startTime.toISOString(),
+            timeZone: await this.clinicTimeZone(clinicId),
           });
         } else if (dto.status === AppointmentStatus.CANCELLED) {
           await this.notificationService.scheduleCancellation(
@@ -415,5 +417,13 @@ export class AppointmentsService {
     if (await query.getOne()) {
       throw new ConflictException('Horário indisponível: sala já está ocupada');
     }
+  }
+
+  private async clinicTimeZone(clinicId: string): Promise<string | undefined> {
+    const clinic = await this.dataSource.getRepository(Clinic).findOne({
+      where: { id: clinicId },
+      select: { id: true, timeZone: true },
+    });
+    return clinic?.timeZone;
   }
 }

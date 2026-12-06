@@ -5,8 +5,10 @@ import {
   Appointment,
   AppointmentStatus,
 } from '../../appointments/entities/appointment.entity';
+import { Clinic } from '../../clinics/entities/clinic.entity';
 import { Patient } from '../../patients/entities/patient.entity';
 import { Professional } from '../../professionals/entities/professional.entity';
+import { formatLocal } from '../../../shared/time/local-format';
 
 @Injectable()
 export class ReportService {
@@ -25,6 +27,7 @@ export class ReportService {
     endDate: Date,
     status?: AppointmentStatus,
   ) {
+    const timeZone = await this.clinicTimeZone(clinicId);
     const query = this.appointmentsRepository
       .createQueryBuilder('apt')
       .where('apt.clinicId = :clinicId', { clinicId })
@@ -47,11 +50,8 @@ export class ReportService {
 
     const names = await this.namesOf(clinicId, appointments);
     const data = appointments.map((apt) => ({
-      Data: new Date(apt.startTime).toLocaleDateString('pt-BR'),
-      Hora: new Date(apt.startTime).toLocaleTimeString('pt-BR', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
+      Data: formatLocal(apt.startTime, timeZone, 'date'),
+      Hora: formatLocal(apt.startTime, timeZone, 'time'),
       Paciente: apt.patientId ? (names.patients.get(apt.patientId) ?? '') : '',
       Profissional: names.professionals.get(apt.professionalId) ?? '',
       'Duração (min)': Math.round(
@@ -63,7 +63,7 @@ export class ReportService {
 
     return {
       title: 'Relatório de Agendamentos',
-      date: new Date().toLocaleDateString('pt-BR'),
+      date: formatLocal(new Date(), timeZone, 'date'),
       columns: [
         'Data',
         'Hora',
@@ -82,6 +82,7 @@ export class ReportService {
     startDate: Date,
     endDate: Date,
   ) {
+    const timeZone = await this.clinicTimeZone(clinicId);
     const appointments = await this.appointmentsRepository.find({
       where: {
         clinicId,
@@ -97,7 +98,7 @@ export class ReportService {
 
     const groupedByDate = appointments.reduce(
       (acc, apt) => {
-        const date = new Date(apt.startTime).toLocaleDateString('pt-BR');
+        const date = formatLocal(apt.startTime, timeZone, 'date');
         if (!acc[date]) {
           acc[date] = [];
         }
@@ -125,11 +126,11 @@ export class ReportService {
 
     return {
       title: 'Relatório Financeiro',
-      date: new Date().toLocaleDateString('pt-BR'),
+      date: formatLocal(new Date(), timeZone, 'date'),
       columns: ['Data', 'Quantidade', 'Valor Total', 'Valor Médio'],
       data,
       summary: {
-        period: `${startDate.toLocaleDateString('pt-BR')} - ${endDate.toLocaleDateString('pt-BR')}`,
+        period: `${formatLocal(startDate, timeZone, 'date')} - ${formatLocal(endDate, timeZone, 'date')}`,
         totalAppointments: totalCount,
         totalRevenue: totalValue,
         averageRevenue: totalCount > 0 ? totalValue / totalCount : 0,
@@ -142,6 +143,7 @@ export class ReportService {
     startDate: Date,
     endDate: Date,
   ) {
+    const timeZone = await this.clinicTimeZone(clinicId);
     const appointments = await this.appointmentsRepository.find({
       where: {
         clinicId,
@@ -176,7 +178,7 @@ export class ReportService {
 
     return {
       title: 'Relatório por Profissional',
-      date: new Date().toLocaleDateString('pt-BR'),
+      date: formatLocal(new Date(), timeZone, 'date'),
       columns: [
         'Profissional',
         'Total de Consultas',
@@ -185,6 +187,15 @@ export class ReportService {
       ],
       data,
     };
+  }
+
+  /** Report dates are the clinic's wall clock, not the server's. */
+  private async clinicTimeZone(clinicId: string): Promise<string | undefined> {
+    const clinic = await this.appointmentsRepository.manager.findOne(Clinic, {
+      where: { id: clinicId },
+      select: { id: true, timeZone: true },
+    });
+    return clinic?.timeZone;
   }
 
   /**

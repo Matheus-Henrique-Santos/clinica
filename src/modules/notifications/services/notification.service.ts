@@ -7,6 +7,7 @@ interface AppointmentNotificationData {
   patientName: string;
   patientEmail: string;
   appointmentDate: string;
+  timeZone?: string;
 }
 
 @Injectable()

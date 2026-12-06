@@ -102,6 +102,11 @@ describe('AppointmentsService', () => {
       transaction: jest.fn((work: (m: typeof manager) => unknown) =>
         work(manager),
       ),
+      getRepository: jest.fn(() => ({
+        findOne: jest
+          .fn()
+          .mockResolvedValue({ id: 'clinic-a', timeZone: 'America/Manaus' }),
+      })),
     };
     service = new AppointmentsService(
       asRepository(appointments),
@@ -285,6 +290,7 @@ describe('AppointmentsService', () => {
         expect.objectContaining({
           appointmentId: 'apt-1',
           patientEmail: 'bruno@example.com',
+          timeZone: 'America/Manaus',
         }),
       );
     });

@@ -7,6 +7,8 @@ interface AppointmentReminderData {
   patientName: string;
   patientEmail: string;
   appointmentDate: string;
+  /** IANA zone of the clinic; jobs queued before it existed fall back to São Paulo. */
+  timeZone?: string;
 }
 
 @Processor('appointments')
@@ -15,7 +17,7 @@ export class AppointmentReminderJob {
 
   @Process('send-reminder')
   async sendReminder(job: Job<AppointmentReminderData>) {
-    const { patientName, patientEmail, appointmentDate } = job.data;
+    const { patientName, patientEmail, appointmentDate, timeZone } = job.data;
 
     console.log(`[Job] Enviando lembrete para ${patientEmail}...`);
 
@@ -23,6 +25,7 @@ export class AppointmentReminderJob {
       patientEmail,
       patientName,
       new Date(appointmentDate),
+      timeZone,
     );
 
     if (result.sent) {
@@ -37,7 +40,7 @@ export class AppointmentReminderJob {
 
   @Process('send-confirmation')
   async sendConfirmation(job: Job<AppointmentReminderData>) {
-    const { patientName, patientEmail, appointmentDate } = job.data;
+    const { patientName, patientEmail, appointmentDate, timeZone } = job.data;
 
     console.log(`[Job] Enviando confirmação para ${patientEmail}...`);
 
@@ -45,6 +48,7 @@ export class AppointmentReminderJob {
       patientEmail,
       patientName,
       new Date(appointmentDate),
+      timeZone,
     );
 
     if (result.sent) {

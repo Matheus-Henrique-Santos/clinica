@@ -2,6 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport';
 import { appConfig } from '../../../config';
+import {
+  DEFAULT_TIME_ZONE,
+  formatLocal,
+} from '../../../shared/time/local-format';
 
 interface EmailPayload {
   to: string;
@@ -29,15 +33,9 @@ export class EmailService {
     to: string,
     patientName: string,
     appointmentDate: Date,
+    timeZone: string = DEFAULT_TIME_ZONE,
   ) {
-    const formattedDate = appointmentDate.toLocaleDateString('pt-BR', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const formattedDate = formatLocal(appointmentDate, timeZone, 'long');
 
     const html = `
       <h2>Lembrete de Consulta</h2>
@@ -59,15 +57,9 @@ export class EmailService {
     to: string,
     patientName: string,
     appointmentDate: Date,
+    timeZone: string = DEFAULT_TIME_ZONE,
   ) {
-    const formattedDate = appointmentDate.toLocaleDateString('pt-BR', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const formattedDate = formatLocal(appointmentDate, timeZone, 'long');
 
     const html = `
       <h2>Consulta Confirmada</h2>
