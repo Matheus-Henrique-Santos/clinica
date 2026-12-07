@@ -1,3 +1,4 @@
+﻿#Requires -Version 5.1
 # ZenFisio no Windows com um comando: infraestrutura no Docker Desktop
 # (backend WSL2), migrations, seed, API e web. Na pasta do projeto:
 #   .\dev.ps1                 sobe tudo (o mesmo que -Acao Up; Ctrl+C encerra web e API)
@@ -23,14 +24,27 @@ function Invoke-Checked([scriptblock]$Command, [string]$What) {
   if ($LASTEXITCODE -ne 0) { Fail "$What falhou (código $LASTEXITCODE)." }
 }
 
+# No Windows PowerShell 5.1, o stderr de um comando nativo redirecionado vira
+# erro (NativeCommandError) e, com ErrorActionPreference = Stop, derruba o
+# script antes da mensagem amigável. As sondagens rodam com Continue e decidem
+# só pelo código de saída (comando inexistente também conta como falha).
+function Invoke-Sondagem([scriptblock]$Bloco) {
+  $ErrorActionPreference = 'Continue'
+  $global:LASTEXITCODE = -1
+  try {
+    $saida = & $Bloco 2>$null
+  } catch {
+    return @{ Ok = $false; Saida = $null }
+  }
+  return @{ Ok = ($LASTEXITCODE -eq 0); Saida = $saida }
+}
+
 Step 'Conferindo pré-requisitos'
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
   Fail 'Docker não encontrado. Instale o Docker Desktop com o backend WSL2.'
 }
-docker info *> $null
-if ($LASTEXITCODE -ne 0) { Fail 'O Docker Desktop não está rodando. Abra-o, espere ficar "running" e tente de novo.' }
-docker compose version *> $null
-if ($LASTEXITCODE -ne 0) { Fail 'Docker Compose v2 não encontrado ("docker compose").' }
+if (-not (Invoke-Sondagem { docker info }).Ok) { Fail 'O Docker Desktop não está rodando. Abra-o, espere ficar "running" e tente de novo.' }
+if (-not (Invoke-Sondagem { docker compose version }).Ok) { Fail 'Docker Compose v2 não encontrado ("docker compose").' }
 if ($Acao -in 'Up', 'Reset') {
   if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
     Fail 'Node.js não encontrado. Instale o Node 22+ (https://nodejs.org ou winget install OpenJS.NodeJS.LTS).'
@@ -122,7 +136,7 @@ switch ($Acao) {
 Assert-PortFree $ApiPort 'API, PORT'
 Assert-PortFree $WebPort 'web, WEB_PORT'
 # A infraestrutura deste projeto já no ar ocupa as próprias portas; senão elas precisam estar livres.
-$running = docker compose ps --status running -q postgres 2> $null
+$running = (Invoke-Sondagem { docker compose ps --status running -q postgres }).Saida
 if (-not $running) {
   Assert-PortFree $env:DATABASE_PORT 'PostgreSQL, DATABASE_PORT'
   Assert-PortFree $env:REDIS_PORT 'Redis, REDIS_PORT'
@@ -177,5 +191,5 @@ try {
 }
 finally {
   # npm.cmd starts node as a child: end the whole tree.
-  if (-not $api.HasExited) { taskkill /PID $api.Id /T /F *> $null }
+  if (-not $api.HasExited) { Invoke-Sondagem { taskkill /PID $api.Id /T /F } | Out-Null }
 }

@@ -108,6 +108,16 @@ jobs:
           $findings = Invoke-ScriptAnalyzer -Path ./dev.ps1 -Severity Error, ParseError
           $findings | Format-Table -AutoSize | Out-String | Write-Host
           if ($findings) { exit 1 }
+
+      - name: Pester tests for dev.ps1 (Windows PowerShell 5.1 safe probes)
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable Pester | Where-Object Version -ge '5.0.0')) {
+            Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          }
+          Import-Module Pester -MinimumVersion 5.0.0
+          Invoke-Pester -Path ./tests/dev.Tests.ps1 -CI
+
       - name: Both scripts refuse busy ports, reading them from .env
         run: |
           # A fake docker: the scripts must stop before "compose up".
