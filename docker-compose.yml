@@ -33,7 +33,7 @@ services:
       retries: 10
 
   mailpit:
-    image: axllent/mailpit:v1.21
+    image: axllent/mailpit:v1.34
     ports:
       - '127.0.0.1:${MAIL_PORT:-1040}:1025' # SMTP
       - '127.0.0.1:${MAILPIT_PORT:-8065}:8025' # interface web
