@@ -61,7 +61,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Shared agenda service (agenda-api, built from its source)
+        uses: actions/checkout@v4
+        with:
+          repository: Matheus-Henrique-Santos/agenda-api
+          path: .agenda-api
+      - name: Start agenda-api (127.0.0.1:8110, dev key)
+        run: docker compose -f .agenda-api/compose.yaml up -d --build --wait --wait-timeout 180
       - run: npm run test:e2e -- --ci
+        env:
+          AGENDA_REAL_URL: http://127.0.0.1:8110
+          AGENDA_REAL_KEY: ag_dev_matheus_123
+      - name: agenda-api logs
+        if: failure()
+        run: docker compose -f .agenda-api/compose.yaml logs --tail 200
       - name: Entities and migrations are in sync
         run: npm run migration:check
 

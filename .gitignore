@@ -20,3 +20,6 @@ web/playwright-report/
 dump.rdb
 *.whl
 .dev/
+
+# agenda-api checked out by CI for the real-service e2e
+.agenda-api/

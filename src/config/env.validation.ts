@@ -245,6 +245,12 @@ export class EnvironmentVariables {
   @Min(5000)
   @Max(3_600_000)
   AGENDA_SWEEP_INTERVAL_MS = 60_000;
+
+  /** How often the shared agenda is searched for bookings no appointment holds. */
+  @IsInt()
+  @Min(60_000)
+  @Max(86_400_000)
+  AGENDA_ORPHAN_SWEEP_INTERVAL_MS = 600_000;
 }
 
 const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
@@ -266,6 +272,7 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
   'AI_DAILY_REQUESTS_PER_CLINIC',
   'AGENDA_API_TIMEOUT_MS',
   'AGENDA_SWEEP_INTERVAL_MS',
+  'AGENDA_ORPHAN_SWEEP_INTERVAL_MS',
 ]);
 
 const DECIMAL_KEYS = new Set<keyof EnvironmentVariables>([

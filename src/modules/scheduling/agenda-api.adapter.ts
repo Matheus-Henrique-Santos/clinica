@@ -30,12 +30,20 @@ export interface AgendaApiOptions {
   retryDelayMs?: number;
   /** How long a year's holiday list is reused before asking again. */
   holidayCacheMs?: number;
+  /**
+   * A booking younger than this is never taken for an orphan: its appointment
+   * may still be inside the transaction that is about to commit it.
+   */
+  orphanGraceMs?: number;
   fetch?: typeof fetch;
   now?: () => number;
 }
 
 const HOLIDAY_CACHE_MS = 12 * 60 * 60 * 1000;
 const SWEEP_PAGE = 100;
+const ORPHAN_GRACE_MS = 10 * 60 * 1000;
+const OWN_BOOKING =
+  /^zenfisio:appointment:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 type Method = 'GET' | 'POST' | 'PATCH';
 
@@ -250,6 +258,98 @@ export class AgendaApiAdapter implements SchedulingPort {
       if (page.length < SWEEP_PAGE) return released;
       after = page[page.length - 1].id;
     }
+  }
+
+  async sweepOrphans(manager: EntityManager): Promise<number> {
+    const now = (this.options.now ?? Date.now)();
+    const grace = this.options.orphanGraceMs ?? ORPHAN_GRACE_MS;
+    const professionals = await manager.find(Professional, {
+      where: { agendaResourceId: Not(IsNull()) },
+      select: { id: true, clinicId: true, agendaResourceId: true },
+    });
+    let cancelled = 0;
+    for (const professional of professionals) {
+      try {
+        cancelled += await this.sweepOrphansOf(
+          manager,
+          professional.clinicId,
+          professional.agendaResourceId as string,
+          now,
+          grace,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Orphan sweep of resource ${professional.agendaResourceId} failed: ${String(error)}`,
+        );
+      }
+    }
+    return cancelled;
+  }
+
+  /** Future confirmed bookings of one resource, a page at a time. */
+  private async sweepOrphansOf(
+    manager: EntityManager,
+    clinicId: string,
+    resourceId: string,
+    now: number,
+    grace: number,
+  ): Promise<number> {
+    let cancelled = 0;
+    let cursor: string | null = null;
+    do {
+      const query = new URLSearchParams({
+        resource: resourceId,
+        from: new Date(now).toISOString(),
+        status: 'confirmed',
+        limit: String(SWEEP_PAGE),
+      });
+      if (cursor) query.set('cursor', cursor);
+      const body = await this.call('GET', `/v1/bookings?${query.toString()}`);
+      for (const booking of dataOf(body)) {
+        if (await this.isOrphan(manager, clinicId, booking, now, grace)) {
+          await this.call(
+            'POST',
+            `/v1/bookings/${encodeURIComponent(String(booking.id))}/cancel`,
+            undefined,
+            `zenfisio:booking:${String(booking.id)}:cancel`,
+            { notFoundIsOk: true },
+          );
+          this.logger.warn(
+            `Cancelled orphan booking ${String(booking.id)} (${String(booking.external_ref)})`,
+          );
+          cancelled += 1;
+        }
+      }
+      cursor = typeof body.next_cursor === 'string' ? body.next_cursor : null;
+    } while (cursor);
+    return cancelled;
+  }
+
+  /**
+   * Ours (external_ref of an appointment), old enough, and no appointment of
+   * this clinic holds it: the appointment is gone, or holds another booking
+   * (or none, after its cancellation was released).
+   */
+  private async isOrphan(
+    manager: EntityManager,
+    clinicId: string,
+    booking: Record<string, unknown>,
+    now: number,
+    grace: number,
+  ): Promise<boolean> {
+    const match =
+      typeof booking.external_ref === 'string'
+        ? OWN_BOOKING.exec(booking.external_ref)
+        : null;
+    if (!match || typeof booking.id !== 'string') return false;
+    const createdAt = Date.parse(String(booking.created_at));
+    if (!Number.isFinite(createdAt) || now - createdAt < grace) return false;
+
+    const appointment = await manager.findOne(Appointment, {
+      where: { id: match[1], clinicId },
+      select: { id: true, agendaBookingId: true },
+    });
+    return appointment?.agendaBookingId !== booking.id;
   }
 
   /**

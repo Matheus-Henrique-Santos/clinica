@@ -57,6 +57,7 @@ export interface AppConfig {
     webhookSecret?: string;
     timeoutMs: number;
     sweepIntervalMs: number;
+    orphanSweepIntervalMs: number;
   };
   evidence: {
     source: EvidenceSourceName;
@@ -149,6 +150,7 @@ export function appConfig(): AppConfig {
       webhookSecret: env.AGENDA_WEBHOOK_SECRET,
       timeoutMs: env.AGENDA_API_TIMEOUT_MS,
       sweepIntervalMs: env.AGENDA_SWEEP_INTERVAL_MS,
+      orphanSweepIntervalMs: env.AGENDA_ORPHAN_SWEEP_INTERVAL_MS,
     },
   };
 

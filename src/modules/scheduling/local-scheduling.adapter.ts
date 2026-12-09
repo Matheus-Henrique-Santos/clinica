@@ -32,4 +32,8 @@ export class LocalSchedulingAdapter implements SchedulingPort {
   sweepReleases(): Promise<number> {
     return Promise.resolve(0);
   }
+
+  sweepOrphans(): Promise<number> {
+    return Promise.resolve(0);
+  }
 }

@@ -68,4 +68,12 @@ export interface SchedulingPort {
    * returns how many were released.
    */
   sweepReleases(manager: EntityManager): Promise<number>;
+
+  /**
+   * Cancels, in the shared agenda, future bookings this clinic created that no
+   * appointment here holds any more (a local rollback whose compensation also
+   * failed, a crash between both commits). Idempotent; returns how many were
+   * cancelled.
+   */
+  sweepOrphans(manager: EntityManager): Promise<number>;
 }

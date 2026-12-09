@@ -437,4 +437,127 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
     expect(stale).toEqual(fresh);
     expect(stale.map((d) => d.name)).toEqual(['Do serviço']);
   });
+  describe('orphan sweep', () => {
+    const NOW = Date.UTC(2026, 11, 9, 12);
+    const ID = (n: number) =>
+      `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const old = new Date(NOW - 60 * 60 * 1000).toISOString();
+    const booking = (id: string, ref: string | null, createdAt = old) => ({
+      id,
+      status: 'confirmed',
+      external_ref: ref,
+      created_at: createdAt,
+    });
+
+    beforeEach(() => {
+      adapter = new AgendaApiAdapter({
+        url: api.url,
+        apiKey: 'ag_test_key',
+        timeoutMs: 2000,
+        retries: 0,
+        retryDelayMs: 1,
+        now: () => NOW,
+        orphanGraceMs: 10 * 60 * 1000,
+      });
+    });
+
+    it('cancels only old bookings of ours that no appointment holds, page by page', async () => {
+      api.reply(
+        'GET /v1/bookings',
+        {
+          status: 200,
+          body: {
+            data: [
+              // Held by its appointment: kept.
+              booking('bk-held', `zenfisio:appointment:${ID(1)}`),
+              // Appointment gone: orphan.
+              booking('bk-gone', `zenfisio:appointment:${ID(2)}`),
+              // Too young: may still be inside its transaction.
+              booking(
+                'bk-young',
+                `zenfisio:appointment:${ID(3)}`,
+                new Date(NOW - 60 * 1000).toISOString(),
+              ),
+              // Not booked by this system.
+              booking('bk-other', 'torque:bay-booking:42'),
+              booking('bk-none', null),
+            ],
+            next_cursor: 'page-2',
+          },
+        },
+        {
+          status: 200,
+          body: {
+            // The appointment holds another booking now: orphan.
+            data: [booking('bk-stale', `zenfisio:appointment:${ID(4)}`)],
+            next_cursor: null,
+          },
+        },
+      );
+      api.reply('POST /v1/bookings/bk-gone/cancel', { status: 200 });
+      api.reply('POST /v1/bookings/bk-stale/cancel', { status: 200 });
+
+      const appointments: Record<string, Record<string, unknown>> = {
+        [ID(1)]: { id: ID(1), agendaBookingId: 'bk-held' },
+        [ID(4)]: { id: ID(4), agendaBookingId: 'bk-new' },
+      };
+      const { manager, em } = managerWith({});
+      manager.find.mockResolvedValueOnce([
+        { id: 'pro-1', clinicId: 'clinic-a', agendaResourceId: 'res-1' },
+      ]);
+      manager.findOne.mockImplementation(
+        (
+          _entity: unknown,
+          options: { where: { id: string; clinicId: string } },
+        ) =>
+          Promise.resolve(
+            options.where.clinicId === 'clinic-a'
+              ? (appointments[options.where.id] ?? null)
+              : null,
+          ),
+      );
+
+      await expect(adapter.sweepOrphans(em)).resolves.toBe(2);
+
+      const listed = api
+        .calls('GET /v1/bookings')
+        .map((r) => new URL(r.url, api.url).searchParams);
+      expect(listed).toHaveLength(2);
+      expect(listed[0].get('resource')).toBe('res-1');
+      expect(listed[0].get('status')).toBe('confirmed');
+      expect(listed[0].get('from')).toBe(new Date(NOW).toISOString());
+      expect(listed[1].get('cursor')).toBe('page-2');
+      const cancelled = api.received
+        .filter((r) => r.url.endsWith('/cancel'))
+        .map((r) => r.url);
+      expect(cancelled).toEqual([
+        '/v1/bookings/bk-gone/cancel',
+        '/v1/bookings/bk-stale/cancel',
+      ]);
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('goes on with the next resource when one listing fails', async () => {
+      api.reply(
+        'GET /v1/bookings',
+        { status: 503 },
+        {
+          status: 200,
+          body: {
+            data: [booking('bk-gone', `zenfisio:appointment:${ID(2)}`)],
+            next_cursor: null,
+          },
+        },
+      );
+      api.reply('POST /v1/bookings/bk-gone/cancel', { status: 404 });
+      const { manager, em } = managerWith({});
+      manager.find.mockResolvedValueOnce([
+        { id: 'pro-1', clinicId: 'clinic-a', agendaResourceId: 'res-1' },
+        { id: 'pro-2', clinicId: 'clinic-a', agendaResourceId: 'res-2' },
+      ]);
+      manager.findOne.mockResolvedValue(null);
+
+      await expect(adapter.sweepOrphans(em)).resolves.toBe(1);
+    });
+  });
 });

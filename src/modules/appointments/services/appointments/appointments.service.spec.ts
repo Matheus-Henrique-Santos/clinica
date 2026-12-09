@@ -48,6 +48,7 @@ describe('AppointmentsService', () => {
     move: jest.Mock;
     release: jest.Mock;
     sweepReleases: jest.Mock;
+    sweepOrphans: jest.Mock;
   };
   /** The data source's own manager, outside any transaction. */
   const outside = { outside: true };
@@ -106,6 +107,7 @@ describe('AppointmentsService', () => {
       move: jest.fn().mockResolvedValue(undefined),
       release: jest.fn().mockResolvedValue(undefined),
       sweepReleases: jest.fn().mockResolvedValue(0),
+      sweepOrphans: jest.fn().mockResolvedValue(0),
     };
     dataSource = {
       manager: outside,
