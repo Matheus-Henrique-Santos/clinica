@@ -287,7 +287,7 @@ jobs:
           retention-days: 7
 
   audit:
-    name: Dependency audit (high/critical fail)
+    name: Dependency audit (production moderate+ fail)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -298,8 +298,8 @@ jobs:
 
       - name: npm audit (.)
         working-directory: .
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --audit-level=moderate
 
       - name: npm audit (web)
         working-directory: web
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --audit-level=moderate
