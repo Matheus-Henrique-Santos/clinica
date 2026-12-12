@@ -5,6 +5,7 @@ import {
   Environment,
   EvidenceSourceName,
   SchedulingDriverName,
+  NotifyDriverName,
   validateEnvironment,
 } from './env.validation';
 
@@ -58,6 +59,12 @@ export interface AppConfig {
     timeoutMs: number;
     sweepIntervalMs: number;
     orphanSweepIntervalMs: number;
+  };
+  notifications: {
+    driver: NotifyDriverName;
+    notificaApiUrl?: string;
+    notificaApiKey?: string;
+    timeoutMs: number;
   };
   evidence: {
     source: EvidenceSourceName;
@@ -151,6 +158,12 @@ export function appConfig(): AppConfig {
       timeoutMs: env.AGENDA_API_TIMEOUT_MS,
       sweepIntervalMs: env.AGENDA_SWEEP_INTERVAL_MS,
       orphanSweepIntervalMs: env.AGENDA_ORPHAN_SWEEP_INTERVAL_MS,
+    },
+    notifications: {
+      driver: env.NOTIFY_DRIVER,
+      notificaApiUrl: env.NOTIFICA_API_URL,
+      notificaApiKey: env.NOTIFICA_API_KEY,
+      timeoutMs: env.NOTIFICA_API_TIMEOUT_MS,
     },
   };
 

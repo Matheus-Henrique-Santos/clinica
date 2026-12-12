@@ -68,13 +68,34 @@ jobs:
           path: .agenda-api
       - name: Start agenda-api (127.0.0.1:8110, dev key)
         run: docker compose -f .agenda-api/compose.yaml up -d --build --wait --wait-timeout 180
+      - name: Shared notification service (notifica-api, built from its source)
+        uses: actions/checkout@v4
+        with:
+          repository: Matheus-Henrique-Santos/notifica-api
+          path: .notifica-api
+      - name: Start notifica-api (127.0.0.1:8090, Mailpit 8095, dev key)
+        run: docker compose -f .notifica-api/compose.yaml up -d --build --wait --wait-timeout 300
+      - name: Register the ZenFisio templates in notifica-api
+        run: |
+          put() {
+            curl -fsS -X PUT "http://127.0.0.1:8090/v1/templates/$1" \
+              -H 'Authorization: Bearer nt_dev_matheus_123' -H 'Content-Type: application/json' -d "$2" > /dev/null
+          }
+          put zenfisio_reminder '{"subject":"Lembrete de consulta - ZenFisio","text":"Olá {{.patient_name}}, você tem uma consulta marcada para {{.appointment_at}}. Por favor, chegue 10 minutos mais cedo.","html":"<h2>Lembrete de Consulta</h2><p>Olá {{.patient_name}},</p><p>Você tem uma consulta marcada para <strong>{{.appointment_at}}</strong>.</p><p>Por favor, chegue 10 minutos mais cedo.</p>"}'
+          put zenfisio_confirmation '{"subject":"Consulta confirmada - ZenFisio","text":"Olá {{.patient_name}}, sua consulta foi confirmada para {{.appointment_at}}.","html":"<h2>Consulta Confirmada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta foi confirmada para <strong>{{.appointment_at}}</strong>.</p>"}'
+          put zenfisio_cancellation '{"subject":"Consulta cancelada - ZenFisio","text":"Olá {{.patient_name}}, sua consulta foi cancelada. Para agendar um novo horário, entre em contato com a clínica.","html":"<h2>Consulta Cancelada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta foi cancelada.</p><p>Para agendar um novo horário, entre em contato com a clínica.</p>"}'
       - run: npm run test:e2e -- --ci
         env:
           AGENDA_REAL_URL: http://127.0.0.1:8110
           AGENDA_REAL_KEY: ag_dev_matheus_123
+          NOTIFICA_REAL_URL: http://127.0.0.1:8090
+          NOTIFICA_REAL_KEY: nt_dev_matheus_123
       - name: agenda-api logs
         if: failure()
         run: docker compose -f .agenda-api/compose.yaml logs --tail 200
+      - name: notifica-api logs
+        if: failure()
+        run: docker compose -f .notifica-api/compose.yaml logs --tail 200
       - name: Entities and migrations are in sync
         run: npm run migration:check
 

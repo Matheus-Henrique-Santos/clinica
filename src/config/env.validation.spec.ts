@@ -25,6 +25,28 @@ describe('validateEnvironment', () => {
     expect(env.REDIS_PASSWORD).toBeUndefined();
   });
 
+  it('keeps notifications local by default and requires URL and key for notifica-api', () => {
+    expect(validateEnvironment(base).NOTIFY_DRIVER).toBe('local');
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        NOTIFY_DRIVER: 'notifica-api',
+        NOTIFICA_API_URL: 'http://notifica:8090',
+      }),
+    ).toThrow(/NOTIFICA_API_URL\/NOTIFICA_API_KEY/);
+    const env = validateEnvironment({
+      ...base,
+      NOTIFY_DRIVER: 'notifica-api',
+      NOTIFICA_API_URL: 'http://notifica:8090',
+      NOTIFICA_API_KEY: 'nt_live_123',
+      NOTIFICA_API_TIMEOUT_MS: '2000',
+    });
+    expect(env.NOTIFICA_API_TIMEOUT_MS).toBe(2000);
+    expect(() =>
+      validateEnvironment({ ...base, NOTIFY_DRIVER: 'sms' }),
+    ).toThrow(/NOTIFY_DRIVER/);
+  });
+
   it('lists every missing or invalid variable at once', () => {
     expect(() =>
       validateEnvironment({ PORT: 'abc', NODE_ENV: 'staging' }),

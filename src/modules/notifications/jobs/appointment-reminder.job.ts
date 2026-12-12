@@ -1,6 +1,12 @@
 import { Process, Processor } from '@nestjs/bull';
 import type { Job } from 'bull';
+import { appConfig } from '../../../config';
+import { NotifyDriverName } from '../../../config/env.validation';
 import { EmailService } from '../services/email.service';
+import {
+  type AppointmentNoticeKind,
+  NotificaApiNotifier,
+} from '../services/notifica-api.notifier';
 
 interface AppointmentReminderData {
   appointmentId: string;
@@ -11,78 +17,116 @@ interface AppointmentReminderData {
   timeZone?: string;
 }
 
+const LABELS: Record<AppointmentNoticeKind, string> = {
+  reminder: 'Lembrete',
+  confirmation: 'Confirmação',
+  cancellation: 'Cancelamento',
+};
+
+/**
+ * Sends the patient e-mails queued by NotificationService, by SMTP here
+ * (NOTIFY_DRIVER=local) or through notifica-api. A failure that a retry
+ * cannot fix (refused key or data) is discarded instead of retried by Bull.
+ */
 @Processor('appointments')
 export class AppointmentReminderJob {
-  constructor(private emailService: EmailService) {}
+  constructor(
+    private emailService: EmailService,
+    private notifica: NotificaApiNotifier,
+  ) {}
 
   @Process('send-reminder')
-  async sendReminder(job: Job<AppointmentReminderData>) {
-    const { patientName, patientEmail, appointmentDate, timeZone } = job.data;
-
-    console.log(`[Job] Enviando lembrete para ${patientEmail}...`);
-
-    const result = await this.emailService.sendAppointmentReminder(
-      patientEmail,
-      patientName,
-      new Date(appointmentDate),
-      timeZone,
-    );
-
-    if (result.sent) {
-      console.log(`[Job] Lembrete enviado com sucesso: ${result.messageId}`);
-      return { success: true, messageId: result.messageId };
-    } else {
-      throw new Error(
-        `Falha ao enviar email: ${result.reason || result.error}`,
-      );
-    }
+  sendReminder(job: Job<AppointmentReminderData>) {
+    return this.deliver('reminder', job);
   }
 
   @Process('send-confirmation')
-  async sendConfirmation(job: Job<AppointmentReminderData>) {
-    const { patientName, patientEmail, appointmentDate, timeZone } = job.data;
-
-    console.log(`[Job] Enviando confirmação para ${patientEmail}...`);
-
-    const result = await this.emailService.sendAppointmentConfirmation(
-      patientEmail,
-      patientName,
-      new Date(appointmentDate),
-      timeZone,
-    );
-
-    if (result.sent) {
-      console.log(`[Job] Confirmação enviada com sucesso: ${result.messageId}`);
-      return { success: true, messageId: result.messageId };
-    } else {
-      throw new Error(
-        `Falha ao enviar email: ${result.reason || result.error}`,
-      );
-    }
+  sendConfirmation(job: Job<AppointmentReminderData>) {
+    return this.deliver('confirmation', job);
   }
 
   @Process('send-cancellation')
-  async sendCancellation(
-    job: Job<Omit<AppointmentReminderData, 'appointmentDate'>>,
+  sendCancellation(
+    job: Job<
+      Omit<AppointmentReminderData, 'appointmentDate'> & {
+        appointmentDate?: string;
+      }
+    >,
   ) {
-    const { patientName, patientEmail } = job.data;
+    return this.deliver('cancellation', job);
+  }
 
-    console.log(`[Job] Enviando cancelamento para ${patientEmail}...`);
-
-    const result = await this.emailService.sendAppointmentCancellation(
-      patientEmail,
+  private async deliver(
+    kind: AppointmentNoticeKind,
+    job: Job<
+      Omit<AppointmentReminderData, 'appointmentDate'> & {
+        appointmentDate?: string;
+      }
+    >,
+  ) {
+    const {
+      appointmentId,
       patientName,
-    );
+      patientEmail,
+      appointmentDate,
+      timeZone,
+    } = job.data;
+    console.log(`[Job] ${LABELS[kind]} para ${patientEmail}...`);
+
+    const result =
+      appConfig().notifications.driver === NotifyDriverName.NotificaApi
+        ? await this.notifica.send(kind, {
+            appointmentId,
+            to: patientEmail,
+            patientName,
+            appointmentDate,
+            timeZone,
+          })
+        : await this.sendByEmail(
+            kind,
+            patientEmail,
+            patientName,
+            appointmentDate,
+            timeZone,
+          );
 
     if (result.sent) {
-      console.log(
-        `[Job] Cancelamento enviado com sucesso: ${result.messageId}`,
-      );
+      console.log(`[Job] ${LABELS[kind]} enviado: ${result.messageId}`);
       return { success: true, messageId: result.messageId };
-    } else {
-      throw new Error(
-        `Falha ao enviar email: ${result.reason || result.error}`,
-      );
+    }
+
+    if ('retryable' in result && result.retryable === false) {
+      await job.discard();
+    }
+    throw new Error(
+      `Falha ao enviar ${LABELS[kind].toLowerCase()}: ${'reason' in result && result.reason ? result.reason : result.error}`,
+    );
+  }
+
+  private sendByEmail(
+    kind: AppointmentNoticeKind,
+    to: string,
+    patientName: string,
+    appointmentDate: string | undefined,
+    timeZone: string | undefined,
+  ) {
+    switch (kind) {
+      case 'reminder':
+        return this.emailService.sendAppointmentReminder(
+          to,
+          patientName,
+          new Date(appointmentDate as string),
+          timeZone,
+        );
+      case 'confirmation':
+        return this.emailService.sendAppointmentConfirmation(
+          to,
+          patientName,
+          new Date(appointmentDate as string),
+          timeZone,
+        );
+      default:
+        return this.emailService.sendAppointmentCancellation(to, patientName);
     }
   }
 }

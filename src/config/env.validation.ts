@@ -53,6 +53,12 @@ export enum SchedulingDriverName {
   AgendaApi = 'agenda-api',
 }
 
+/** Who sends the patient e-mails: this API (SMTP) or the shared notifica-api service. */
+export enum NotifyDriverName {
+  Local = 'local',
+  NotificaApi = 'notifica-api',
+}
+
 export class EnvironmentVariables {
   @IsEnum(Environment)
   NODE_ENV: Environment = Environment.Development;
@@ -251,6 +257,23 @@ export class EnvironmentVariables {
   @Min(60_000)
   @Max(86_400_000)
   AGENDA_ORPHAN_SWEEP_INTERVAL_MS = 600_000;
+
+  /** `local` (default): confirmation, cancellation and reminder e-mails go out by SMTP here. */
+  @IsEnum(NotifyDriverName)
+  NOTIFY_DRIVER = NotifyDriverName.Local;
+
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  NOTIFICA_API_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  NOTIFICA_API_KEY?: string;
+
+  @IsInt()
+  @Min(500)
+  @Max(30000)
+  NOTIFICA_API_TIMEOUT_MS = 5000;
 }
 
 const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
@@ -273,6 +296,7 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
   'AGENDA_API_TIMEOUT_MS',
   'AGENDA_SWEEP_INTERVAL_MS',
   'AGENDA_ORPHAN_SWEEP_INTERVAL_MS',
+  'NOTIFICA_API_TIMEOUT_MS',
 ]);
 
 const DECIMAL_KEYS = new Set<keyof EnvironmentVariables>([
@@ -369,6 +393,15 @@ export function validateEnvironment(
   ) {
     messages.push(
       'AGENDA_API_URL/AGENDA_API_KEY: required when SCHEDULING_DRIVER=agenda-api',
+    );
+  }
+
+  if (
+    env.NOTIFY_DRIVER === NotifyDriverName.NotificaApi &&
+    (!env.NOTIFICA_API_URL || !env.NOTIFICA_API_KEY)
+  ) {
+    messages.push(
+      'NOTIFICA_API_URL/NOTIFICA_API_KEY: required when NOTIFY_DRIVER=notifica-api',
     );
   }
 
