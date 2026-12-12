@@ -58,10 +58,7 @@ export class ExcelExportService {
     });
 
     const totals = this.calculateTotals(reportData.data);
-    const totalRowNumber = reportData.data.length + 3;
-    worksheet.addRow(['TOTAL', ...Object.values(totals)]);
-
-    const totalRowObj = worksheet.getRow(totalRowNumber);
+    const totalRowObj = worksheet.addRow(['TOTAL', ...Object.values(totals)]);
     totalRowObj.font = { bold: true };
     totalRowObj.fill = {
       type: 'pattern',
