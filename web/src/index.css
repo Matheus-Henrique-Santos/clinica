@@ -2,7 +2,7 @@
 @import "tailwindcss";
 
 /*
- * ZenFisio design tokens.
+ * controlador_agendas design tokens.
  * Brand scales (primary teal, accent coral, status colours) are fixed;
  * semantic surface/foreground tokens switch with the `.dark` class on <html>.
  * Components must use these tokens instead of raw Tailwind palettes so the

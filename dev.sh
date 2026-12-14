@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZenFisio no WSL/Linux com um comando: infraestrutura no Docker
+# controlador_agendas no WSL/Linux com um comando: infraestrutura no Docker
 # (PostgreSQL + pgvector, Redis, Mailpit), migrations, seed, API e web.
 #   ./dev.sh            sobe tudo (o mesmo que ./dev.sh up; Ctrl+C encerra API e web)
 #   ./dev.sh down       para a infraestrutura do Docker (o banco é mantido)
@@ -98,7 +98,7 @@ case "$ACTION" in
     ;;
   reset)
     if [ "${1:-}" != "-y" ] && [ "${1:-}" != "--yes" ]; then
-      printf '  Isso APAGA o banco local do ZenFisio (volume do PostgreSQL) e recria os dados de demonstração. Continuar? [s/N] '
+      printf '  Isso APAGA o banco local do controlador_agendas (volume do PostgreSQL) e recria os dados de demonstração. Continuar? [s/N] '
       read -r answer || answer=""
       case "$answer" in s | S | sim | SIM) ;; *) echo "  Nada foi apagado."; exit 0 ;; esac
     fi
@@ -143,11 +143,11 @@ api_answers || fail "A API não respondeu em 3 minutos (veja .dev/api.log)."
 
 cat <<INFO
 
-  ✔ ZenFisio pronto
+  ✔ controlador_agendas pronto
     Web:      $WEB_URL
     API:      $API_URL   (docs em $API_URL/docs)
     E-mails:  http://localhost:$MAILPIT_PORT   (Mailpit)
-    Login:    Matheus / 123           (ou dona@zenfisio.local / zenfisio-demo)
+    Login:    Matheus / 123           (ou dona@controlador-agendas.local / controlador-agendas-demo)
 
   Ctrl+C encerra a API e a web. Infraestrutura: ./dev.sh down (ou reset para recomeçar do zero)
 

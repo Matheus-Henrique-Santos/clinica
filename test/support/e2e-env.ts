@@ -1,9 +1,9 @@
 /**
  * The e2e suite drops and recreates the schema, so it only ever runs against
  * a database whose name ends in `_test` (E2E_DATABASE_NAME, default
- * `zenfisio_test`), regardless of what `.env` points to.
+ * `controlador_agendas_test`), regardless of what `.env` points to.
  */
-const database = process.env.E2E_DATABASE_NAME ?? 'zenfisio_test';
+const database = process.env.E2E_DATABASE_NAME ?? 'controlador_agendas_test';
 
 if (!database.endsWith('_test')) {
   throw new Error(

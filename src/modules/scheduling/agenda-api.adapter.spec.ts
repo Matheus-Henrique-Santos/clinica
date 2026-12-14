@@ -82,7 +82,7 @@ function managerWith(rows: {
 }
 
 const BOOKING_KEY = (id: string) =>
-  new RegExp(`^zenfisio:appointment:${id}:[0-9a-f-]{36}$`);
+  new RegExp(`^controlador_agendas:appointment:${id}:[0-9a-f-]{36}$`);
 
 const slot = (id: string, hour: number) => ({
   appointmentId: id,
@@ -118,7 +118,7 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
 
     const [resource] = api.calls('POST /v1/resources');
     expect(resource.headers['idempotency-key']).toBe(
-      'zenfisio:professional:pro-1',
+      'controlador_agendas:professional:pro-1',
     );
     expect(resource.headers.authorization).toBe('Bearer ag_test_key');
     expect(resource.body).toMatchObject({ name: 'Ana Lima' });
@@ -129,7 +129,7 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
       resource_id: 'res-9',
       starts_at: '2026-12-07T13:00:00.000Z',
       ends_at: '2026-12-07T14:00:00.000Z',
-      external_ref: 'zenfisio:appointment:apt-1',
+      external_ref: 'controlador_agendas:appointment:apt-1',
       metadata: { clinic_id: 'clinic-a' },
     });
     expect(manager.update).toHaveBeenCalledWith(
@@ -294,7 +294,7 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
 
     const [cancel] = api.calls('POST /v1/bookings/bk-1/cancel');
     expect(cancel.headers['idempotency-key']).toBe(
-      'zenfisio:booking:bk-1:cancel',
+      'controlador_agendas:booking:bk-1:cancel',
     );
     expect(api.received).toHaveLength(1);
     // Only while the appointment still holds that booking and is cancelled.
@@ -469,13 +469,13 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
           body: {
             data: [
               // Held by its appointment: kept.
-              booking('bk-held', `zenfisio:appointment:${ID(1)}`),
+              booking('bk-held', `controlador_agendas:appointment:${ID(1)}`),
               // Appointment gone: orphan.
-              booking('bk-gone', `zenfisio:appointment:${ID(2)}`),
+              booking('bk-gone', `controlador_agendas:appointment:${ID(2)}`),
               // Too young: may still be inside its transaction.
               booking(
                 'bk-young',
-                `zenfisio:appointment:${ID(3)}`,
+                `controlador_agendas:appointment:${ID(3)}`,
                 new Date(NOW - 60 * 1000).toISOString(),
               ),
               // Not booked by this system.
@@ -489,7 +489,9 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
           status: 200,
           body: {
             // The appointment holds another booking now: orphan.
-            data: [booking('bk-stale', `zenfisio:appointment:${ID(4)}`)],
+            data: [
+              booking('bk-stale', `controlador_agendas:appointment:${ID(4)}`),
+            ],
             next_cursor: null,
           },
         },
@@ -544,7 +546,9 @@ describe('AgendaApiAdapter (against a fake agenda-api)', () => {
         {
           status: 200,
           body: {
-            data: [booking('bk-gone', `zenfisio:appointment:${ID(2)}`)],
+            data: [
+              booking('bk-gone', `controlador_agendas:appointment:${ID(2)}`),
+            ],
             next_cursor: null,
           },
         },

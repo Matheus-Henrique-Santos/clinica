@@ -1,5 +1,5 @@
 ﻿#Requires -Version 5.1
-# ZenFisio no Windows com um comando: infraestrutura no Docker Desktop
+# controlador_agendas no Windows com um comando: infraestrutura no Docker Desktop
 # (backend WSL2), migrations, seed, API e web. Na pasta do projeto:
 #   .\dev.ps1                 sobe tudo (o mesmo que -Acao Up; Ctrl+C encerra web e API)
 #   .\dev.ps1 -Acao Down      para a infraestrutura do Docker (o banco é mantido)
@@ -125,7 +125,7 @@ switch ($Acao) {
   }
   'Reset' {
     if (-not $Sim) {
-      $answer = Read-Host '  Isso APAGA o banco local do ZenFisio (volume do PostgreSQL) e recria os dados de demonstração. Continuar? [s/N]'
+      $answer = Read-Host '  Isso APAGA o banco local do controlador_agendas (volume do PostgreSQL) e recria os dados de demonstração. Continuar? [s/N]'
       if ($answer -notmatch '^(s|sim)$') { Write-Host '  Nada foi apagado.'; exit 0 }
     }
     Step 'Apagando a infraestrutura e o banco'
@@ -177,11 +177,11 @@ try {
   if (-not $ready) { Fail 'A API não respondeu em 3 minutos (veja .dev\api.log).' }
 
   Write-Host ''
-  Write-Host '  ZenFisio pronto' -ForegroundColor Green
+  Write-Host '  controlador_agendas pronto' -ForegroundColor Green
   Write-Host "    Web:      $WebUrl"
   Write-Host "    API:      $ApiUrl   (docs em $ApiUrl/docs)"
   Write-Host "    E-mails:  http://localhost:$($env:MAILPIT_PORT)   (Mailpit)"
-  Write-Host '    Login:    Matheus / 123           (ou dona@zenfisio.local / zenfisio-demo)'
+  Write-Host '    Login:    Matheus / 123           (ou dona@controlador-agendas.local / controlador-agendas-demo)'
   Write-Host ''
   Write-Host '  Ctrl+C encerra a web e a API. Infraestrutura: .\dev.ps1 -Acao Down (ou -Acao Reset para recomeçar do zero)'
   Write-Host ''

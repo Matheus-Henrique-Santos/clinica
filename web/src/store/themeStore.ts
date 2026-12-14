@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
-const STORAGE_KEY = 'zenfisio-theme';
+const STORAGE_KEY = 'controlador-agendas-theme';
 
 function readPreference(): ThemePreference {
   try {

@@ -79,7 +79,7 @@ describe('OpenAPI document (e2e)', () => {
 
   it('serves Swagger UI', async () => {
     const response = await t.http().get('/docs').expect(200);
-    expect(response.text).toContain('ZenFisio API');
+    expect(response.text).toContain('controlador_agendas API');
   });
 
   it('marks exactly the public routes as not needing a token', () => {

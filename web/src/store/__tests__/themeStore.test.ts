@@ -31,7 +31,7 @@ describe('themeStore', () => {
 
     expect(useThemeStore.getState().preference).toBe('light');
     expect(document.documentElement).not.toHaveClass('dark');
-    expect(localStorage.getItem('zenfisio-theme')).toBe('light');
+    expect(localStorage.getItem('controlador-agendas-theme')).toBe('light');
   });
 
   it('forgets the stored choice when going back to the system theme', () => {
@@ -40,7 +40,7 @@ describe('themeStore', () => {
     expect(document.documentElement).toHaveClass('dark');
 
     useThemeStore.getState().setPreference('system');
-    expect(localStorage.getItem('zenfisio-theme')).toBeNull();
+    expect(localStorage.getItem('controlador-agendas-theme')).toBeNull();
     expect(document.documentElement).not.toHaveClass('dark');
   });
 });

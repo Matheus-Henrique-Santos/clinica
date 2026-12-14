@@ -19,8 +19,8 @@ import {
   RecordType,
 } from '../../modules/evolution/domain/clinical-record';
 
-export const DEMO_CLINIC_NAME = 'Clínica ZenFisio (demonstração)';
-export const DEMO_PASSWORD = 'zenfisio-demo';
+export const DEMO_CLINIC_NAME = 'Clínica controlador_agendas (demonstração)';
+export const DEMO_PASSWORD = 'controlador-agendas-demo';
 const DEMO_TIME_ZONE = 'America/Sao_Paulo';
 
 /**
@@ -34,13 +34,13 @@ export function shouldSeedDemo(env: NodeJS.ProcessEnv): boolean {
 /** Fictitious people only: names, e-mails (.local) and no documents. */
 const STAFF = [
   {
-    email: 'dona@zenfisio.local',
+    email: 'dona@controlador-agendas.local',
     firstName: 'Helena',
     lastName: 'Duarte',
     role: UserRole.CLINIC_OWNER,
   },
   {
-    email: 'recepcao@zenfisio.local',
+    email: 'recepcao@controlador-agendas.local',
     firstName: 'Bianca',
     lastName: 'Moraes',
     role: UserRole.RECEPTIONIST,
@@ -49,14 +49,14 @@ const STAFF = [
 
 const PROFESSIONALS = [
   {
-    email: 'rafael@zenfisio.local',
+    email: 'rafael@controlador-agendas.local',
     firstName: 'Rafael',
     lastName: 'Teixeira',
     specialty: 'Fisioterapia ortopédica',
     licenseNumber: 'CREFITO-0 000000-F',
   },
   {
-    email: 'lia@zenfisio.local',
+    email: 'lia@controlador-agendas.local',
     firstName: 'Lia',
     lastName: 'Nogueira',
     specialty: 'Pilates clínico',
@@ -107,7 +107,7 @@ export async function seedDemoData(
         ownerUserId: owner.id,
         numberOfRooms: 3,
         phone: '(00) 0000-0000',
-        email: 'contato@zenfisio.local',
+        email: 'contato@controlador-agendas.local',
         timeZone: DEMO_TIME_ZONE,
       }),
     );
@@ -130,7 +130,7 @@ export async function seedDemoData(
           firstName,
           lastName,
           diagnosis,
-          email: `${firstName.toLowerCase()}@paciente.zenfisio.local`,
+          email: `${firstName.toLowerCase()}@paciente.controlador-agendas.local`,
           phone: `(00) 90000-000${index}`,
           healthInsurance: index % 2 === 0 ? 'Particular' : 'Convênio Demo',
         }),

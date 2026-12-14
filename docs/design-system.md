@@ -1,4 +1,4 @@
-# Design system — ZenFisio Web
+# Design system — controlador_agendas Web
 
 Tudo vive em `web/src/index.css` (tokens) e `web/src/components/ui` (componentes). As telas não usam paletas cruas do Tailwind (`blue-600`, `slate-200`…): usam os tokens abaixo, o que mantém uma única cor primária e faz o modo escuro funcionar sem `dark:` espalhado.
 

@@ -140,7 +140,9 @@ const byRef = async (ref: string) =>
       ).expect(201);
       appointmentId = (created.body as { id: string }).id;
 
-      const bookings = await byRef(`zenfisio:appointment:${appointmentId}`);
+      const bookings = await byRef(
+        `controlador_agendas:appointment:${appointmentId}`,
+      );
       expect(bookings).toHaveLength(1);
       expect(bookings[0].status).toBe('confirmed');
       expect((await appointmentRow(appointmentId)).agendaBookingId).toBe(
@@ -180,7 +182,9 @@ const byRef = async (ref: string) =>
         .set(auth())
         .expect(200);
 
-      const [booking] = await byRef(`zenfisio:appointment:${appointmentId}`);
+      const [booking] = await byRef(
+        `controlador_agendas:appointment:${appointmentId}`,
+      );
       expect(booking.status).toBe('cancelled');
       expect(await appointmentRow(appointmentId)).toEqual({
         agendaBookingId: null,
@@ -189,7 +193,7 @@ const byRef = async (ref: string) =>
     });
 
     it('cancels there a booking of ours that no appointment holds, and nothing else', async () => {
-      const ghost = `zenfisio:appointment:${randomUUID()}`;
+      const ghost = `controlador_agendas:appointment:${randomUUID()}`;
       const orphan = await agenda<Booking>('POST', '/v1/bookings', {
         resource_id: resourceId,
         starts_at: '2027-03-03T12:00:00.000Z',
@@ -208,9 +212,9 @@ const byRef = async (ref: string) =>
       ).resolves.toBe(1);
 
       expect((await byRef(ghost))[0].status).toBe('cancelled');
-      expect((await byRef(`zenfisio:appointment:${keptId}`))[0].status).toBe(
-        'confirmed',
-      );
+      expect(
+        (await byRef(`controlador_agendas:appointment:${keptId}`))[0].status,
+      ).toBe('confirmed');
       expect((await byRef('outro-sistema:consulta:1'))[0].status).toBe(
         'confirmed',
       );

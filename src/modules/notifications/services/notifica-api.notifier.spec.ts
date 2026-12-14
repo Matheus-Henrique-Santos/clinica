@@ -6,7 +6,7 @@ const message = (id: string) => ({
   id,
   channel: 'email',
   to: 'ana@example.com',
-  template: 'zenfisio_reminder',
+  template: 'controlador_agendas_reminder',
   templateVersion: 1,
   status: 'queued',
   attempts: 0,
@@ -65,9 +65,9 @@ describe('NotificaApiNotifier', () => {
 
   beforeEach(() => {
     Object.assign(process.env, {
-      DATABASE_USERNAME: 'zenfisio',
-      DATABASE_PASSWORD: 'zenfisio',
-      DATABASE_NAME: 'zenfisio_test',
+      DATABASE_USERNAME: 'controlador_agendas',
+      DATABASE_PASSWORD: 'controlador_agendas',
+      DATABASE_NAME: 'controlador_agendas_test',
       JWT_SECRET: 'unit-test-secret-0123456789',
     });
     process.env.NOTIFY_DRIVER = 'notifica-api';
@@ -95,7 +95,7 @@ describe('NotificaApiNotifier', () => {
     const [{ url, init }] = calls;
     const headers = init.headers as Record<string, string>;
     const key =
-      'zenfisio:reminder:9b2f6a1e-1c3d-4e5f-8a9b-0c1d2e3f4a5b:2026-12-15T13:00:00.000Z';
+      'controlador_agendas:reminder:9b2f6a1e-1c3d-4e5f-8a9b-0c1d2e3f4a5b:2026-12-15T13:00:00.000Z';
     expect(url).toBe('http://notifica.test/v1/messages');
     expect(init.method).toBe('POST');
     expect(headers.Authorization).toBe('Bearer nt_test_key');
@@ -103,7 +103,7 @@ describe('NotificaApiNotifier', () => {
     expect(JSON.parse(init.body as string) as SentBody).toEqual({
       channel: 'email',
       to: 'ana@example.com',
-      template: 'zenfisio_reminder',
+      template: 'controlador_agendas_reminder',
       data: {
         patient_name: 'Ana',
         appointment_at: expect.stringContaining('10:00') as string,
@@ -120,7 +120,7 @@ describe('NotificaApiNotifier', () => {
     });
     expect(
       (JSON.parse(calls[0].init.body as string) as SentBody).template,
-    ).toBe('zenfisio_confirmation');
+    ).toBe('controlador_agendas_confirmation');
   });
 
   it('sends cancellations without a date when the job has none', async () => {
@@ -128,10 +128,10 @@ describe('NotificaApiNotifier', () => {
     const { appointmentDate: _ignored, ...withoutDate } = notice;
     await notifier.send('cancellation', withoutDate);
     const body = JSON.parse(calls[0].init.body as string) as SentBody;
-    expect(body.template).toBe('zenfisio_cancellation');
+    expect(body.template).toBe('controlador_agendas_cancellation');
     expect(body.data).toEqual({ patient_name: 'Ana' });
     expect(body.dedupe_key).toBe(
-      'zenfisio:cancellation:9b2f6a1e-1c3d-4e5f-8a9b-0c1d2e3f4a5b:na',
+      'controlador_agendas:cancellation:9b2f6a1e-1c3d-4e5f-8a9b-0c1d2e3f4a5b:na',
     );
   });
 

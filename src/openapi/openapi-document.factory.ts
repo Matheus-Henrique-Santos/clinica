@@ -52,9 +52,9 @@ export class OpenApiDocumentFactory {
 
   create(app: INestApplication): OpenAPIObject {
     const config = new DocumentBuilder()
-      .setTitle('ZenFisio API')
+      .setTitle('controlador_agendas API')
       .setDescription(
-        'API da ZenFisio: clínicas, agenda com disponibilidade e feriados, ' +
+        'API da controlador_agendas: clínicas, agenda com disponibilidade e feriados, ' +
           'pacotes de sessões, prontuário SOAP e assistente clínico. ' +
           'Rotas protegidas exigem `Authorization: Bearer <token>` obtido em ' +
           '`POST /auth/login`; rotas sob `/clinics/{clinicId}` exigem que o ' +

@@ -27,9 +27,9 @@ describe('AppointmentReminderJob', () => {
 
   const useDriver = (driver: string) => {
     Object.assign(process.env, {
-      DATABASE_USERNAME: 'zenfisio',
-      DATABASE_PASSWORD: 'zenfisio',
-      DATABASE_NAME: 'zenfisio_test',
+      DATABASE_USERNAME: 'controlador_agendas',
+      DATABASE_PASSWORD: 'controlador_agendas',
+      DATABASE_NAME: 'controlador_agendas_test',
       JWT_SECRET: 'unit-test-secret-0123456789',
       NOTIFY_DRIVER: driver,
       NOTIFICA_API_URL: 'http://notifica.test',

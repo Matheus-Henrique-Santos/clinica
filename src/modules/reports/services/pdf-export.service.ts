@@ -48,7 +48,7 @@ export class PdfExportService {
   }
 
   private addHeader(doc: PDFKit.PDFDocument, title: string, date: string) {
-    doc.fontSize(20).text('ZenFisio', { align: 'center' });
+    doc.fontSize(20).text('controlador_agendas', { align: 'center' });
     doc.fontSize(16).text(title, { align: 'center' });
     doc.fontSize(10).text(`Data: ${date}`, { align: 'center' });
     doc.moveDown();

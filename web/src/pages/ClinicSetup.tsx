@@ -68,7 +68,7 @@ export function ClinicSetupPage() {
 
             <div className="space-y-2">
               <Label htmlFor="name">Nome da clínica</Label>
-              <Input id="name" placeholder="Clínica ZenFisio" {...register('name')} />
+              <Input id="name" placeholder="Clínica controlador_agendas" {...register('name')} />
               {errors.name && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.name.message}</p>}
             </div>
 

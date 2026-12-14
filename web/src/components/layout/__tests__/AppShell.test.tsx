@@ -11,7 +11,7 @@ const session = vi.hoisted(() => ({ role: 'clinic_owner' }));
 
 vi.mock('../../../hooks/useAuth', () => ({
   useAuth: () => ({
-    user: { firstName: 'Ana', lastName: 'Souza', email: 'ana@zenfisio.dev', role: session.role },
+    user: { firstName: 'Ana', lastName: 'Souza', email: 'ana@controlador_agendas.dev', role: session.role },
     isAuthenticated: true,
     isLoading: false,
     logout,

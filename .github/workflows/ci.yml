@@ -35,12 +35,12 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: zenfisio
-          POSTGRES_PASSWORD: zenfisio
-          POSTGRES_DB: zenfisio_test
+          POSTGRES_USER: controlador_agendas
+          POSTGRES_PASSWORD: controlador_agendas
+          POSTGRES_DB: controlador_agendas_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U zenfisio"
+          --health-cmd "pg_isready -U controlador_agendas"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7-alpine
@@ -50,9 +50,9 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_HOST: localhost
-      DATABASE_USERNAME: zenfisio
-      DATABASE_PASSWORD: zenfisio
-      DATABASE_NAME: zenfisio_test
+      DATABASE_USERNAME: controlador_agendas
+      DATABASE_PASSWORD: controlador_agendas
+      DATABASE_NAME: controlador_agendas_test
       JWT_SECRET: ci-only-secret-not-for-production
     steps:
       - uses: actions/checkout@v4
@@ -75,15 +75,15 @@ jobs:
           path: .notifica-api
       - name: Start notifica-api (127.0.0.1:8090, Mailpit 8095, dev key)
         run: docker compose -f .notifica-api/compose.yaml up -d --build --wait --wait-timeout 300
-      - name: Register the ZenFisio templates in notifica-api
+      - name: Register the controlador_agendas templates in notifica-api
         run: |
           put() {
             curl -fsS -X PUT "http://127.0.0.1:8090/v1/templates/$1" \
               -H 'Authorization: Bearer nt_dev_matheus_123' -H 'Content-Type: application/json' -d "$2" > /dev/null
           }
-          put zenfisio_reminder '{"subject":"Lembrete de consulta - ZenFisio","text":"Olá {{.patient_name}}, você tem uma consulta marcada para {{.appointment_at}}. Por favor, chegue 10 minutos mais cedo.","html":"<h2>Lembrete de Consulta</h2><p>Olá {{.patient_name}},</p><p>Você tem uma consulta marcada para <strong>{{.appointment_at}}</strong>.</p><p>Por favor, chegue 10 minutos mais cedo.</p>"}'
-          put zenfisio_confirmation '{"subject":"Consulta confirmada - ZenFisio","text":"Olá {{.patient_name}}, sua consulta foi confirmada para {{.appointment_at}}.","html":"<h2>Consulta Confirmada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta foi confirmada para <strong>{{.appointment_at}}</strong>.</p>"}'
-          put zenfisio_cancellation '{"subject":"Consulta cancelada - ZenFisio","text":"Olá {{.patient_name}}, sua consulta foi cancelada. Para agendar um novo horário, entre em contato com a clínica.","html":"<h2>Consulta Cancelada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta foi cancelada.</p><p>Para agendar um novo horário, entre em contato com a clínica.</p>"}'
+          put controlador_agendas_reminder '{"subject":"Lembrete de consulta - controlador_agendas","text":"Olá {{.patient_name}}, você tem uma consulta marcada para {{.appointment_at}}. Por favor, chegue 10 minutos mais cedo.","html":"<h2>Lembrete de Consulta</h2><p>Olá {{.patient_name}},</p><p>Você tem uma consulta marcada para <strong>{{.appointment_at}}</strong>.</p><p>Por favor, chegue 10 minutos mais cedo.</p>"}'
+          put controlador_agendas_confirmation '{"subject":"Consulta confirmada - controlador_agendas","text":"Olá {{.patient_name}}, sua consulta foi confirmada para {{.appointment_at}}.","html":"<h2>Consulta Confirmada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta foi confirmada para <strong>{{.appointment_at}}</strong>.</p>"}'
+          put controlador_agendas_cancellation '{"subject":"Consulta cancelada - controlador_agendas","text":"Olá {{.patient_name}}, sua consulta foi cancelada. Para agendar um novo horário, entre em contato com a clínica.","html":"<h2>Consulta Cancelada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta foi cancelada.</p><p>Para agendar um novo horário, entre em contato com a clínica.</p>"}'
       - run: npm run test:e2e -- --ci
         env:
           AGENDA_REAL_URL: http://127.0.0.1:8110
@@ -218,7 +218,7 @@ jobs:
           done
           cat dev.log
           curl -fsS http://localhost:8041/ | grep -q 'id="root"'
-          grep -q 'ZenFisio pronto' dev.log
+          grep -q 'controlador_agendas pronto' dev.log
       - name: Matheus / 123 signs in from the web origin
         run: |
           curl -fsS -D headers.txt -o login.json -H 'Content-Type: application/json' \
@@ -246,12 +246,12 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: zenfisio
-          POSTGRES_PASSWORD: zenfisio
-          POSTGRES_DB: zenfisio_browser
+          POSTGRES_USER: controlador_agendas
+          POSTGRES_PASSWORD: controlador_agendas
+          POSTGRES_DB: controlador_agendas_browser
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U zenfisio"
+          --health-cmd "pg_isready -U controlador_agendas"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7-alpine
@@ -261,9 +261,9 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_HOST: localhost
-      DATABASE_USERNAME: zenfisio
-      DATABASE_PASSWORD: zenfisio
-      DATABASE_NAME: zenfisio_browser
+      DATABASE_USERNAME: controlador_agendas
+      DATABASE_PASSWORD: controlador_agendas
+      DATABASE_NAME: controlador_agendas_browser
       JWT_SECRET: ci-only-secret-not-for-production
     steps:
       - uses: actions/checkout@v4

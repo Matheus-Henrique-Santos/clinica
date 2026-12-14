@@ -63,8 +63,14 @@ describe('Development user and login by username (e2e)', () => {
 
   it('still signs in with an e-mail, in `login` or in the old `email` field', async () => {
     for (const body of [
-      { login: 'dona@zenfisio.local', password: 'zenfisio-demo' },
-      { email: 'dona@zenfisio.local', password: 'zenfisio-demo' },
+      {
+        login: 'dona@controlador-agendas.local',
+        password: 'controlador-agendas-demo',
+      },
+      {
+        email: 'dona@controlador-agendas.local',
+        password: 'controlador-agendas-demo',
+      },
     ]) {
       await t.http().post('/auth/login').send(body).expect(201);
     }
@@ -103,7 +109,7 @@ describe('Development user and login by username (e2e)', () => {
   it('keeps the username unique without regard to case', async () => {
     await expect(
       dataSource.query(
-        `INSERT INTO users (email, password, "firstName", "lastName", username) VALUES ('x@zenfisio.local', 'x', 'X', 'Y', 'MATHEUS')`,
+        `INSERT INTO users (email, password, "firstName", "lastName", username) VALUES ('x@controlador-agendas.local', 'x', 'X', 'Y', 'MATHEUS')`,
       ),
     ).rejects.toThrow(/IDX_users_username_lower/);
   });

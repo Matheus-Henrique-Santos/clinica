@@ -38,7 +38,7 @@ const getJson = async <T>(url: string, headers: Record<string, string> = {}) =>
  * The notifica-api driver against the real notification service (built from
  * its source and started by CI with its own Mailpit). Skipped when
  * NOTIFICA_REAL_URL is not set, so a plain `npm run test:e2e` does not need it.
- * CI registers the zenfisio_* templates first (README, "Notificações pelo notifica-api").
+ * CI registers the controlador_agendas_* templates first (README, "Notificações pelo notifica-api").
  */
 (NOTIFICA_URL ? describe : describe.skip)(
   'Notification service, real (e2e)',
@@ -87,7 +87,7 @@ const getJson = async <T>(url: string, headers: Record<string, string> = {}) =>
       );
       expect(message).toMatchObject({
         status: 'sent',
-        template: 'zenfisio_reminder',
+        template: 'controlador_agendas_reminder',
       });
 
       const inbox = await waitFor(

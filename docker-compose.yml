@@ -2,22 +2,22 @@
 # Uso: docker compose up -d  → depois npm run migration:run && npm run db:seed
 # As portas vêm do .env (DATABASE_PORT, REDIS_PORT, MAIL_PORT, MAILPIT_PORT) e ficam
 # presas a 127.0.0.1; os padrões não colidem com os outros projetos do portfólio.
-name: zenfisio
+name: controlador_agendas
 
 services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_USER: zenfisio
-      POSTGRES_PASSWORD: zenfisio
-      POSTGRES_DB: zenfisio
+      POSTGRES_USER: controlador_agendas
+      POSTGRES_PASSWORD: controlador_agendas
+      POSTGRES_DB: controlador_agendas
     ports:
       - '127.0.0.1:${DATABASE_PORT:-5440}:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U zenfisio -d zenfisio']
+      test: ['CMD-SHELL', 'pg_isready -U controlador_agendas -d controlador_agendas']
       interval: 5s
       timeout: 5s
       retries: 10

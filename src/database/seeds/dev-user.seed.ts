@@ -4,7 +4,7 @@ import { User, UserRole } from '../../modules/auth/entities/user.entity';
 
 export const DEV_USERNAME = 'Matheus';
 export const DEV_PASSWORD = '123';
-const DEV_EMAIL = 'matheus@zenfisio.local';
+const DEV_EMAIL = 'matheus@controlador-agendas.local';
 
 /**
  * The local development login (Matheus / 123) exists only on a developer's

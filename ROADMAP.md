@@ -1,4 +1,4 @@
-# Roadmap — ZenFisio
+# Roadmap — controlador_agendas
 
 Base existente: API NestJS (auth JWT, clínicas, profissionais, pacientes, agenda com conflito de horário, evoluções, lembretes em fila, relatórios Excel/PDF) e web React com as telas principais.
 

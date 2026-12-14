@@ -2,9 +2,9 @@ import { Environment, validateEnvironment } from './env.validation';
 
 describe('validateEnvironment', () => {
   const base = {
-    DATABASE_USERNAME: 'zenfisio',
-    DATABASE_PASSWORD: 'zenfisio',
-    DATABASE_NAME: 'zenfisio',
+    DATABASE_USERNAME: 'controlador_agendas',
+    DATABASE_PASSWORD: 'controlador_agendas',
+    DATABASE_NAME: 'controlador_agendas',
     JWT_SECRET: 'a-development-secret',
   };
 

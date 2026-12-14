@@ -44,8 +44,8 @@ describe('Sign-in throttling and owner-only revenue reports (e2e)', () => {
       expect(response.status).toBe(201);
       return `Bearer ${(response.body as { access_token: string }).access_token}`;
     };
-    const reception = await tokenOf('recepcao@zenfisio.local');
-    const owner = await tokenOf('dona@zenfisio.local');
+    const reception = await tokenOf('recepcao@controlador-agendas.local');
+    const owner = await tokenOf('dona@controlador-agendas.local');
     const period = 'startDate=2026-01-01&endDate=2026-12-31';
     const base = `/clinics/${clinicId}/reports`;
 
@@ -106,7 +106,7 @@ describe('Sign-in throttling and owner-only revenue reports (e2e)', () => {
 
   it('rejects a missing, malformed, reversed or over-a-year period with 400', async () => {
     const { clinicId } = await seedDemoData(t.app.get(DataSource));
-    const login = await signIn('dona@zenfisio.local', DEMO_PASSWORD);
+    const login = await signIn('dona@controlador-agendas.local', DEMO_PASSWORD);
     const owner = {
       Authorization: `Bearer ${(login.body as { access_token: string }).access_token}`,
     };

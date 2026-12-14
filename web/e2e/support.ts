@@ -2,10 +2,10 @@ import { expect, type Page } from '@playwright/test';
 
 /** Accounts created by the demo seed (src/database/seeds/demo.seed.ts). */
 export const DEMO = {
-  owner: 'dona@zenfisio.local',
-  reception: 'recepcao@zenfisio.local',
-  professional: 'rafael@zenfisio.local',
-  password: 'zenfisio-demo',
+  owner: 'dona@controlador-agendas.local',
+  reception: 'recepcao@controlador-agendas.local',
+  professional: 'rafael@controlador-agendas.local',
+  password: 'controlador-agendas-demo',
 } as const;
 
 export async function login(page: Page, email: string, password: string = DEMO.password) {

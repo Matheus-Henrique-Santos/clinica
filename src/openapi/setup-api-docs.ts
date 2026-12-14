@@ -14,7 +14,7 @@ export function setupApiDocs(app: INestApplication): void {
   SwaggerModule.setup(API_DOCS_PATH, app, document, {
     jsonDocumentUrl: `${API_DOCS_PATH}/openapi.json`,
     yamlDocumentUrl: `${API_DOCS_PATH}/openapi.yaml`,
-    customSiteTitle: 'ZenFisio API',
+    customSiteTitle: 'controlador_agendas API',
     swaggerOptions: { persistAuthorization: true, tagsSorter: 'alpha' },
   });
 }

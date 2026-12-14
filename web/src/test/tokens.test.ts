@@ -27,7 +27,7 @@ function contrast(a: string, b: string): number {
 const WHITE = '#ffffff';
 
 describe('design tokens', () => {
-  it('uses the brand teal and coral defined for ZenFisio', () => {
+  it('uses the brand teal and coral defined for controlador_agendas', () => {
     expect(token('color-primary-700')).toBe('#0f766e');
     expect(token('color-primary-500')).toBe('#14b8a6');
     expect(token('color-accent-500')).toBe('#f97362');

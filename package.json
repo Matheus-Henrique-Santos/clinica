@@ -1,7 +1,7 @@
 {
   "name": "clinica",
   "version": "0.0.1",
-  "description": "ZenFisio — gestão de clínicas de fisioterapia (API)",
+  "description": "controlador_agendas — gestão de clínicas de fisioterapia (API)",
   "author": "Matheus Henrique",
   "private": true,
   "license": "UNLICENSED",

@@ -43,7 +43,7 @@ const HOLIDAY_CACHE_MS = 12 * 60 * 60 * 1000;
 const SWEEP_PAGE = 100;
 const ORPHAN_GRACE_MS = 10 * 60 * 1000;
 const OWN_BOOKING =
-  /^zenfisio:appointment:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+  /^controlador_agendas:appointment:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 type Method = 'GET' | 'POST' | 'PATCH';
 
@@ -311,7 +311,7 @@ export class AgendaApiAdapter implements SchedulingPort {
             'POST',
             `/v1/bookings/${encodeURIComponent(String(booking.id))}/cancel`,
             undefined,
-            `zenfisio:booking:${String(booking.id)}:cancel`,
+            `controlador_agendas:booking:${String(booking.id)}:cancel`,
             { notFoundIsOk: true },
           );
           this.logger.warn(
@@ -370,7 +370,7 @@ export class AgendaApiAdapter implements SchedulingPort {
           'POST',
           `/v1/bookings/${encodeURIComponent(bookingId)}/cancel`,
           undefined,
-          `zenfisio:booking:${bookingId}:cancel`,
+          `controlador_agendas:booking:${bookingId}:cancel`,
           { notFoundIsOk: true },
         );
         await manager.update(
@@ -410,14 +410,14 @@ export class AgendaApiAdapter implements SchedulingPort {
         resource_id: resourceId,
         starts_at: slot.start.toISOString(),
         ends_at: slot.end.toISOString(),
-        external_ref: `zenfisio:appointment:${slot.appointmentId}`,
+        external_ref: `controlador_agendas:appointment:${slot.appointmentId}`,
         metadata: { clinic_id: clinicId },
       },
       // One key per attempt, shared by its retries: a later attempt for the
       // same appointment (a move retried after a 409, or after its booking was
       // cancelled by the compensation) must not get the stored answer of the
       // earlier one, nor be refused for reusing a key with another body.
-      `zenfisio:appointment:${slot.appointmentId}:${randomUUID()}`,
+      `controlador_agendas:appointment:${slot.appointmentId}:${randomUUID()}`,
     );
     return idOf(body);
   }
@@ -469,9 +469,9 @@ export class AgendaApiAdapter implements SchedulingPort {
       '/v1/resources',
       {
         name: `${professional.firstName} ${professional.lastName}`.trim(),
-        external_ref: `zenfisio:clinic:${clinicId}:professional:${professionalId}`,
+        external_ref: `controlador_agendas:clinic:${clinicId}:professional:${professionalId}`,
       },
-      `zenfisio:professional:${professionalId}`,
+      `controlador_agendas:professional:${professionalId}`,
     );
     const resourceId = idOf(body);
     await manager.update(
@@ -489,7 +489,7 @@ export class AgendaApiAdapter implements SchedulingPort {
           'POST',
           `/v1/bookings/${encodeURIComponent(id)}/cancel`,
           undefined,
-          `zenfisio:booking:${id}:cancel`,
+          `controlador_agendas:booking:${id}:cancel`,
           { notFoundIsOk: true },
         );
       } catch (error) {

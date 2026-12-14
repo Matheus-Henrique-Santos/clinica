@@ -141,12 +141,14 @@ describe('Agenda service driver (e2e)', () => {
     const booking = received.find((r) => r.route === 'POST /v1/bookings');
     expect(booking).toMatchObject({
       key: expect.stringMatching(
-        new RegExp(`^zenfisio:appointment:${appointmentId}:[0-9a-f-]{36}$`),
+        new RegExp(
+          `^controlador_agendas:appointment:${appointmentId}:[0-9a-f-]{36}$`,
+        ),
       ) as unknown,
       body: {
         resource_id: 'res-1',
         starts_at: '2027-03-01T12:00:00.000Z',
-        external_ref: `zenfisio:appointment:${appointmentId}`,
+        external_ref: `controlador_agendas:appointment:${appointmentId}`,
       },
     });
 

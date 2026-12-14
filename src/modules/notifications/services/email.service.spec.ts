@@ -2,7 +2,10 @@ import { EmailService } from './email.service';
 
 jest.mock('../../../config', () => ({
   appConfig: () => ({
-    mail: { host: '', from: 'ZenFisio <no-reply@zenfisio.local>' },
+    mail: {
+      host: '',
+      from: 'controlador_agendas <no-reply@controlador-agendas.local>',
+    },
   }),
 }));
 

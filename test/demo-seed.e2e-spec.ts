@@ -42,7 +42,10 @@ describe('Demo seed (e2e)', () => {
     const login = await t
       .http()
       .post('/auth/login')
-      .send({ email: 'dona@zenfisio.local', password: DEMO_PASSWORD })
+      .send({
+        email: 'dona@controlador-agendas.local',
+        password: DEMO_PASSWORD,
+      })
       .expect(201);
     const { access_token: token, user } = login.body as {
       access_token: string;

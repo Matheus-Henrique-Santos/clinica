@@ -21,7 +21,7 @@ describe('RouteErrorBoundary', () => {
       </RouteErrorBoundary>,
     );
 
-    expect(screen.getByText('Uma nova versão do ZenFisio está disponível')).toBeInTheDocument();
+    expect(screen.getByText('Uma nova versão do controlador_agendas está disponível')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Recarregar' })).toBeInTheDocument();
   });
 

@@ -93,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-line bg-surface/90 px-4 backdrop-blur lg:hidden">
-        <Link to="/dashboard" aria-label="ZenFisio — painel">
+        <Link to="/dashboard" aria-label="controlador_agendas — painel">
           <Logo />
         </Link>
         <Dialog.Root open={menuOpen} onOpenChange={setMenuOpen}>

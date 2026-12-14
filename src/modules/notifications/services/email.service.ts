@@ -43,12 +43,12 @@ export class EmailService {
       <p>Você tem uma consulta marcada para <strong>${formattedDate}</strong>.</p>
       <p>Por favor, chegue 10 minutos mais cedo.</p>
       <hr />
-      <p>ZenFisio - Gerenciador de Clínicas</p>
+      <p>controlador_agendas - Gerenciador de Clínicas</p>
     `;
 
     return this.send({
       to,
-      subject: 'Lembrete de Consulta - ZenFisio',
+      subject: 'Lembrete de Consulta - controlador_agendas',
       html,
     });
   }
@@ -67,12 +67,12 @@ export class EmailService {
       <p>Sua consulta foi confirmada para <strong>${formattedDate}</strong>.</p>
       <p>Em caso de dúvidas, entre em contato com a clínica.</p>
       <hr />
-      <p>ZenFisio - Gerenciador de Clínicas</p>
+      <p>controlador_agendas - Gerenciador de Clínicas</p>
     `;
 
     return this.send({
       to,
-      subject: 'Consulta Confirmada - ZenFisio',
+      subject: 'Consulta Confirmada - controlador_agendas',
       html,
     });
   }
@@ -84,12 +84,12 @@ export class EmailService {
       <p>Sua consulta foi cancelada.</p>
       <p>Para agendar um novo horário, entre em contato com a clínica.</p>
       <hr />
-      <p>ZenFisio - Gerenciador de Clínicas</p>
+      <p>controlador_agendas - Gerenciador de Clínicas</p>
     `;
 
     return this.send({
       to,
-      subject: 'Consulta Cancelada - ZenFisio',
+      subject: 'Consulta Cancelada - controlador_agendas',
       html,
     });
   }

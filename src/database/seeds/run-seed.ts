@@ -22,7 +22,7 @@ async function main() {
     const result = await seedDemoData(AppDataSource);
     logger.log(
       result.created
-        ? `Clínica de demonstração criada (${result.clinicId}). Login: dona@zenfisio.local / ${DEMO_PASSWORD}`
+        ? `Clínica de demonstração criada (${result.clinicId}). Login: dona@controlador-agendas.local / ${DEMO_PASSWORD}`
         : 'Clínica de demonstração já existe; nada foi alterado.',
     );
 

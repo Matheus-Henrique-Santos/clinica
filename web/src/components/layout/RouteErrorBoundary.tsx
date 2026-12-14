@@ -42,7 +42,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
     return (
       <EmptyState
         icon={TriangleAlert}
-        title={stale ? 'Uma nova versão do ZenFisio está disponível' : 'Algo deu errado ao abrir esta página'}
+        title={stale ? 'Uma nova versão do controlador_agendas está disponível' : 'Algo deu errado ao abrir esta página'}
         description={stale ? 'Recarregue para continuar de onde parou.' : 'Tente recarregar. Se continuar, avise o suporte.'}
         action={
           <Button onClick={() => window.location.reload()}>

@@ -1,6 +1,6 @@
-# ZenFisio — Web
+# controlador_agendas — Web
 
-Interface web do ZenFisio (React 19 + Vite + Tailwind CSS 4). Consome a API descrita no [README principal](../README.md).
+Interface web do controlador_agendas (React 19 + Vite + Tailwind CSS 4). Consome a API descrita no [README principal](../README.md).
 
 ```bash
 cp .env.example .env.local   # VITE_API_URL=http://localhost:3000

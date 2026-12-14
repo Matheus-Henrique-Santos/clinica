@@ -27,9 +27,9 @@ export interface NoticeResult {
 
 /** Template names registered in notifica-api (README, "Notificações pelo notifica-api"). */
 export const NOTIFICA_TEMPLATES: Record<AppointmentNoticeKind, string> = {
-  reminder: 'zenfisio_reminder',
-  confirmation: 'zenfisio_confirmation',
-  cancellation: 'zenfisio_cancellation',
+  reminder: 'controlador_agendas_reminder',
+  confirmation: 'controlador_agendas_confirmation',
+  cancellation: 'controlador_agendas_cancellation',
 };
 
 type Fetch = typeof globalThis.fetch;
@@ -57,7 +57,7 @@ export class NotificaApiNotifier {
     kind: AppointmentNoticeKind,
     notice: AppointmentNotice,
   ): string {
-    return `zenfisio:${kind}:${notice.appointmentId}:${notice.appointmentDate ?? 'na'}`.slice(
+    return `controlador_agendas:${kind}:${notice.appointmentId}:${notice.appointmentDate ?? 'na'}`.slice(
       0,
       128,
     );

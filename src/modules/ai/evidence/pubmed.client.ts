@@ -113,7 +113,7 @@ export class PubMedClient implements LiteratureSource {
   private async get(path: string, params: Record<string, string>) {
     const query = new URLSearchParams({
       ...params,
-      tool: 'zenfisio',
+      tool: 'controlador_agendas',
       ...(this.options.email && { email: this.options.email }),
       ...(this.options.apiKey && { api_key: this.options.apiKey }),
     });

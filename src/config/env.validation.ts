@@ -137,7 +137,7 @@ export class EnvironmentVariables {
   MAIL_PASSWORD?: string;
 
   @IsEmail()
-  MAIL_FROM = 'noreply@zenfisio.local';
+  MAIL_FROM = 'noreply@controlador-agendas.local';
 
   @IsUrl({ require_tld: false })
   API_URL = 'http://localhost:8040';
