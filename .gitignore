@@ -9,8 +9,10 @@ web/.next/
 *.log
 coverage/
 
-# Local tooling
+# Local tooling and working notes: kept out of the public repository
 .claude/
+CLAUDE*.md
+AGENTS.md
 
 # Browser tests
 web/test-results/

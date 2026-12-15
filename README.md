@@ -4,7 +4,7 @@
 
 Sistema de gestão para clínicas de fisioterapia: agenda interativa com feriados brasileiros, sobreposição e pacotes de sessões; prontuário SOAP com assinatura imutável; assistente de IA que corrige o texto, busca evidências no PubMed e responde perguntas sobre o histórico do paciente citando a fonte; painel do dia, lembretes por e-mail e relatórios em Excel/PDF. Multi-clínica: cada usuário pertence a uma clínica e só enxerga os dados dela.
 
-Todas as etapas planejadas estão entregues — veja o [ROADMAP](ROADMAP.md).
+Todas as etapas planejadas estão entregues, cada uma com testes e CI verde.
 
 | Painel do dia                                                                                                | Agenda                                                                                       |
 | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |

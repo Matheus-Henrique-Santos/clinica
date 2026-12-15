@@ -17,4 +17,4 @@ npm run lint && npm run build
 | `src/store` | Estado global com Zustand (sessão, toasts) |
 | `src/types` | Tipos compartilhados com a API |
 
-O design system (tokens, componentes acessíveis, modo escuro) é o item C3 do [roadmap](../ROADMAP.md).
+O design system (tokens, componentes acessíveis, modo escuro) está descrito em [docs/design-system.md](../docs/design-system.md).
