@@ -17,7 +17,27 @@ export async function login(page: Page, email: string, password: string = DEMO.p
   await expect(page.getByRole('heading', { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), / })).toBeVisible();
 }
 
-const API_URL = process.env.E2E_API_URL ?? 'http://localhost:8040';
+export const API_URL = process.env.E2E_API_URL ?? 'http://localhost:8040';
+
+/** The local development user, created by the seed outside production. */
+export const DEV = { login: 'Matheus', password: '123' } as const;
+
+export async function loginAsDeveloper(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Usuário ou e-mail').fill(DEV.login);
+  await page.getByLabel('Senha').fill(DEV.password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole('heading', { level: 1, name: /, Matheus!$/ })).toBeVisible();
+}
+
+/**
+ * Full-page screenshot for review: test-results/tour (a CI artifact) or, with
+ * `dev.sh validate`, the report folder (SHOTS_DIR = validacao/<date>/screenshots).
+ */
+export async function shot(page: Page, name: string) {
+  await page.screenshot({ path: `${process.env.SHOTS_DIR ?? 'test-results/tour'}/${name}.png`, fullPage: true });
+}
 
 interface Session {
   token: string;
@@ -62,9 +82,10 @@ export async function finishedSessionWithoutRecord(): Promise<string> {
   // The most recent open day and free hour (weekends, holidays and the
   // seeded slots answer 4xx and are skipped).
   const today = new Date();
-  for (let back = 0; back < 10; back++) {
+  // The dashboard lists the last 14 days of unrecorded sessions.
+  for (let back = 0; back < 14; back++) {
     const day = new Date(today.getTime() - back * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-    for (const hour of ['09', '11', '15', '13', '12']) {
+    for (const hour of ['09', '11', '15', '13', '12', '10', '14', '16', '17', '08']) {
       const booked = await call<{ id: string }>('POST', `${base}/appointments`, owner.token, {
         professionalId: rafael!.id,
         patientId: patient.body.id,
@@ -79,15 +100,21 @@ export async function finishedSessionWithoutRecord(): Promise<string> {
       return `Ícaro ${lastName}`;
     }
   }
-  throw new Error('Nenhum horário livre para Rafael nos últimos 10 dias');
+  throw new Error('Nenhum horário livre para Rafael nas últimas duas semanas (recrie o banco com ./dev.sh reset)');
 }
 
 /**
  * Books Rafael for a new patient on the next open weekday (within two weeks)
  * at a round hour of the clinic's clock. Returns the patient's name, the day
- * ("YYYY-MM-DD", São Paulo) and the hour ("14").
+ * ("YYYY-MM-DD", São Paulo), the hour ("14") and `cancel`, which frees the slot
+ * again: a developer's database is used by many runs.
  */
-export async function upcomingAppointment(): Promise<{ patientName: string; day: string; hour: string }> {
+export async function upcomingAppointment(): Promise<{
+  patientName: string;
+  day: string;
+  hour: string;
+  cancel: () => Promise<void>;
+}> {
   const owner = await apiLogin(DEMO.owner);
   const base = `/clinics/${owner.clinicId}`;
   const lastName = `Fuso ${Date.now()}`;
@@ -102,14 +129,19 @@ export async function upcomingAppointment(): Promise<{ patientName: string; day:
   for (let ahead = 1; ahead <= 14; ahead++) {
     const day = new Date(now + ahead * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
     for (const hour of ['14', '15', '16', '10', '11']) {
-      const booked = await call('POST', `${base}/appointments`, owner.token, {
+      const booked = await call<{ id: string }>('POST', `${base}/appointments`, owner.token, {
         professionalId: rafael!.id,
         patientId: patient.body.id,
         startTime: `${day}T${hour}:00:00-03:00`,
         endTime: `${day}T${hour}:50:00-03:00`,
       });
-      if (booked.status === 201) return { patientName: `Iara ${lastName}`, day, hour };
+      if (booked.status !== 201) continue;
+      const cancel = async () => {
+        const path = `${base}/appointments/${booked.body.id}/status`;
+        expect((await call('PUT', path, owner.token, { status: 'cancelled' })).status).toBe(200);
+      };
+      return { patientName: `Iara ${lastName}`, day, hour, cancel };
     }
   }
-  throw new Error('Nenhum horário livre para Rafael nas próximas duas semanas');
+  throw new Error('Nenhum horário livre para Rafael nas próximas duas semanas (recrie o banco com ./dev.sh reset)');
 }

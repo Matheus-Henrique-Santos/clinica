@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, login, upcomingAppointment } from './support.ts';
+import { DEMO, login, shot, upcomingAppointment } from './support.ts';
 
 // A receptionist whose laptop is set to Manaus (one hour behind São Paulo)
 // still sees and edits the clinic's agenda on the clinic's clock.
 test.use({ timezoneId: 'America/Manaus' });
 
 test('the agenda and the appointment form follow the clinic clock, not the browser', async ({ page }) => {
-  const { patientName, day, hour } = await upcomingAppointment();
+  const { patientName, day, hour, cancel } = await upcomingAppointment();
   await login(page, DEMO.reception);
   await page.goto('/appointments');
   await page.getByRole('button', { name: 'Lista' }).click();
@@ -21,9 +21,12 @@ test('the agenda and the appointment form follow the clinic clock, not the brows
   await row.getByText(patientName).click();
   const details = page.getByRole('dialog');
   await expect(details).toContainText(`${hour}:00`);
+  await shot(page, 'agenda-detalhes');
   await details.getByRole('button', { name: 'Editar' }).click();
 
   const form = page.getByRole('dialog', { name: 'Editar agendamento' });
   await expect(form.locator('input#date')).toHaveValue(day);
   await expect(form.locator('input#startTime')).toHaveValue(`${hour}:00`);
+  await shot(page, 'agenda-editar');
+  await cancel();
 });
