@@ -6,9 +6,10 @@
 #   .\dev.ps1 -Acao Reset     apaga o banco e sobe tudo do zero (pede confirmação; -Sim pula)
 #   .\dev.ps1 -Acao Logs      acompanha os logs (-Servico api = .dev\api.log; ou postgres, redis, mailpit)
 #   .\dev.ps1 -Acao Status    mostra os containers e se a API e a web respondem
+#   .\dev.ps1 Validate        confere o sistema num navegador de verdade (prints e relatório em validacao\)
 # Se o PowerShell bloquear scripts: powershell -ExecutionPolicy Bypass -File .\dev.ps1
 param(
-  [ValidateSet('Up', 'Down', 'Reset', 'Logs', 'Status')]
+  [ValidateSet('Up', 'Down', 'Reset', 'Logs', 'Status', 'Validate')]
   [string]$Acao = 'Up',
   [string]$Servico,
   [switch]$Sim
@@ -45,7 +46,7 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 }
 if (-not (Invoke-Sondagem { docker info }).Ok) { Fail 'O Docker Desktop não está rodando. Abra-o, espere ficar "running" e tente de novo.' }
 if (-not (Invoke-Sondagem { docker compose version }).Ok) { Fail 'Docker Compose v2 não encontrado ("docker compose").' }
-if ($Acao -in 'Up', 'Reset') {
+if ($Acao -in 'Up', 'Reset', 'Validate') {
   if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
     Fail 'Node.js não encontrado. Instale o Node 22+ (https://nodejs.org ou winget install OpenJS.NodeJS.LTS).'
   }
@@ -95,6 +96,17 @@ function Test-Url([string]$Url) {
   try { Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3 | Out-Null; return $true } catch { return $false }
 }
 
+# Encerra o processo e os filhos (npm.cmd inicia o node como filho).
+function Stop-Tree($Process) {
+  if ($Process -and -not $Process.HasExited) { Invoke-Sondagem { taskkill /PID $Process.Id /T /F } | Out-Null }
+}
+
+# Argumentos do node para a validação: web\e2e\validate.mjs baixa o Chromium na 1a vez,
+# roda a suíte de navegador do CI contra a API e a web locais e grava validacao\<data>\.
+function Get-ValidateArguments([string]$Web, [string]$Api) {
+  return , @('web/e2e/validate.mjs', '--base-url', $Web, '--api-url', $Api)
+}
+
 switch ($Acao) {
   'Down' {
     docker compose down
@@ -130,6 +142,14 @@ switch ($Acao) {
     }
     Step 'Apagando a infraestrutura e o banco'
     Invoke-Checked { docker compose down -v --remove-orphans } 'docker compose down -v'
+  }
+  'Validate' {
+    if ((Test-Url "$ApiUrl/") -and (Test-Url "$WebUrl/")) {
+      Step 'Validando o que já está no ar'
+      $arguments = Get-ValidateArguments $WebUrl $ApiUrl
+      & node @arguments
+      exit $LASTEXITCODE
+    }
   }
 }
 
@@ -167,6 +187,7 @@ $env:VITE_API_URL = $ApiUrl
 $api = Start-Process -FilePath 'npm.cmd' -ArgumentList 'run', 'start:dev' -PassThru -WindowStyle Hidden `
   -RedirectStandardOutput .dev\api.log -RedirectStandardError .dev\api.err.log
 
+$web = $null
 try {
   $ready = $false
   for ($i = 0; $i -lt 90; $i++) {
@@ -175,6 +196,25 @@ try {
     Start-Sleep -Seconds 2
   }
   if (-not $ready) { Fail 'A API não respondeu em 3 minutos (veja .dev\api.log).' }
+
+  if ($Acao -eq 'Validate') {
+    Step 'Iniciando a web (log em .dev\web.log)'
+    $web = Start-Process -FilePath 'npm.cmd' -ArgumentList 'run', 'dev', '--', '--port', $WebPort, '--strictPort' `
+      -WorkingDirectory (Join-Path $PSScriptRoot 'web') -PassThru -WindowStyle Hidden `
+      -RedirectStandardOutput .dev\web.log -RedirectStandardError .dev\web.err.log
+    for ($i = 0; $i -lt 60 -and -not (Test-Url "$WebUrl/"); $i++) {
+      if ($web.HasExited) { Get-Content .dev\web.log, .dev\web.err.log -Tail 30 -ErrorAction SilentlyContinue; Fail 'A web parou ao iniciar (veja .dev\web.log).' }
+      Start-Sleep -Seconds 1
+    }
+    if (-not (Test-Url "$WebUrl/")) { Fail 'A web não respondeu em 1 minuto (veja .dev\web.log).' }
+
+    Step 'Validando'
+    $arguments = Get-ValidateArguments $WebUrl $ApiUrl
+    & node @arguments
+    $validation = $LASTEXITCODE
+    Write-Host '  API e web encerradas; o Docker continua no ar (.\dev.ps1 -Acao Down para parar).'
+    exit $validation
+  }
 
   Write-Host ''
   Write-Host '  controlador_agendas pronto' -ForegroundColor Green
@@ -190,6 +230,6 @@ try {
   try { npm run dev -- --port $WebPort --strictPort } finally { Pop-Location }
 }
 finally {
-  # npm.cmd starts node as a child: end the whole tree.
-  if (-not $api.HasExited) { Invoke-Sondagem { taskkill /PID $api.Id /T /F } | Out-Null }
+  Stop-Tree $web
+  Stop-Tree $api
 }

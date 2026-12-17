@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, finishedSessionWithoutRecord, login } from './support.ts';
+import { DEMO, finishedSessionWithoutRecord, login, shot } from './support.ts';
 
 test('a professional writes and signs a pending evolution from the dashboard', async ({ page }) => {
   const patientName = await finishedSessionWithoutRecord();
@@ -17,6 +17,7 @@ test('a professional writes and signs a pending evolution from the dashboard', a
   await expect(editor).toBeVisible();
   await editor.getByLabel('S · Subjetivo').fill('Dor lombar 3/10, melhor que na última sessão.');
   await editor.getByLabel('P · Plano').fill('Manter fortalecimento de core e mobilidade.');
+  await shot(page, 'prontuario-evolucao');
   await editor.getByRole('button', { name: 'Salvar rascunho' }).click();
   await expect(page.getByText('Evolução salva como rascunho')).toBeVisible();
   await expect(editor).toBeHidden();
@@ -26,6 +27,7 @@ test('a professional writes and signs a pending evolution from the dashboard', a
   await page.getByRole('button', { name: 'Assinar', exact: true }).click();
   await page.getByRole('button', { name: 'Assinar agora' }).click();
   await expect(page.getByText('Registro assinado')).toBeVisible();
+  await shot(page, 'prontuario-assinado');
 
   await page.getByRole('link', { name: 'Painel' }).first().click();
   await expect(pending).toBeVisible();
@@ -42,4 +44,5 @@ test('reception sees the clinic agenda but not the pending records', async ({ pa
   await page.getByRole('link', { name: 'Abrir agenda' }).click();
   await expect(page).toHaveURL(/\/appointments$/);
   await expect(page.locator('.fc')).toBeVisible();
+  await shot(page, 'recepcao-agenda');
 });

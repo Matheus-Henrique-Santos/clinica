@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, login } from './support.ts';
+import { DEMO, login, shot } from './support.ts';
 
 test('rejects a wrong password without leaving the login page', async ({ page }) => {
   await page.goto('/login');
@@ -9,6 +9,7 @@ test('rejects a wrong password without leaving the login page', async ({ page })
 
   await expect(page.getByText(/inválid|incorret/i)).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
+  await shot(page, 'login-senha-errada');
 });
 
 test('sends visitors to the login page and back to the dashboard after signing in', async ({ page }) => {
