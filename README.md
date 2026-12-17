@@ -107,6 +107,37 @@ Cada projeto do portfólio tem portas próprias, para rodarem juntos na mesma m�
 
 **Login: `Matheus` / `123`** — usuário de desenvolvimento, dono da clínica de demonstração, criado pelo seed só com `NODE_ENV=development` ou `DEV_SEED_USER=true` (nunca em produção). A tela de login aceita usuário ou e-mail. Ctrl+C encerra a API e a web; `./dev.sh down` para a infraestrutura.
 
+### Validar no seu PC
+
+Um comando percorre o sistema num Chromium de verdade, com os mesmos fluxos de navegador do CI, e guarda os prints e o relatório:
+
+```powershell
+.\dev.ps1 Validate         # Windows (PowerShell 5.1 ou 7)
+```
+
+```bash
+./dev.sh validate          # WSL ou Linux
+```
+
+Se a API e a web já estiverem no ar, ele usa as duas; se não, sobe tudo (como o `./dev.sh`) e encerra a API e a web no fim. Na primeira vez baixa o Chromium do Playwright (~150 MB); depois a validação leva cerca de um minuto, mais o tempo de subir. No WSL, se o Chromium reclamar de biblioteca do sistema: `cd web && sudo npx playwright install-deps chromium`, uma vez.
+
+São 11 fluxos: login (senha errada e certa, redirecionamento de visitante), todas as telas com **Matheus / 123** no desktop e no celular sem rolagem lateral, cadastro e busca de paciente, agenda no fuso da clínica, evolução escrita e assinada pelo profissional, recepção sem acesso às pendências clínicas nem ao faturamento, relatório financeiro baixado em PDF e Excel e a API com e sem token. Ao final:
+
+```text
+Validação: 11/11 fluxos ok
+Relatório: validacao/2026-12-17_2105/relatorio/index.html
+Prints:    validacao/2026-12-17_2105/screenshots
+```
+
+| Em `validacao/<data>/`  | O que é                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `relatorio/index.html`  | relatório do Playwright: cada fluxo, passo a passo, com tempo e erro; abra no navegador            |
+| `screenshots/`          | um print por tela (`desktop-painel.png`, `celular-agenda.png`, `prontuario-assinado.png`, …)       |
+| `falhas/`               | só quando algo falha: print do momento e o trace (`npx playwright show-trace <arquivo>.zip` em `web/`) |
+| `resultado.json`        | o mesmo resultado em JSON                                                                         |
+
+O código de saída é 0 quando tudo passou; se não, cada fluxo com problema aparece como `FALHOU`. A validação cria pacientes e atendimentos fictícios a cada execução e pode rodar várias vezes no mesmo banco; `./dev.sh reset` volta ao zero.
+
 ### Passo a passo (sem os scripts)
 
 Pré-requisitos: Node 22+ e Docker (ou PostgreSQL 16, Redis e um SMTP locais).
@@ -149,7 +180,7 @@ cd web && npm run lint && npm test && npm run build
 cd web && npm run test:e2e   # Playwright: API compilada + build da web, banco migrado e com seed
 ```
 
-O CI roda os mesmos comandos em todo push e pull request, em quatro jobs: API (lint, tipos, unitários, build), e2e da API (PostgreSQL com pgvector e Redis como serviços; isolamento entre clínicas, regras de agenda, prontuário e entidades × migrations), web (oxlint, Vitest com axe, build) e navegador. O job de navegador migra e popula um banco novo, sobe a API e o build de produção da web e roda o Playwright nos fluxos principais: login (inclusive senha errada), redirecionamento de quem não está logado, cadastro e busca de paciente, profissional escrevendo e assinando uma evolução pendente a partir do painel, e a recepção sem acesso às pendências clínicas. Em falha, o relatório e o trace ficam como artefato.
+O CI roda os mesmos comandos em todo push e pull request, em quatro jobs: API (lint, tipos, unitários, build), e2e da API (PostgreSQL com pgvector e Redis como serviços; isolamento entre clínicas, regras de agenda, prontuário e entidades × migrations), web (oxlint, Vitest com axe, build) e navegador. O job de navegador migra e popula um banco novo, sobe a API e o build de produção da web e roda o Playwright nos fluxos principais: login (inclusive senha errada), redirecionamento de quem não está logado, cadastro e busca de paciente, profissional escrevendo e assinando uma evolução pendente a partir do painel, a recepção sem acesso às pendências clínicas nem ao faturamento, o relatório financeiro em PDF e Excel e a API com e sem token. Outro job sobe tudo com o `./dev.sh` e roda o `validate` pelos dois scripts. Em falha, o relatório e o trace ficam como artefato.
 
 ## Principais rotas da API
 

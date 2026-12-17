@@ -6,18 +6,19 @@
 #   ./dev.sh reset      apaga o banco e sobe tudo do zero (pede confirmação; -y pula)
 #   ./dev.sh logs       acompanha os logs (api = .dev/api.log; ou postgres, redis, mailpit)
 #   ./dev.sh status     mostra os containers e se a API e a web respondem
+#   ./dev.sh validate   confere o sistema num navegador de verdade (prints e relatório em validacao/)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 fail() { printf '\n\033[31m✗ %s\033[0m\n' "$1" >&2; exit 1; }
 step() { printf '\n\033[36m▸ %s\033[0m\n' "$1"; }
 
-usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; }
 
 ACTION="${1:-up}"
 [ $# -gt 0 ] && shift
 case "$ACTION" in
-  up | down | reset | logs | status) ;;
+  up | down | reset | logs | status | validate) ;;
   -h | --help | help) usage; exit 0 ;;
   *) usage >&2; fail "Comando desconhecido: '$ACTION'." ;;
 esac
@@ -26,7 +27,7 @@ step "Conferindo pré-requisitos"
 command -v docker >/dev/null || fail "Docker não encontrado. No WSL, instale o Docker Desktop no Windows e ative a integração com esta distro (Settings → Resources → WSL integration)."
 docker info >/dev/null 2>&1 || fail "O Docker não está rodando. Abra o Docker Desktop (ou 'sudo service docker start') e tente de novo."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 não encontrado ('docker compose')."
-if [ "$ACTION" = up ] || [ "$ACTION" = reset ]; then
+if [ "$ACTION" = up ] || [ "$ACTION" = reset ] || [ "$ACTION" = validate ]; then
   command -v node >/dev/null || fail "Node.js não encontrado. Instale o Node 22+ (ex.: nvm install 22)."
   node_major=$(node -p 'process.versions.node.split(".")[0]')
   [ "$node_major" -ge 22 ] || fail "Node $(node -v) é antigo; o projeto precisa do Node 22+."
@@ -69,6 +70,18 @@ check_free() { # porta, o que é
   fail "A porta $1 ($2) já está em uso $who. Encerre quem a ocupa ou escolha outra porta no .env."
 }
 api_answers() { curl -fsS "$API_URL/" >/dev/null 2>&1; }
+web_answers() { curl -fsS "$WEB_URL/" >/dev/null 2>&1; }
+
+# npm e o "nest --watch" deixam filhos: encerra a árvore inteira, das folhas para a raiz.
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null || true); do kill_tree "$child"; done
+  kill "$1" 2>/dev/null || true
+}
+
+# Validação de 1 comando: a suíte de navegador do CI contra a API e a web locais.
+# web/e2e/validate.mjs baixa o Chromium na 1ª vez e grava validacao/<data>/.
+run_validation() { node web/e2e/validate.mjs --base-url "$WEB_URL" --api-url "$API_URL"; }
 
 case "$ACTION" in
   down)
@@ -86,7 +99,7 @@ case "$ACTION" in
   status)
     docker compose ps
     web_state="não responde"
-    curl -fsS "$WEB_URL/" >/dev/null 2>&1 && web_state="respondendo"
+    web_answers && web_state="respondendo"
     echo "  Web ($WEB_URL): $web_state"
     if api_answers; then
       echo "  API ($API_URL): respondendo"
@@ -104,6 +117,14 @@ case "$ACTION" in
     fi
     step "Apagando a infraestrutura e o banco"
     docker compose down -v --remove-orphans
+    ;;
+  validate)
+    if api_answers && web_answers; then
+      step "Validando o que já está no ar"
+      status=0
+      run_validation || status=$?
+      exit "$status"
+    fi
     ;;
 esac
 
@@ -132,7 +153,8 @@ mkdir -p .dev
 step "Iniciando a API (log em .dev/api.log)"
 PORT="$API_PORT" CORS_ORIGINS="$WEB_URL" npm run start:dev > .dev/api.log 2>&1 &
 api_pid=$!
-trap 'kill $api_pid 2>/dev/null || true' EXIT INT TERM
+web_pid=""
+trap 'kill_tree $api_pid; [ -z "$web_pid" ] || kill_tree "$web_pid"' EXIT INT TERM
 
 for _ in $(seq 1 90); do
   api_answers && break
@@ -140,6 +162,24 @@ for _ in $(seq 1 90); do
   sleep 2
 done
 api_answers || fail "A API não respondeu em 3 minutos (veja .dev/api.log)."
+
+if [ "$ACTION" = validate ]; then
+  step "Iniciando a web (log em .dev/web.log)"
+  (cd web && VITE_API_URL="$API_URL" exec npm run dev -- --port "$WEB_PORT" --strictPort) > .dev/web.log 2>&1 &
+  web_pid=$!
+  for _ in $(seq 1 60); do
+    web_answers && break
+    kill -0 "$web_pid" 2>/dev/null || { tail -n 30 .dev/web.log; fail "A web parou ao iniciar (veja .dev/web.log)."; }
+    sleep 1
+  done
+  web_answers || fail "A web não respondeu em 1 minuto (veja .dev/web.log)."
+
+  step "Validando"
+  status=0
+  run_validation || status=$?
+  echo "  API e web encerradas; o Docker continua no ar (./dev.sh down para parar)."
+  exit "$status"
+fi
 
 cat <<INFO
 

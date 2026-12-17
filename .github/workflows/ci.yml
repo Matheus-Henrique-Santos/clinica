@@ -129,6 +129,7 @@ jobs:
         run: |
           bash -n dev.sh
           shellcheck dev.sh
+          node --test web/e2e/validate.test.mjs
           pwsh -NoProfile -Command '
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile("$PWD/dev.ps1", [ref]$null, [ref]$errors) | Out-Null
@@ -229,14 +230,74 @@ jobs:
           test -n "$token" && test "$token" != null
           curl -fsS -H "Authorization: Bearer $token" http://localhost:8040/auth/profile > profile.json
           jq -e '.user != null' profile.json > /dev/null
-      - name: dev.sh status, then down stops the infrastructure
+      - name: System libraries for Chromium
+        working-directory: web
+        run: npx playwright install-deps chromium
+      - name: dev.sh validate against the running app
+        run: |
+          set -o pipefail
+          ./dev.sh validate | tee validate-1.txt
+          grep -q 'Validação: 11/11 fluxos ok' validate-1.txt
+          sleep 60   # a new minute: another validacao/<date> folder and a fresh login limit
+      - name: dev.ps1 Validate against the same app and database
+        shell: pwsh
+        run: |
+          ./dev.ps1 Validate | Tee-Object validate-2.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Quiet -SimpleMatch 'Validação: 11/11 fluxos ok' validate-2.txt)) { exit 1 }
+      - name: A failing flow makes the runner exit non-zero and name it
+        run: |
+          if node web/e2e/validate.mjs --base-url http://127.0.0.1:9 --api-url http://127.0.0.1:9 --out "$RUNNER_TEMP/failed" > failed.txt 2>&1; then
+            cat failed.txt; exit 1
+          fi
+          tail -n 16 failed.txt
+          grep -q 'Validação: 0/11 fluxos ok' failed.txt
+          grep -q 'FALHOU' failed.txt
+      - name: dev.sh status, then stop the app and down stops the infrastructure
         run: |
           ./dev.sh status
+          pkill -f 'vite.*--port 8041'   # like Ctrl+C: dev.sh ends and takes the API with it
           ./dev.sh down
           test -z "$(docker compose ps -q)"
-      - name: API log on failure
+          for _ in $(seq 1 15); do
+            curl -fsS http://localhost:8040/ > /dev/null 2>&1 || curl -fsS http://localhost:8041/ > /dev/null 2>&1 || break
+            sleep 1
+          done
+      - name: With nothing running, dev.sh validate starts everything and stops API and web at the end
+        run: |
+          set -o pipefail
+          sleep 30
+          ./dev.sh validate | tee validate-3.txt
+          grep -q 'Validação: 11/11 fluxos ok' validate-3.txt
+          sleep 3
+          if curl -fsS http://localhost:8040/ > /dev/null 2>&1; then echo 'API still up'; exit 1; fi
+          if curl -fsS http://localhost:8041/ > /dev/null 2>&1; then echo 'Web still up'; exit 1; fi
+          for run in validacao/*/; do
+            test -f "$run/relatorio/index.html"
+            test -f "$run/resultado.json"
+            test -f "$run/screenshots/desktop-painel.png"
+          done
+          test "$(find validacao -mindepth 1 -maxdepth 1 -type d | wc -l)" = 3
+          ./dev.sh down
+      - name: Print the last screenshots into the log (base64 tar)
+        if: always()
+        run: |
+          last=$(find validacao -mindepth 1 -maxdepth 1 -type d 2> /dev/null | sort | tail -n 1)
+          if [ -n "$last" ]; then
+            echo "----- BEGIN SCREENSHOTS -----"
+            tar -czf - "$last/screenshots" | base64 -w 76
+            echo "----- END SCREENSHOTS -----"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validacao
+          path: validacao
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: API and web logs on failure
         if: failure()
-        run: cat .dev/api.log || true
+        run: tail -n 200 .dev/api.log .dev/web.log || true
 
   browser:
     name: Browser e2e (Playwright)
