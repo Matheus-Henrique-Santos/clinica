@@ -17,8 +17,8 @@ jobs:
     name: API (lint, types, tests, build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -55,21 +55,21 @@ jobs:
       DATABASE_NAME: controlador_agendas_test
       JWT_SECRET: ci-only-secret-not-for-production
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Shared agenda service (agenda-api, built from its source)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Matheus-Henrique-Santos/agenda-api
           path: .agenda-api
       - name: Start agenda-api (127.0.0.1:8110, dev key)
         run: docker compose -f .agenda-api/compose.yaml up -d --build --wait --wait-timeout 180
       - name: Shared notification service (notifica-api, built from its source)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Matheus-Henrique-Santos/notifica-api
           path: .notifica-api
@@ -106,8 +106,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -121,8 +121,8 @@ jobs:
     name: Dev scripts (bash + PowerShell)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Syntax and ShellCheck
@@ -200,8 +200,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [scripts]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -288,7 +288,7 @@ jobs:
             tar -czf - "$last/screenshots" | base64 -w 76
             echo "----- END SCREENSHOTS -----"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: validacao
@@ -327,8 +327,8 @@ jobs:
       DATABASE_NAME: controlador_agendas_browser
       JWT_SECRET: ci-only-secret-not-for-production
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -359,7 +359,7 @@ jobs:
             name=${f#web/test-results/}; name=${name#docs/}
             echo "SHOT ${name%.png} $(base64 -w0 "$f")"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: tour-screenshots
@@ -367,7 +367,7 @@ jobs:
             web/test-results/tour
             docs/screenshots
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
@@ -380,9 +380,9 @@ jobs:
     name: Dependency audit (production moderate+ fail)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
 
