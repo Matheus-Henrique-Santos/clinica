@@ -21,7 +21,7 @@ test('dashboard and agenda @screenshots', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'Atendimentos nos próximos 7 dias' })).toBeVisible();
   await shot(page, 'painel');
 
-  await page.getByRole('link', { name: 'Agenda' }).first().click();
+  await page.getByRole('link', { name: 'Agenda', exact: true }).first().click();
   await expect(page.locator('.fc-timegrid')).toBeVisible();
   await shot(page, 'agenda');
 });

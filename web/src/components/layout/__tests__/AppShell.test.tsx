@@ -30,6 +30,12 @@ function renderShell(path = '/patients') {
 }
 
 describe('AppShell', () => {
+  it('shows the product name in the sidebar and in the mobile header', () => {
+    renderShell();
+    const brands = screen.getAllByRole('link', { name: /^controlador_agendas/ });
+    expect(brands.map((link) => link.textContent)).toEqual(['controlador_agendas', 'controlador_agendas']);
+  });
+
   it('lists every section in the main navigation and marks the current one', () => {
     renderShell('/patients');
     const nav = screen.getByRole('navigation', { name: 'Principal' });

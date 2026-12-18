@@ -35,6 +35,12 @@ for (const viewport of [
       await shot(page, `${viewport.label}-${name}`);
     }
 
+    // The interface font is really downloaded (a broken path silently falls back to a system font).
+    const fonts = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].filter((font) => font.status === 'loaded').map((font) => font.family.replaceAll('"', ''));
+    });
+    expect(fonts).toContain('Plus Jakarta Sans Variable');
     expect(errors).toEqual([]);
   });
 }
