@@ -135,6 +135,8 @@
 
   body {
     @apply bg-canvas font-sans text-fg;
+    /* The space of Plus Jakarta Sans is narrow; with tight tracking, words run together. */
+    word-spacing: 0.08em;
   }
 
   @media (prefers-reduced-motion: reduce) {
