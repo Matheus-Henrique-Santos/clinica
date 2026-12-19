@@ -5,7 +5,7 @@ As permissões são definidas em `src/modules/auth/casl/abilities.factory.ts` (C
 | Papel | Pode |
 | --- | --- |
 | `admin` | Tudo (operação da plataforma) |
-| `clinic_owner` | Criar clínica; ler/alterar/excluir só a clínica de que é dono; gerenciar profissionais, pacientes e agenda da própria clínica; ler o prontuário e a trilha de acesso (escreve só se também tiver perfil de profissional) |
+| `clinic_owner` | Criar clínica; ler/alterar/excluir só a clínica de que é dono; gerenciar profissionais, acessos da recepção, pacientes e agenda da própria clínica; ler o prontuário e a trilha de acesso (escreve só se também tiver perfil de profissional) |
 | `professional` | Ler a clínica, pacientes e agenda da clínica; alterar só os próprios agendamentos e o próprio cadastro; ler o prontuário dos pacientes da clínica; escrever evoluções dos **próprios** atendimentos e avaliações, editar e assinar só os próprios rascunhos, registrar adendos |
 | `receptionist` | Ler a clínica e os profissionais; gerenciar pacientes e agenda; **não** acessa o prontuário (evoluções, avaliações, adendos) |
 | `patient` | Ler e alterar o próprio cadastro; ler os próprios agendamentos e evoluções |
@@ -15,6 +15,7 @@ As permissões são definidas em `src/modules/auth/casl/abilities.factory.ts` (C
 1. `POST /auth/register` sempre cria `patient` — o corpo da requisição não aceita `role` (o `ValidationPipe` recusa campos extras com 400).
 2. Quem cria uma clínica (`POST /clinics`) passa a ser `clinic_owner` dela.
 3. Profissionais e pacientes cadastrados pela clínica recebem conta vinculada àquela clínica.
+4. O dono cria, renova a senha e remove os acessos da recepção em Configurações (`/clinics/:clinicId/receptionists`). Ao remover, a conta sai da clínica e volta a ser `patient`, e as sessões abertas perdem o acesso na requisição seguinte.
 
 ## Usando em um controller
 

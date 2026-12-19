@@ -8,7 +8,7 @@ import { ProfessionalFormModal } from '../components/professionals/ProfessionalF
 import { useAuth } from '../hooks/useAuth';
 import { professionalsService } from '../services/professionals.service';
 import { toast } from '../store/toastStore';
-import type { Professional } from '../types';
+import { UserRole, type Professional } from '../types';
 import { PageHeader } from '../components/layout/PageHeader';
 import { CardGridSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -16,6 +16,8 @@ import { EmptyState } from '../components/ui/EmptyState';
 export function ProfessionalsPage() {
   const { user } = useAuth();
   const clinicId = user?.clinicId || '';
+  // Only the owner may change the team; the API answers 403 to the others.
+  const isOwner = user?.role === UserRole.CLINIC_OWNER;
   const queryClient = useQueryClient();
 
   const [formOpen, setFormOpen] = useState(false);
@@ -56,10 +58,12 @@ export function ProfessionalsPage() {
         title="Profissionais"
         icon={Briefcase}
         actions={
-          <Button onClick={openCreate}>
-          <Plus aria-hidden="true" />
-          Novo Profissional
-        </Button>
+          isOwner && (
+            <Button onClick={openCreate}>
+              <Plus aria-hidden="true" />
+              Novo Profissional
+            </Button>
+          )
         }
       />
 
@@ -90,19 +94,21 @@ export function ProfessionalsPage() {
                   {professional.licenseNumber && <p>🏥 CREFITO: {professional.licenseNumber}</p>}
                   <p>⏰ {professional.workStartTime} - {professional.workEndTime}</p>
                 </div>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(professional)}>
-                    Ver Detalhes
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setDeletingProfessional(professional)}
-                    aria-label="Excluir profissional"
-                  >
-                    <Trash2 className="h-4 w-4 text-danger-600 dark:text-danger-400" />
-                  </Button>
-                </div>
+                {isOwner && (
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(professional)}>
+                      Ver Detalhes
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setDeletingProfessional(professional)}
+                      aria-label="Excluir profissional"
+                    >
+                      <Trash2 className="h-4 w-4 text-danger-600 dark:text-danger-400" />
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))

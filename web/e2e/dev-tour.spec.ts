@@ -13,6 +13,7 @@ const PAGES = [
   { path: '/professionals', name: 'profissionais' },
   { path: '/evolutions', name: 'prontuarios' },
   { path: '/reports', name: 'relatorios' },
+  { path: '/settings', name: 'configuracoes' },
 ] as const;
 
 for (const viewport of [

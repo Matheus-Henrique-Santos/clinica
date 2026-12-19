@@ -1,0 +1,204 @@
+import { createTestApp, signUp, TestApp } from './support/test-app';
+
+type Auth = { Authorization: string };
+interface Created {
+  id: string;
+  tempPassword?: string;
+}
+
+describe('Reception logins (e2e)', () => {
+  let t: TestApp;
+  let clinic: string;
+  let owner: Auth;
+  let patient: string;
+  let base: string;
+
+  const openClinic = async (name: string) => {
+    const session = await signUp(t, name);
+    const auth = { Authorization: `Bearer ${session.token}` };
+    const created = await t
+      .http()
+      .post('/clinics')
+      .set(auth)
+      .send({ name: `Clínica ${name}` })
+      .expect(201);
+    return { auth, id: (created.body as { id: string }).id };
+  };
+
+  const hire = async (email: string, status = 201, auth = owner) =>
+    (
+      await t
+        .http()
+        .post(base)
+        .set(auth)
+        .send({ firstName: ' Rita ', lastName: 'Balcão', email })
+        .expect(status)
+    ).body as Created & { message: string };
+
+  const signIn = async (login: string, password = ''): Promise<Auth> => {
+    const response = await t
+      .http()
+      .post('/auth/login')
+      .send({ login, password })
+      .expect(201);
+    return {
+      Authorization: `Bearer ${(response.body as { access_token: string }).access_token}`,
+    };
+  };
+
+  const hireProfessional = async (email: string) =>
+    (
+      await t
+        .http()
+        .post(`/clinics/${clinic}/professionals`)
+        .set(owner)
+        .send({
+          firstName: 'Ana',
+          lastName: 'Fisio',
+          specialty: 'Fisioterapia',
+          email,
+        })
+        .expect(201)
+    ).body as Created;
+
+  const get = (path: string, auth: Auth) =>
+    t.http().get(`/clinics/${clinic}${path}`).set(auth);
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    ({ auth: owner, id: clinic } = await openClinic('Dona'));
+    base = `/clinics/${clinic}/receptionists`;
+    patient = (
+      (
+        await t
+          .http()
+          .post(`/clinics/${clinic}/patients`)
+          .set(owner)
+          .send({ firstName: 'Carla', lastName: 'Paciente' })
+          .expect(201)
+      ).body as Created
+    ).id;
+  });
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it('gives a login that runs the desk and stays out of the records', async () => {
+    const created = await hire('rita@example.test');
+    expect(created).toEqual({
+      id: expect.any(String) as string,
+      firstName: 'Rita',
+      lastName: 'Balcão',
+      email: 'rita@example.test',
+      tempPassword: expect.stringMatching(/^[0-9a-f]{12}$/) as string,
+    });
+
+    const rita = await signIn('rita@example.test', created.tempPassword);
+    await get('/patients', rita).expect(200);
+    await get(`/patients/${patient}/record`, rita).expect(403);
+    await get('/receptionists', rita).expect(403);
+    await hire('colega@example.test', 403, rita);
+
+    const list = await get('/receptionists', owner).expect(200);
+    expect(list.body).toEqual([
+      {
+        id: created.id,
+        firstName: 'Rita',
+        lastName: 'Balcão',
+        email: 'rita@example.test',
+      },
+    ]);
+    expect((await hire('rita@example.test', 409)).message).toBe(
+      'Esta pessoa já faz parte da equipe',
+    );
+  });
+
+  it('renews a lost password', async () => {
+    const email = 'senha@example.test';
+    const { id, tempPassword } = await hire(email);
+    const renewed = await t
+      .http()
+      .post(`${base}/${id}/password`)
+      .set(owner)
+      .expect(200);
+    await signIn(
+      email,
+      (renewed.body as { tempPassword: string }).tempPassword,
+    );
+    await t
+      .http()
+      .post('/auth/login')
+      .send({ login: email, password: tempPassword })
+      .expect(401);
+  });
+
+  it('cuts the access at once, and takes the person back later', async () => {
+    const email = 'volta@example.test';
+    const { id, tempPassword } = await hire(email);
+    const session = await signIn(email, tempPassword);
+    await get('/patients', session).expect(200);
+
+    await t.http().delete(`${base}/${id}`).set(owner).expect(204);
+    await get('/patients', session).expect(403);
+    await t.http().delete(`${base}/${id}`).set(owner).expect(404);
+
+    // Same account, so the password the person already has keeps working.
+    const again = await hire(email);
+    expect(again).toMatchObject({ id });
+    expect(again.tempPassword).toBeUndefined();
+    await get('/patients', session).expect(200);
+
+    // Nor does the old job get in the way of a new one.
+    await t.http().delete(`${base}/${id}`).set(owner).expect(204);
+    await hireProfessional(email);
+    await get(`/patients/${patient}/record`, session).expect(200);
+  });
+
+  it('never demotes the owner or a professional', async () => {
+    const email = 'ana.equipe@example.test';
+    const { id, tempPassword } = await hireProfessional(email);
+    await hire(email, 409);
+    const ana = await signIn(email, tempPassword);
+    await get(`/patients/${patient}/record`, ana).expect(200);
+
+    const { userId } = (await get(`/professionals/${id}`, owner).expect(200))
+      .body as { userId: string };
+    await t.http().delete(`${base}/${userId}`).set(owner).expect(404);
+    await t.http().post(`${base}/${userId}/password`).set(owner).expect(404);
+  });
+
+  it('keeps clinics apart', async () => {
+    const { id } = await hire('nossa@example.test');
+    const other = await openClinic('Outra');
+    const path = `/clinics/${other.id}/receptionists`;
+    await t.http().get(base).set(other.auth).expect(403);
+    await t.http().delete(`${path}/${id}`).set(other.auth).expect(404);
+    await t.http().post(`${path}/${id}/password`).set(other.auth).expect(404);
+    await t
+      .http()
+      .post(path)
+      .set(other.auth)
+      .send({
+        firstName: 'Rita',
+        lastName: 'Balcão',
+        email: 'nossa@example.test',
+      })
+      .expect(409);
+  });
+
+  it('refuses blank names and bad e-mails', async () => {
+    for (const body of [
+      { firstName: '  ', lastName: 'Balcão', email: 'a@example.test' },
+      { firstName: 'Rita', lastName: 'Balcão', email: 'rita' },
+      {
+        firstName: 'Rita',
+        lastName: 'Balcão',
+        email: 'b@example.test',
+        role: 'admin',
+      },
+    ]) {
+      await t.http().post(base).set(owner).send(body).expect(400);
+    }
+  });
+});
