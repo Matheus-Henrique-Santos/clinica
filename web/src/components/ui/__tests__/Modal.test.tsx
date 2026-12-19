@@ -12,6 +12,33 @@ import { Toaster } from '../Toaster';
 import { toast, useToastStore } from '../../../store/toastStore';
 import { expectNoAxeViolations } from '../../../test/axe';
 
+/** A list that stays open under the confirmation of each item. */
+function Stack() {
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [items, setItems] = useState(['Férias']);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Ausências</button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Lista">
+        {items.map((item) => (
+          <button key={item} onClick={() => setConfirming(true)}>{`Remover ${item}`}</button>
+        ))}
+      </Modal>
+      <ConfirmDialog
+        open={confirming}
+        title="Confirmar"
+        confirmLabel="Remover"
+        onClose={() => setConfirming(false)}
+        onConfirm={() => {
+          setItems([]);
+          setConfirming(false);
+        }}
+      />
+    </>
+  );
+}
+
 /** A form that, once saved, opens a second dialog. */
 function Chain() {
   const [step, setStep] = useState<'form' | 'password' | null>(null);
@@ -259,5 +286,24 @@ describe('Drawer', () => {
     expect(screen.getByRole('dialog', { name: 'Resumo do paciente' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('stacked dialogs', () => {
+  it('give the focus back to the dialog below, then to the page', async () => {
+    const user = userEvent.setup();
+    render(<Stack />);
+    await user.click(screen.getByRole('button', { name: 'Ausências' }));
+    await user.click(screen.getByRole('button', { name: 'Remover Férias' }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remover Férias' })).toHaveFocus());
+
+    // The item is gone with its button: the focus stays inside the list.
+    await user.keyboard('{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Remover' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Lista' })).toHaveFocus());
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ausências' })).toHaveFocus());
   });
 });

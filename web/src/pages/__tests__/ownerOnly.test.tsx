@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SettingsPage } from '../Settings';
@@ -57,12 +58,31 @@ describe('what only the clinic owner may change', () => {
     session.role = 'receptionist';
     const { unmount } = renderAt('/professionals');
     expect(await screen.findByText('Paula Lima')).toBeInTheDocument();
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    // Reception manages the absences, and only that.
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Ausências de Paula Lima']);
     unmount();
 
     session.role = 'clinic_owner';
     renderAt('/professionals');
     expect(await screen.findByRole('button', { name: 'Excluir Paula Lima' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Novo Profissional' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['clinic_owner', 'Paula Lima', true],
+    ['receptionist', 'Paula Lima', true],
+    ['professional', 'Própria Lima', true],
+    ['professional', 'Paula Lima', false],
+  ])('lets the %s change the absences of %s: %s', async (role, name, allowed) => {
+    session.role = role;
+    vi.mocked(professionalsService.list).mockResolvedValue([
+      { id: 'p', userId: 'u-2', clinicId: 'c', firstName: 'Paula', lastName: 'Lima', specialty: 'Pilates', isActive: true } as Professional,
+      { id: 'o', userId: 'u-1', clinicId: 'c', firstName: 'Própria', lastName: 'Lima', specialty: 'Pilates', isActive: true } as Professional,
+    ]);
+    vi.spyOn(scheduleService, 'timeOff').mockResolvedValue([]);
+    renderAt('/professionals');
+    await userEvent.click(await screen.findByRole('button', { name: `Ausências de ${name}` }));
+    expect(await screen.findByText('Nenhuma ausência marcada')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: 'Nova ausência' })).toHaveLength(allowed ? 1 : 0);
   });
 });

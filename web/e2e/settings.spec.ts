@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, login, loginAsDeveloper, shot } from './support.ts';
+import { DEMO, login, loginAsDeveloper, shot, upcomingAppointment } from './support.ts';
 
 test('the owner gives a reception login, which works until it is removed', async ({ page, browser }) => {
   const lastName = `E2E ${Date.now()}`;
@@ -91,6 +91,37 @@ test('a closed day registered by the owner blocks the agenda until it is removed
     await expect(page.getByText('Dia fechado removido')).toBeVisible();
   }
   await expect(page.getByText(name)).toHaveCount(0);
+});
+
+test("the reception registers a professional's absence, which warns about the booked appointments", async ({ page }) => {
+  // Rafael has an appointment on that day: the absence does not cancel it.
+  const { day, cancel } = await upcomingAppointment();
+  const reason = `Curso E2E ${Date.now()}`;
+  try {
+    await login(page, DEMO.reception);
+    await page.getByRole('link', { name: 'Profissionais' }).click();
+    await page.getByRole('button', { name: /^Ausências de Rafael / }).click();
+    await page.getByRole('button', { name: 'Nova ausência' }).click();
+    const form = page.getByRole('dialog', { name: 'Nova ausência' });
+    await form.getByLabel(/^Primeiro dia/).fill(day);
+    await form.getByLabel(/^Motivo/).fill(reason);
+    await shot(page, 'profissionais-nova-ausencia');
+    await form.getByRole('button', { name: 'Salvar' }).click();
+    const remove = page.getByRole('button', { name: `Remover ${reason}` });
+    try {
+      await expect(page.getByRole('status').getByText(/já marcadas? ca(i|em) na ausência/)).toContainText(reason);
+      await expect(remove).toContainText('Remover');
+      await shot(page, 'profissionais-ausencias');
+    } finally {
+      // Other runs book Rafael in the same database.
+      await remove.click();
+      await page.getByRole('dialog', { name: 'Remover ausência' }).getByRole('button', { name: 'Remover' }).click();
+      await expect(page.getByText('Ausência removida')).toBeVisible();
+    }
+    await expect(remove).toHaveCount(0);
+  } finally {
+    await cancel();
+  }
 });
 
 test('reception is taken away from the settings', async ({ page }) => {

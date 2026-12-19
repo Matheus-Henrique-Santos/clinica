@@ -11,9 +11,13 @@ let origin: HTMLElement | null = null;
  */
 export function useReturnFocus(initialFocus?: RefObject<HTMLElement | null>) {
   const target = useRef<HTMLElement | null>(null);
+  /** The control that opened this dialog from inside another one, and that dialog. */
+  const opener = useRef<{ control: HTMLElement; dialog: HTMLElement } | null>(null);
   return {
     onOpenAutoFocus: (event: Event) => {
       const current = document.activeElement;
+      const below = current?.closest<HTMLElement>('[role="dialog"]');
+      opener.current = below && current instanceof HTMLElement ? { control: current, dialog: below } : null;
       if (current instanceof HTMLElement && current !== document.body && !current.closest('[role="dialog"]')) {
         origin = current;
       }
@@ -25,6 +29,12 @@ export function useReturnFocus(initialFocus?: RefObject<HTMLElement | null>) {
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
+      // Stacked dialogs: back to the one below, on the same control unless it is gone (a removed item).
+      if (opener.current?.dialog.isConnected && opener.current.dialog.dataset.state === 'open') {
+        const { control, dialog } = opener.current;
+        (control.isConnected ? control : dialog).focus({ preventScroll: true });
+        return;
+      }
       // Another dialog took over and already holds the focus.
       if (document.querySelector('[role="dialog"]')) return;
       const back = target.current?.isConnected ? target.current : document.getElementById('conteudo');
