@@ -48,12 +48,17 @@ describe('design tokens', () => {
   it.each([
     ['light', /:root\s*\{([^}]*)\}/],
     ['dark', /\.dark\s*\{([^}]*)\}/],
-  ])('%s theme body and muted text meet WCAG AA on the surface', (_theme, block) => {
+  ])('%s theme text, field edges and focus ring meet WCAG AA', (_theme, block) => {
     const body = css.match(block)?.[1] ?? '';
     const value = (name: string) => body.match(new RegExp(`--ca-${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1] ?? '';
     for (const text of ['fg', 'fg-muted', 'fg-subtle']) {
       expect(contrast(value(text), value('surface'))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(value(text), value('canvas'))).toBeGreaterThanOrEqual(4.5);
+    }
+    // Form field edges and the focus ring.
+    for (const edge of ['control', 'focus']) {
+      expect(contrast(value(edge), value('surface'))).toBeGreaterThanOrEqual(3);
+      expect(contrast(value(edge), value('canvas'))).toBeGreaterThanOrEqual(3);
     }
   });
 });

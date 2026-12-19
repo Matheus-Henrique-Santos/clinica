@@ -26,10 +26,10 @@ test('the owner registers a patient and finds them by name', async ({ page }) =>
   await form.getByRole('button', { name: 'Salvar' }).click();
   await expect(form).toBeHidden();
 
-  await page.getByPlaceholder('Buscar por nome ou CPF...').fill(surname);
+  await page.getByLabel('Buscar paciente por nome, CPF ou telefone').fill(surname);
   await expect(page.getByText(`Helena ${surname}`)).toBeVisible();
   await shot(page, 'paciente-busca');
 
-  await page.getByPlaceholder('Buscar por nome ou CPF...').fill('nome-que-nao-existe');
+  await page.getByLabel('Buscar paciente por nome, CPF ou telefone').fill('nome-que-nao-existe');
   await expect(page.getByText('Nenhum paciente encontrado')).toBeVisible();
 });

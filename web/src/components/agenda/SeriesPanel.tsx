@@ -56,7 +56,7 @@ export function SeriesPanel({
                 aria-label={WEEKDAY_NAMES[day]}
                 onClick={() => toggle(day)}
                 className={cn(
-                  'h-9 min-w-11 rounded-lg border px-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                  'h-9 min-w-11 rounded-lg border px-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                   weekdays.includes(day)
                     ? 'border-primary-700 bg-primary-700 text-white dark:border-primary-400 dark:bg-primary-500 dark:text-primary-950'
                     : 'border-line bg-surface text-fg-muted hover:bg-surface-muted',

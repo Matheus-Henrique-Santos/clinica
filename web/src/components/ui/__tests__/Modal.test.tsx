@@ -1,13 +1,50 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Modal } from '../Modal';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Drawer } from '../Drawer';
 import { Button } from '../Button';
+import { TempPasswordModal } from '../TempPasswordModal';
 import { Toaster } from '../Toaster';
 import { toast, useToastStore } from '../../../store/toastStore';
 import { expectNoAxeViolations } from '../../../test/axe';
+
+/** A form that, once saved, opens a second dialog. */
+function Chain() {
+  const [step, setStep] = useState<'form' | 'password' | null>(null);
+  return (
+    <>
+      <button onClick={() => setStep('form')}>Novo acesso</button>
+      <Modal open={step === 'form'} onClose={() => setStep(null)} title="Acesso">
+        <button onClick={() => setStep('password')}>Criar</button>
+      </Modal>
+      <Modal open={step === 'password'} onClose={() => setStep(null)} title="Senha">
+        abc
+      </Modal>
+    </>
+  );
+}
+
+function RemovableItem() {
+  const [there, setThere] = useState(true);
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      {there && <button onClick={() => setAsking(true)}>Remover item</button>}
+      <ConfirmDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setThere(false);
+          setAsking(false);
+        }}
+        title="Remover?"
+      />
+    </>
+  );
+}
 
 describe('Modal', () => {
   it('renders nothing while closed', () => {
@@ -59,6 +96,67 @@ describe('Modal', () => {
 
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Novo agendamento' })).toBeInTheDocument();
+  });
+
+  it('gives the focus back to what opened it, also after a chain of dialogs', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Chain />);
+    const opener = screen.getByRole('button', { name: 'Novo acesso' });
+    await user.click(opener);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(opener).toHaveFocus());
+
+    await user.click(opener);
+    await user.click(screen.getByRole('button', { name: 'Criar' }));
+    expect(await screen.findByRole('dialog', { name: 'Senha' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Fechar' }));
+    await waitFor(() => expect(opener).toHaveFocus());
+    unmount();
+  });
+
+  it('moves the focus to the content when what opened it is gone', async () => {
+    const user = userEvent.setup();
+    render(
+      <main id="conteudo" tabIndex={-1}>
+        <RemovableItem />
+      </main>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Remover item' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
+  it('keeps a form open on a click outside, but not a plain dialog', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <Modal open onClose={onClose} title="Novo tipo">
+        <form>
+          <input aria-label="Nome" />
+        </form>
+      </Modal>,
+    );
+    await user.click(document.body);
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(
+      <Modal open onClose={onClose} title="Detalhes">
+        texto
+      </Modal>,
+    );
+    await user.click(document.body);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('shows a password until someone says it was noted', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const onClose = vi.fn();
+    render(<TempPasswordModal credentials={{ name: 'Rita', email: 'r@example.test', tempPassword: 'abc' }} onClose={onClose} />);
+    expect(screen.getByRole('button', { name: 'Copiar' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await user.click(document.body);
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Já anotei' }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('renders the footer actions', () => {

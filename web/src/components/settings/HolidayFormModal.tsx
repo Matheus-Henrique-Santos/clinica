@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
+import { FormError } from '../ui/FormError';
 import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { apiErrorMessage } from '../agenda/agendaModel';
@@ -45,6 +46,7 @@ export interface HolidayFormModalProps {
 }
 
 export function HolidayFormModal({ open, clinicId, holiday, onClose, onSaved }: HolidayFormModalProps) {
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -55,6 +57,7 @@ export function HolidayFormModal({ open, clinicId, holiday, onClose, onSaved }: 
 
   useEffect(() => {
     if (open) {
+      setSubmitError(null);
       reset({
         name: holiday?.name ?? '',
         type: holiday?.type ?? 'closure',
@@ -69,6 +72,7 @@ export function HolidayFormModal({ open, clinicId, holiday, onClose, onSaved }: 
   const recurs = mayRecur && watch('recurringYearly');
 
   const onSubmit = async (data: FormData) => {
+    setSubmitError(null);
     try {
       if (holiday) await scheduleService.updateClinicHoliday(clinicId, holiday.id, data);
       else await scheduleService.createClinicHoliday(clinicId, data);
@@ -76,7 +80,7 @@ export function HolidayFormModal({ open, clinicId, holiday, onClose, onSaved }: 
       onSaved();
       onClose();
     } catch (error) {
-      toast.error('Erro ao salvar', apiErrorMessage(error));
+      setSubmitError(apiErrorMessage(error));
     }
   };
 
@@ -88,6 +92,7 @@ export function HolidayFormModal({ open, clinicId, holiday, onClose, onSaved }: 
       description="A agenda deixa de oferecer horários nesses dias. Consultas já marcadas não são canceladas: confira a agenda."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <FormError message={submitError} />
         <Field label="Nome" error={errors.name?.message} required>
           <Input placeholder="Recesso de fim de ano" autoComplete="off" {...register('name')} />
         </Field>

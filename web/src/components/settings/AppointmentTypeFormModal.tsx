@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
+import { FormError } from '../ui/FormError';
 import { Input } from '../ui/Input';
 import { apiErrorMessage } from '../agenda/agendaModel';
 import { scheduleService, type AppointmentType } from '../../services/schedule.service';
@@ -37,6 +38,7 @@ export interface AppointmentTypeFormModalProps {
 }
 
 export function AppointmentTypeFormModal({ open, clinicId, type, onClose, onSaved }: AppointmentTypeFormModalProps) {
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -46,6 +48,7 @@ export function AppointmentTypeFormModal({ open, clinicId, type, onClose, onSave
 
   useEffect(() => {
     if (open) {
+      setSubmitError(null);
       reset({
         name: type?.name ?? '',
         durationMinutes: String(type?.durationMinutes ?? 50),
@@ -55,6 +58,7 @@ export function AppointmentTypeFormModal({ open, clinicId, type, onClose, onSave
   }, [open, type, reset]);
 
   const onSubmit = async (data: FormData) => {
+    setSubmitError(null);
     const payload = { ...data, defaultPrice: parseMoney(data.defaultPrice) };
     try {
       if (type) await scheduleService.updateAppointmentType(clinicId, type.id, payload);
@@ -63,7 +67,7 @@ export function AppointmentTypeFormModal({ open, clinicId, type, onClose, onSave
       onSaved();
       onClose();
     } catch (error) {
-      toast.error('Erro ao salvar tipo de atendimento', apiErrorMessage(error));
+      setSubmitError(apiErrorMessage(error));
     }
   };
 
@@ -75,6 +79,7 @@ export function AppointmentTypeFormModal({ open, clinicId, type, onClose, onSave
       description="Ao escolher o tipo num agendamento, a duração e o valor já vêm preenchidos."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <FormError message={submitError} />
         <Field label="Nome" error={errors.name?.message} required>
           <Input placeholder="Sessão de fisioterapia" autoComplete="off" {...register('name')} />
         </Field>

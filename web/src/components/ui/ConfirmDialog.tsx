@@ -37,8 +37,6 @@ export function ConfirmDialog({
           </Button>
         </>
       }
-    >
-      <p className="text-sm text-fg-muted">Esta ação não pode ser desfeita.</p>
-    </Modal>
+    />
   );
 }
