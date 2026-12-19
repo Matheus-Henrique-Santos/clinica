@@ -75,6 +75,12 @@ describe('Staff account migration (e2e)', () => {
       return userId;
     };
     const former = await join('Antiga', false);
+    // Never worked here: a former professional of another clinic, now a patient.
+    const elsewhere = await join('Vizinha', false);
+    await db.query(
+      `UPDATE "professionals" SET "clinicId" = 'outra' WHERE "userId" = $1`,
+      [elsewhere],
+    );
     const current = await join('Atual', true);
 
     const runner = db.createQueryRunner();
@@ -85,12 +91,15 @@ describe('Staff account migration (e2e)', () => {
     }
 
     const roles = await db.query<Array<{ id: string; role: string }>>(
-      `SELECT "id", "role" FROM "users" WHERE "id" IN ($1, $2) ORDER BY "role" DESC`,
-      [former, current],
+      `SELECT "id", "role" FROM "users" WHERE "id" IN ($1, $2, $3)`,
+      [former, elsewhere, current],
     );
-    expect(roles).toEqual([
-      { id: former, role: 'patient' },
-      { id: current, role: 'professional' },
-    ]);
+    expect(Object.fromEntries(roles.map(({ id, role }) => [id, role]))).toEqual(
+      {
+        [former]: 'patient',
+        [elsewhere]: 'patient',
+        [current]: 'professional',
+      },
+    );
   });
 });
