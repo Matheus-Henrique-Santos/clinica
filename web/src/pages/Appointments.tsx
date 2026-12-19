@@ -148,7 +148,8 @@ export function AppointmentsPage() {
         days: freeWindow!.days,
         durationMinutes: 30,
         stepMinutes: 30,
-        limit: 100,
+        // A whole week of half-hour slots: fewer would leave its last days looking full.
+        limit: 336,
       }),
     enabled: !!clinicId && wantsFreeSlots,
   });

@@ -136,6 +136,32 @@ describe('Availability (e2e)', () => {
     expect(result.slots[0].start).toBe('2027-02-05T11:00:00.000Z');
   });
 
+  it('lists a whole week for the agenda, Saturday included', async () => {
+    const long = await createProfessional('Longa', {
+      workDays: [
+        'monday',
+        'tuesday',
+        'wednesday',
+        'thursday',
+        'friday',
+        'saturday',
+      ],
+      workStartTime: '08:00',
+      workEndTime: '18:00',
+    });
+    const { slots } = await search({
+      professionalId: long.id,
+      from: '2027-03-07',
+      days: 7,
+      durationMinutes: 30,
+      stepMinutes: 30,
+      limit: 336,
+    });
+
+    expect(slots).toHaveLength(6 * 20);
+    expect(slots.at(-1)).toMatchObject({ date: '2027-03-13', time: '17:30' });
+  });
+
   it('refuses bookings on closed days and outside working hours', async () => {
     const carnaval = await book(
       solo.id,
