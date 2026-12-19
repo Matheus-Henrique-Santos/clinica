@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
-import { Label } from '../ui/Label';
+import { Field } from '../ui/Field';
 import { Textarea } from '../ui/Textarea';
 import { patientsService } from '../../services/patients.service';
 import { toast } from '../../store/toastStore';
@@ -118,54 +118,43 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="firstName">Nome</Label>
+          <Field label="Nome" error={errors.firstName?.message}>
             <Input id="firstName" {...register('firstName')} />
-            {errors.firstName && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.firstName.message}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="lastName">Sobrenome</Label>
+          </Field>
+          <Field label="Sobrenome">
             <Input id="lastName" {...register('lastName')} />
-          </div>
+          </Field>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="email">Email (opcional)</Label>
+        <Field label="Email (opcional)" error={errors.email?.message}>
           <Input id="email" type="email" placeholder="Deixe em branco se ainda não tiver" {...register('email')} />
-          {errors.email && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.email.message}</p>}
-        </div>
+        </Field>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="cpf">CPF</Label>
+          <Field label="CPF">
             <Input id="cpf" placeholder="00000000000" {...register('cpf')} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="dateOfBirth">Data de Nascimento</Label>
+          </Field>
+          <Field label="Data de Nascimento">
             <Input id="dateOfBirth" type="date" {...register('dateOfBirth')} />
-          </div>
+          </Field>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="phone">Telefone</Label>
+        <Field label="Telefone">
           <Input id="phone" {...register('phone')} />
-        </div>
+        </Field>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="healthInsurance">Convênio</Label>
+          <Field label="Convênio">
             <Input id="healthInsurance" {...register('healthInsurance')} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="emergencyContact">Contato de Emergência</Label>
+          </Field>
+          <Field label="Contato de Emergência">
             <Input id="emergencyContact" {...register('emergencyContact')} />
-          </div>
+          </Field>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="diagnosis">Diagnóstico / Observações Clínicas</Label>
+        <Field label="Diagnóstico / Observações Clínicas">
           <Textarea id="diagnosis" rows={3} placeholder="Pode preencher depois, a qualquer momento" {...register('diagnosis')} />
-        </div>
+        </Field>
 
         <div className="flex justify-end gap-3 pt-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>

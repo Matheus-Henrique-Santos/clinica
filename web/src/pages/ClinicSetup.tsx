@@ -7,7 +7,7 @@ import { Building2 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Label } from '../components/ui/Label';
+import { Field } from '../components/ui/Field';
 import { clinicsService } from '../services/clinics.service';
 import { useAuth } from '../hooks/useAuth';
 import { toast } from '../store/toastStore';
@@ -61,32 +61,26 @@ export function ClinicSetupPage() {
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {error && (
-              <div className="rounded-control border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 dark:bg-danger-950 dark:border-danger-800 dark:text-danger-200">
+              <div role="alert" className="rounded-control border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 dark:bg-danger-950 dark:border-danger-800 dark:text-danger-200">
                 {error}
               </div>
             )}
 
-            <div className="space-y-2">
-              <Label htmlFor="name">Nome da clínica</Label>
+            <Field label="Nome da clínica" error={errors.name?.message}>
               <Input id="name" placeholder="Clínica controlador_agendas" {...register('name')} />
-              {errors.name && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.name.message}</p>}
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+            <Field label="Email" error={errors.email?.message}>
               <Input id="email" type="email" {...register('email')} />
-              {errors.email && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.email.message}</p>}
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label htmlFor="phone">Telefone</Label>
+            <Field label="Telefone">
               <Input id="phone" {...register('phone')} />
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label htmlFor="address">Endereço</Label>
+            <Field label="Endereço">
               <Input id="address" {...register('address')} />
-            </div>
+            </Field>
 
             <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
               {isSubmitting ? 'Criando...' : 'Criar clínica'}

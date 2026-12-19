@@ -10,7 +10,16 @@ test('the owner registers a patient and finds them by name', async ({ page }) =>
 
   await page.getByRole('button', { name: 'Novo Paciente' }).click();
   const form = page.getByRole('dialog', { name: 'Novo Paciente' });
-  await form.getByLabel('Nome', { exact: true }).fill('Helena');
+
+  // Nothing filled in: the focus goes to the field that has to be fixed, with its message.
+  await form.getByRole('button', { name: 'Salvar' }).click();
+  const firstName = form.getByLabel('Nome', { exact: true });
+  await expect(firstName).toBeFocused();
+  await expect(firstName).toHaveAttribute('aria-invalid', 'true');
+  await expect(firstName).toHaveAccessibleDescription('Nome obrigatório');
+  await shot(page, 'paciente-erro');
+
+  await firstName.fill('Helena');
   await form.getByLabel('Sobrenome').fill(surname);
   await form.getByLabel('Telefone').fill('(11) 98888-7777');
   await shot(page, 'paciente-cadastro');
