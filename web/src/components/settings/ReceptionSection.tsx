@@ -9,7 +9,7 @@ import { Skeleton } from '../ui/Skeleton';
 import { receptionistsService, type Receptionist } from '../../services/receptionists.service';
 import { toast } from '../../store/toastStore';
 import { ReceptionistFormModal } from './ReceptionistFormModal';
-import { TempPasswordModal, type Credentials } from './TempPasswordModal';
+import { TempPasswordModal, type Credentials } from '../ui/TempPasswordModal';
 
 const fullName = (person: Receptionist) => `${person.firstName} ${person.lastName}`;
 
@@ -114,8 +114,7 @@ export function ReceptionSection({ clinicId }: { clinicId: string }) {
         onClose={() => setFormOpen(false)}
         onCreated={(created) => {
           queryClient.invalidateQueries({ queryKey });
-          if (created.tempPassword) show(created, created.tempPassword);
-          else toast.success('Acesso liberado', `${fullName(created)} já tinha conta e entra com a senha de sempre.`);
+          show(created, created.tempPassword);
         }}
       />
       <TempPasswordModal credentials={credentials} onClose={() => setCredentials(null)} />

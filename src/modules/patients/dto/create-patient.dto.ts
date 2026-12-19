@@ -1,16 +1,6 @@
-import {
-  IsString,
-  IsEmail,
-  IsOptional,
-  IsDateString,
-  IsUUID,
-} from 'class-validator';
+import { IsString, IsEmail, IsOptional, IsDateString } from 'class-validator';
 
 export class CreatePatientDto {
-  @IsOptional()
-  @IsUUID()
-  userId?: string;
-
   @IsString()
   firstName: string;
 

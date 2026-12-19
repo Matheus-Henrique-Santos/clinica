@@ -17,6 +17,8 @@ export interface AuthenticatedRequest extends Request {
 }
 
 export interface JwtPayload {
+  /** When the password it was opened with was set (ms); absent if never changed. */
+  passwordChangedAt?: number;
   sub: string;
   email: string;
   role: UserRole;

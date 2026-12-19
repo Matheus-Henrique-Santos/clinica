@@ -57,6 +57,13 @@ export const professionalsService = {
     return response.data;
   },
 
+  async resetPassword(clinicId: string, professionalId: string) {
+    const response = await api.post<{ tempPassword: string }>(
+      `/clinics/${clinicId}/professionals/${professionalId}/password`
+    );
+    return response.data;
+  },
+
   async delete(clinicId: string, professionalId: string) {
     await api.delete(`/clinics/${clinicId}/professionals/${professionalId}`);
   },

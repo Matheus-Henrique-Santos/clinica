@@ -24,22 +24,22 @@ describe('Clinic routes are for staff only; reports add money (e2e)', () => {
     await t?.close();
   });
 
-  it('a patient account linked by the clinic cannot read or change its data', async () => {
+  it('someone who only signed up cannot read or change its data', async () => {
     const registered = await t
       .http()
       .post(`/clinics/${clinic}/patients`)
       .set({ Authorization: `Bearer ${ownerToken}` })
       .send({ firstName: 'Pietra', email: 'pietra@example.test' })
       .expect(201);
-    const { tempPassword } = registered.body as { tempPassword: string };
-
-    const login = await t
+    expect(registered.body).not.toHaveProperty('tempPassword');
+    await t
       .http()
       .post('/auth/login')
-      .send({ login: 'pietra@example.test', password: tempPassword })
-      .expect(201);
+      .send({ login: 'pietra@example.test', password: 'qualquer' })
+      .expect(401);
+
     const patient = {
-      Authorization: `Bearer ${(login.body as { access_token: string }).access_token}`,
+      Authorization: `Bearer ${(await signUp(t, 'Pietra')).token}`,
     };
     const base = `/clinics/${clinic}`;
 

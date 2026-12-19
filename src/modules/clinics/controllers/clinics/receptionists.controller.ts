@@ -14,12 +14,12 @@ import { Roles } from '../../../../shared/decorators/roles.decorator';
 import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membership.guard';
 import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../../shared/guards/roles.guard';
+import { TempPasswordDto } from '../../../../shared/tenancy/temp-password.dto';
 import { UserRole } from '../../../auth/entities/user.entity';
 import { CreateReceptionistDto } from '../../dto/create-receptionist.dto';
 import {
   NewReceptionistDto,
   ReceptionistDto,
-  ReceptionistPasswordDto,
 } from '../../dto/receptionist.dto';
 import { ReceptionistsService } from '../../services/clinics/receptionists.service';
 
@@ -49,7 +49,7 @@ export class ReceptionistsController {
   resetPassword(
     @Param('clinicId') clinicId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<ReceptionistPasswordDto> {
+  ): Promise<TempPasswordDto> {
     return this.receptionists.resetPassword(clinicId, id);
   }
 

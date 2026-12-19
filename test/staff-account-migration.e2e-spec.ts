@@ -1,0 +1,60 @@
+import { DataSource } from 'typeorm';
+import { StaffAccountLifecycle1797705600000 } from '../src/database/migrations/1797705600000-StaffAccountLifecycle';
+import { createTestApp, signUp, TestApp } from './support/test-app';
+
+/** Accounts left in the state older versions produced. */
+describe('Staff account migration (e2e)', () => {
+  let t: TestApp;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it('settles who left, who was promoted and who is only a patient', async () => {
+    const db = t.app.get(DataSource);
+    const clinic = '00000000-0000-4000-8000-00000000000a';
+    const set = async (name: string, role: string, clinicId: string | null) => {
+      const { userId } = await signUp(t, name);
+      await db.query(
+        `UPDATE "users" SET "role" = $2, "clinicId" = $3 WHERE "id" = $1`,
+        [userId, role, clinicId],
+      );
+      return userId;
+    };
+    const left = await set('Saiu', 'professional', null);
+    const promoted = await set('Promovida', 'receptionist', clinic);
+    const desk = await set('Balcao', 'receptionist', clinic);
+    const patient = await set('Paciente', 'patient', clinic);
+    const owner = await set('Dona', 'clinic_owner', clinic);
+    await db.query(
+      `INSERT INTO "professionals" ("userId", "clinicId", "firstName", "lastName", "specialty", "isActive") VALUES ($1, $2, 'P', 'P', 'x', true)`,
+      [promoted, clinic],
+    );
+
+    const runner = db.createQueryRunner();
+    try {
+      const migration = new StaffAccountLifecycle1797705600000();
+      await migration.down(runner);
+      await migration.up(runner);
+    } finally {
+      await runner.release();
+    }
+
+    const rows = await db.query<
+      Array<{ id: string; role: string; clinicId: string | null }>
+    >(`SELECT "id", "role", "clinicId" FROM "users"`);
+    const of = (id: string) => {
+      const { role, clinicId } = rows.find((row) => row.id === id)!;
+      return [role, clinicId];
+    };
+    expect(of(left)).toEqual(['patient', null]);
+    expect(of(promoted)).toEqual(['professional', clinic]);
+    expect(of(desk)).toEqual(['receptionist', clinic]);
+    expect(of(patient)).toEqual(['patient', null]);
+    expect(of(owner)).toEqual(['clinic_owner', clinic]);
+  });
+});
