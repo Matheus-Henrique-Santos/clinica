@@ -1,14 +1,14 @@
 # Papéis e permissões
 
-As permissões são definidas em `src/modules/auth/casl/abilities.factory.ts` (CASL, `MongoAbility`) e cobertas por `abilities.factory.spec.ts`. O isolamento entre clínicas é garantido em duas camadas: `ClinicMembershipGuard` nas rotas `/clinics/:clinicId/...` e filtro por `clinicId` em todas as consultas dos serviços.
+As permissões são aplicadas por guards nas rotas (`ClinicMembershipGuard`, `RolesGuard` com `@Roles` e os guards da própria agenda) e cobertas pelos testes e2e em `test/`. O isolamento entre clínicas é garantido em duas camadas: `ClinicMembershipGuard` nas rotas `/clinics/:clinicId/...` e filtro por `clinicId` em todas as consultas dos serviços.
 
-| Papel          | Pode                                                                                                                                                                                                                                                                           |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `admin`        | Tudo (operação da plataforma)                                                                                                                                                                                                                                                  |
-| `clinic_owner` | Criar clínica; ler/alterar só a clínica de que é dono (excluir, só quem a abriu); gerenciar profissionais, acessos da recepção, pacientes e agenda da própria clínica; ler o prontuário e a trilha de acesso (escreve só se também tiver perfil de profissional)               |
-| `professional` | Ler a clínica, pacientes e agenda da clínica; alterar só os próprios agendamentos e o próprio cadastro; ler o prontuário dos pacientes da clínica; escrever evoluções dos **próprios** atendimentos e avaliações, editar e assinar só os próprios rascunhos, registrar adendos |
-| `receptionist` | Ler a clínica e os profissionais; gerenciar pacientes e agenda; **não** acessa o prontuário (evoluções, avaliações, adendos)                                                                                                                                                   |
-| `patient`      | Papel de quem só se cadastrou: não acessa dado de nenhuma clínica; pode abrir a própria                                                                                                                                                                                        |
+| Papel          | Pode                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin`        | Tudo (operação da plataforma)                                                                                                                                                                                                                                                                                                                                                                                    |
+| `clinic_owner` | Criar clínica; ler/alterar só a clínica de que é dono (excluir, só quem a abriu); gerenciar profissionais, acessos da recepção, pacientes e agenda da própria clínica; ler o prontuário e a trilha de acesso (escreve só se também tiver perfil de profissional)                                                                                                                                                 |
+| `professional` | Ler a clínica, pacientes e agenda da clínica; cadastrar e atualizar pacientes (excluir é do dono e da recepção); marcar, alterar e cancelar só os próprios atendimentos, avulsos ou em pacote (`OwnAppointmentGuard` e `OwnSeriesGuard`); ler o prontuário dos pacientes da clínica; escrever evoluções dos **próprios** atendimentos e avaliações, editar e assinar só os próprios rascunhos, registrar adendos |
+| `receptionist` | Ler a clínica e os profissionais; gerenciar pacientes e agenda; **não** acessa o prontuário (evoluções, avaliações, adendos)                                                                                                                                                                                                                                                                                     |
+| `patient`      | Papel de quem só se cadastrou: não acessa dado de nenhuma clínica; pode abrir a própria                                                                                                                                                                                                                                                                                                                          |
 
 ## Como o papel é atribuído
 
@@ -18,17 +18,6 @@ As permissões são definidas em `src/modules/auth/casl/abilities.factory.ts` (C
 4. O dono gera nova senha em Profissionais e em Configurações; a própria senha dele não muda por aí.
 5. Quem sai da equipe perde o vínculo e volta a ser `patient`, e as sessões abertas perdem o acesso na requisição seguinte.
 6. Paciente não tem login: o e-mail do cadastro serve para avisos e lembretes, pode se repetir (mãe e filho) e não interfere na conta de quem trabalha em outra clínica.
-
-## Usando em um controller
-
-```ts
-@UseGuards(JwtAuthGuard, CaslGuard)
-@CheckAbility({
-  action: 'update',
-  subject: 'Clinic',
-  getSubject: (req) => subject('Clinic', { ownerUserId: req.user?.id }),
-})
-```
 
 ## Restrição por papel numa rota
 

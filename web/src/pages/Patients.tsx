@@ -23,6 +23,7 @@ const PAGE_SIZE = 50;
 export function PatientsPage() {
   const { user } = useAuth();
   // Reception manages patients but does not open their health record.
+  const canDelete = user?.role === UserRole.CLINIC_OWNER || user?.role === UserRole.RECEPTIONIST;
   const canOpenRecord = user?.role === UserRole.CLINIC_OWNER || user?.role === UserRole.PROFESSIONAL;
   const clinicId = user?.clinicId || '';
   const queryClient = useQueryClient();
@@ -151,14 +152,17 @@ export function PatientsPage() {
                       Prontuário
                     </Link>
                   )}
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setDeletingPatient(patient)}
-                    aria-label="Excluir paciente"
-                  >
-                    <Trash2 className="h-4 w-4 text-danger-600 dark:text-danger-400" />
-                  </Button>
+                  {canDelete && (
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      title="Excluir"
+                      onClick={() => setDeletingPatient(patient)}
+                      aria-label={`Excluir ${patient.firstName} ${patient.lastName ?? ''}`.trim()}
+                    >
+                      <Trash2 className="h-4 w-4 text-danger-600 dark:text-danger-400" />
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>

@@ -37,6 +37,8 @@ export interface AppointmentDetailsModalProps {
   /** Package actions: this session and every later open one. */
   onCancelFollowing?: (appointment: Appointment) => Promise<void>;
   onRescheduleFollowing?: (appointment: Appointment, startTime: string) => Promise<void>;
+  /** Someone else's appointment, for who may only change their own. */
+  readOnly?: boolean;
   /** Link to the patient's record (clinical roles only). */
   recordLink?: string;
 }
@@ -55,6 +57,7 @@ export function AppointmentDetailsModal({
   onChangeStatus,
   onCancelFollowing,
   onRescheduleFollowing,
+  readOnly = false,
   recordLink,
 }: AppointmentDetailsModalProps) {
   const [pending, setPending] = useState<AppointmentStatus | null>(null);
@@ -101,8 +104,8 @@ export function AppointmentDetailsModal({
     return null;
   }
 
-  const actions = nextStatusActions[appointment.status] ?? [];
-  const open = isMovable(appointment.status);
+  const actions = readOnly ? [] : (nextStatusActions[appointment.status] ?? []);
+  const open = !readOnly && isMovable(appointment.status);
 
   return (
     <Modal open onClose={close} title={patientName} className="max-w-md">
@@ -149,6 +152,10 @@ export function AppointmentDetailsModal({
             <ClipboardList aria-hidden="true" />
             Prontuário e evolução
           </Link>
+        )}
+
+        {readOnly && isMovable(appointment.status) && (
+          <p className="text-sm text-fg-muted">Só {professionalName}, a recepção ou o dono da clínica alteram este atendimento.</p>
         )}
 
         {appointment.seriesId && open && onCancelFollowing && onRescheduleFollowing && (

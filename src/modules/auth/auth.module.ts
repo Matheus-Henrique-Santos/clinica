@@ -8,8 +8,6 @@ import { User } from './entities/user.entity';
 import { AuthService } from './services/auth.service';
 import { AuthController } from './controllers/auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
-import { CaslGuard } from './casl/casl.guard';
-import { AbilitiesFactory } from './casl/abilities.factory';
 import { LoginThrottlerGuard } from './guards/login-throttler.guard';
 
 @Module({
@@ -35,13 +33,7 @@ import { LoginThrottlerGuard } from './guards/login-throttler.guard';
     }),
   ],
   controllers: [AuthController],
-  providers: [
-    AuthService,
-    JwtStrategy,
-    CaslGuard,
-    AbilitiesFactory,
-    LoginThrottlerGuard,
-  ],
-  exports: [AuthService, CaslGuard, AbilitiesFactory],
+  providers: [AuthService, JwtStrategy, LoginThrottlerGuard],
+  exports: [AuthService],
 })
 export class AuthModule {}

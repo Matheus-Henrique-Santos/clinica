@@ -54,12 +54,18 @@ export interface AppointmentFormModalProps {
   clinicId: string;
   appointment?: Appointment | null;
   draft?: AppointmentDraft | null;
+  /** Set for a professional, who books only for themself. */
+  onlyProfessionalId?: string;
   onSuccess: () => void;
 }
 
 const DEFAULT_DURATION = 50;
 
-function initialValues(appointment?: Appointment | null, draft?: AppointmentDraft | null): AppointmentFormInput {
+function initialValues(
+  appointment?: Appointment | null,
+  draft?: AppointmentDraft | null,
+  onlyProfessionalId?: string,
+): AppointmentFormInput {
   if (appointment) {
     const start = new Date(appointment.startTime);
     const minutes = Math.round((new Date(appointment.endTime).getTime() - start.getTime()) / 60000);
@@ -78,7 +84,7 @@ function initialValues(appointment?: Appointment | null, draft?: AppointmentDraf
   const minutes = draft?.end ? Math.round((draft.end.getTime() - start.getTime()) / 60000) : DEFAULT_DURATION;
   return {
     patientId: '',
-    professionalId: draft?.professionalId ?? '',
+    professionalId: onlyProfessionalId ?? draft?.professionalId ?? '',
     appointmentTypeId: '',
     date: localDate(start),
     startTime: draft ? localTime(start) : '09:00',
@@ -88,7 +94,7 @@ function initialValues(appointment?: Appointment | null, draft?: AppointmentDraf
   };
 }
 
-export function AppointmentFormModal({ open, onClose, clinicId, appointment, draft, onSuccess }: AppointmentFormModalProps) {
+export function AppointmentFormModal({ open, onClose, clinicId, appointment, draft, onlyProfessionalId, onSuccess }: AppointmentFormModalProps) {
   const isEditing = !!appointment;
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [repeat, setRepeat] = useState(false);
@@ -118,20 +124,20 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
     formState: { errors, isSubmitting },
   } = useForm<AppointmentFormInput, unknown, AppointmentFormData>({
     resolver: zodResolver(appointmentSchema),
-    defaultValues: initialValues(appointment, draft),
+    defaultValues: initialValues(appointment, draft, onlyProfessionalId),
   });
 
   const { field: patientField } = useController({ control, name: 'patientId' });
 
   useEffect(() => {
     if (open) {
-      reset(initialValues(appointment, draft));
+      reset(initialValues(appointment, draft, onlyProfessionalId));
       setSubmitError(null);
       setRepeat(false);
       setWeekdays([]);
       setSessions(10);
     }
-  }, [open, appointment, draft, reset]);
+  }, [open, appointment, draft, onlyProfessionalId, reset]);
 
   const [professionalId, appointmentTypeId, date, startTime, durationMinutes] = watch([
     'professionalId',
@@ -269,7 +275,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
             <Select id="professionalId" {...register('professionalId')}>
               <option value="">Selecione…</option>
               {professionals
-                .filter((p) => p.isActive || p.id === professionalId)
+                .filter((p) => (onlyProfessionalId ? p.id === onlyProfessionalId : p.isActive || p.id === professionalId))
                 .map((p) => (
                   <option key={p.id} value={p.id}>
                     {personName(p)} — {p.specialty}

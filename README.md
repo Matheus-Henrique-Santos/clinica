@@ -18,7 +18,7 @@ As capturas saem da clínica de demonstração (dados fictícios) e são geradas
 
 | Camada      | Tecnologias                                                                                                                                                                     |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API         | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, CASL, Bull (Redis), Nodemailer, ExcelJS, PDFKit                                                                   |
+| API         | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, Bull (Redis), Nodemailer, ExcelJS, PDFKit                                                                         |
 | Web         | React 19, Vite, Tailwind CSS 4 (tokens próprios), Radix Dialog, FullCalendar 6 (plugins MIT), TanStack Query, Zustand, React Hook Form + Zod, React Router                      |
 | Qualidade   | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, Vitest + Testing Library + axe-core, Playwright (navegador contra a stack real), GitHub Actions |
 | Infra local | Docker Compose: PostgreSQL 16 + pgvector, Redis, Mailpit                                                                                                                        |
@@ -39,7 +39,7 @@ A API é organizada por módulos de domínio em `src/modules`:
 
 | Módulo                       | Responsabilidade                                                                                                       |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `auth`                       | Cadastro, login, JWT e regras de permissão (CASL)                                                                      |
+| `auth`                       | Cadastro, login e JWT                                                                                                  |
 | `clinics`                    | Clínica e dono; quem cria a clínica vira `clinic_owner`                                                                |
 | `professionals` / `patients` | Cadastros vinculados à clínica, com conta de acesso opcional                                                           |
 | `appointments`               | Agenda: marcação, remarcação, conflito de sala e transições de status                                                  |

@@ -33,7 +33,6 @@
     "db:seed": "npm run build && node dist/database/seeds/run-seed.js"
   },
   "dependencies": {
-    "@casl/ability": "^7.0.1",
     "@nestjs/bull": "^11.0.5",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.4",
