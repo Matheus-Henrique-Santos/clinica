@@ -22,12 +22,12 @@ function renderForm(props: Partial<React.ComponentProps<typeof AppointmentFormMo
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onSuccess = vi.fn();
   const onClose = vi.fn();
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={client}>
       <AppointmentFormModal open clinicId="c" onClose={onClose} onSuccess={onSuccess} {...props} />
     </QueryClientProvider>,
   );
-  return { onSuccess, onClose };
+  return { onSuccess, onClose, unmount };
 }
 
 beforeEach(() => {
@@ -37,7 +37,9 @@ beforeEach(() => {
   vi.spyOn(patientsService, 'getById').mockImplementation(async (_clinic, id) => patients.find((p) => p.id === id)!);
   vi.spyOn(professionalsService, 'list').mockResolvedValue(professionals);
   vi.spyOn(scheduleService, 'appointmentTypes').mockResolvedValue([
-    { id: 'type-1', clinicId: 'c', name: 'Pilates em grupo', durationMinutes: 45, isActive: true },
+    { id: 'type-1', clinicId: 'c', name: 'Pilates em grupo', durationMinutes: 45, defaultPrice: 90, isActive: true },
+    { id: 'type-2', clinicId: 'c', name: 'Avaliação', durationMinutes: 60, defaultPrice: 180.5, isActive: true },
+    { id: 'type-3', clinicId: 'c', name: 'Retorno antigo', durationMinutes: 30, defaultPrice: null, isActive: false },
   ]);
   vi.spyOn(appointmentsService, 'availability').mockResolvedValue({
     professionalId: 'pro-1',
@@ -124,6 +126,56 @@ describe('AppointmentFormModal', () => {
     await userEvent.type(value, '120,5');
     await userEvent.click(screen.getByRole('button', { name: 'Agendar' }));
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ value: 120.5 })));
+  });
+
+  it('suggests the price of the type without touching one typed by hand', async () => {
+    renderForm({ draft: { start: new Date('2027-03-02T08:00:00-03:00'), professionalId: 'pro-1' } });
+    const type = screen.getByLabelText('Tipo de atendimento');
+    const value = screen.getByLabelText(/Valor da sessão/);
+    await screen.findByRole('option', { name: 'Avaliação' });
+
+    await userEvent.selectOptions(type, 'type-1');
+    expect(value).toHaveValue('90,00');
+    await userEvent.selectOptions(type, 'type-2');
+    expect(value).toHaveValue('180,50');
+    await userEvent.selectOptions(type, '');
+    expect(value).toHaveValue('');
+
+    await userEvent.type(value, '75');
+    await userEvent.selectOptions(type, 'type-1');
+    expect(value).toHaveValue('75');
+  });
+
+  it('offers a deactivated type only to the appointment that already has it', async () => {
+    const start = new Date('2027-03-02T08:00:00-03:00');
+    const { unmount } = renderForm({ draft: { start, professionalId: 'pro-1' } });
+    await screen.findByRole('option', { name: 'Avaliação' });
+    expect(screen.queryByRole('option', { name: 'Retorno antigo' })).not.toBeInTheDocument();
+    unmount();
+
+    const update = vi.spyOn(appointmentsService, 'update').mockResolvedValue({} as Appointment);
+    renderForm({
+      appointment: {
+        id: 'a-1',
+        clinicId: 'c',
+        professionalId: 'pro-1',
+        appointmentTypeId: 'type-3',
+        startTime: start,
+        endTime: new Date('2027-03-02T08:30:00-03:00'),
+        status: 'confirmed',
+      } as unknown as Appointment,
+    });
+    expect(await screen.findByRole('option', { name: 'Retorno antigo' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Tipo de atendimento')).toHaveValue('type-3');
+    await waitFor(() => {
+      const [, query] = vi.mocked(appointmentsService.availability).mock.lastCall!;
+      expect(query).toMatchObject({ durationMinutes: 30 });
+      expect(query).not.toHaveProperty('appointmentTypeId');
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith('c', 'a-1', expect.objectContaining({ appointmentTypeId: 'type-3' })),
+    );
   });
 
   it('requires a professional before calling the API', async () => {
