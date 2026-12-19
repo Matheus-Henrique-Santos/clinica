@@ -1,0 +1,108 @@
+import { DataSource } from 'typeorm';
+import { UnlinkRemovedProfessionals1797694200000 } from '../src/database/migrations/1797694200000-UnlinkRemovedProfessionals';
+import { createTestApp, signUp, TestApp } from './support/test-app';
+
+describe('Removing a professional (e2e)', () => {
+  let t: TestApp;
+  let clinic: string;
+  let owner: { Authorization: string };
+  let ownerId: string;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    const session = await signUp(t, 'Olga');
+    owner = { Authorization: `Bearer ${session.token}` };
+    ownerId = session.userId;
+    const created = await t
+      .http()
+      .post('/clinics')
+      .set(owner)
+      .send({ name: 'Clínica Equipe' })
+      .expect(201);
+    clinic = (created.body as { id: string }).id;
+  });
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  const hire = async (body: Record<string, string>) => {
+    const response = await t
+      .http()
+      .post(`/clinics/${clinic}/professionals`)
+      .set(owner)
+      .send({ lastName: 'Souza', specialty: 'Fisioterapia', ...body })
+      .expect(201);
+    return response.body as { id: string; tempPassword?: string };
+  };
+
+  const signIn = async (login: string, password = '') => {
+    const response = await t
+      .http()
+      .post('/auth/login')
+      .send({ login, password })
+      .expect(201);
+    return {
+      Authorization: `Bearer ${(response.body as { access_token: string }).access_token}`,
+    };
+  };
+
+  const openPatients = (session: { Authorization: string }) =>
+    t.http().get(`/clinics/${clinic}/patients`).set(session);
+
+  const remove = (id: string) =>
+    t
+      .http()
+      .delete(`/clinics/${clinic}/professionals/${id}`)
+      .set(owner)
+      .expect(200);
+
+  it('cuts the access at once, and gives back the same profile to who returns', async () => {
+    const email = 'rafael.removido@example.test';
+    const { id, tempPassword } = await hire({ firstName: 'Rafael', email });
+    const session = await signIn(email, tempPassword);
+    await openPatients(session).expect(200);
+
+    await remove(id);
+    await openPatients(session).expect(403);
+    await openPatients(await signIn(email, tempPassword)).expect(403);
+
+    const again = await hire({ firstName: 'Rafael', email });
+    expect(again.id).toBe(id);
+    await openPatients(session).expect(200);
+  });
+
+  it('keeps the owner in the clinic when only the professional profile is removed', async () => {
+    const { id } = await hire({ firstName: 'Olga', userId: ownerId });
+    await remove(id);
+    await openPatients(owner).expect(200);
+  });
+
+  it('unlinks who had been removed before the fix', async () => {
+    const dataSource = t.app.get(DataSource);
+    const email = 'lia.antiga@example.test';
+    const { id, tempPassword } = await hire({ firstName: 'Lia', email });
+    const session = await signIn(email, tempPassword);
+    const active = await hire({
+      firstName: 'Ativa',
+      email: 'ativa@example.test',
+    });
+    const activeSession = await signIn(
+      'ativa@example.test',
+      active.tempPassword,
+    );
+    await dataSource.query(
+      `UPDATE professionals SET "isActive" = false WHERE id = $1`,
+      [id],
+    );
+    await openPatients(session).expect(200);
+
+    const queryRunner = dataSource.createQueryRunner();
+    await new UnlinkRemovedProfessionals1797694200000().up(queryRunner);
+    await queryRunner.release();
+
+    await openPatients(session).expect(403);
+    await openPatients(activeSession).expect(200);
+    await openPatients(owner).expect(200);
+  });
+});

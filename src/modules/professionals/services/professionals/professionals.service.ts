@@ -32,6 +32,7 @@ export class ProfessionalsService {
   async create(dto: CreateProfessionalDto, clinicId: string) {
     let userId: string | undefined;
     let tempPassword: string | undefined;
+    let formerProfile: Professional | null = null;
 
     const existingUser = await this.findExistingAccount(dto);
 
@@ -41,12 +42,13 @@ export class ProfessionalsService {
       const existingProfile = await this.professionalsRepository.findOne({
         where: { userId: existingUser.id, clinicId },
       });
-      if (existingProfile) {
+      if (existingProfile?.isActive) {
         throw new ConflictException(
           'Este usuário já é profissional nesta clínica',
         );
       }
 
+      formerProfile = existingProfile;
       userId = existingUser.id;
       await this.usersRepository.update(existingUser.id, {
         clinicId,
@@ -68,12 +70,15 @@ export class ProfessionalsService {
       userId = savedUser.id;
     }
 
-    const professional = this.professionalsRepository.create({
-      ...dto,
-      userId,
-      clinicId,
-      isActive: true,
-    });
+    // Someone who comes back gets the same profile, with the sessions and records already signed.
+    const professional = formerProfile
+      ? Object.assign(formerProfile, dto, { isActive: true })
+      : this.professionalsRepository.create({
+          ...dto,
+          userId,
+          clinicId,
+          isActive: true,
+        });
 
     const saved = await this.professionalsRepository.save(professional);
 
@@ -140,11 +145,25 @@ export class ProfessionalsService {
     return this.professionalsRepository.save(professional);
   }
 
+  /**
+   * Removes the professional from the team and takes the login out of the clinic, which cuts the
+   * access to patients and records at once, open sessions included (the guard reads the clinic
+   * from the database). The owner who also sees patients only loses the professional profile.
+   */
   async delete(id: string, clinicId: string) {
     const professional = await this.findById(id, clinicId);
-
     professional.isActive = false;
-    return this.professionalsRepository.save(professional);
+
+    return this.professionalsRepository.manager.transaction(async (manager) => {
+      if (professional.userId) {
+        await manager.update(
+          User,
+          { id: professional.userId, clinicId, role: UserRole.PROFESSIONAL },
+          { clinicId: null as unknown as string },
+        );
+      }
+      return manager.save(professional);
+    });
   }
 
   async findByUserId(userId: string, clinicId: string) {
