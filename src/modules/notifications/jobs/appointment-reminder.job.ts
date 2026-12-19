@@ -50,6 +50,7 @@ export class AppointmentReminderJob {
     job: Job<
       Omit<AppointmentReminderData, 'appointmentDate'> & {
         appointmentDate?: string;
+        sessions?: number;
       }
     >,
   ) {
@@ -61,6 +62,7 @@ export class AppointmentReminderJob {
     job: Job<
       Omit<AppointmentReminderData, 'appointmentDate'> & {
         appointmentDate?: string;
+        sessions?: number;
       }
     >,
   ) {
@@ -70,6 +72,7 @@ export class AppointmentReminderJob {
       patientEmail,
       appointmentDate,
       timeZone,
+      sessions,
     } = job.data;
     console.log(`[Job] ${LABELS[kind]} para ${patientEmail}...`);
 
@@ -88,6 +91,7 @@ export class AppointmentReminderJob {
             patientName,
             appointmentDate,
             timeZone,
+            sessions,
           );
 
     if (result.sent) {
@@ -109,6 +113,7 @@ export class AppointmentReminderJob {
     patientName: string,
     appointmentDate: string | undefined,
     timeZone: string | undefined,
+    sessions: number | undefined,
   ) {
     switch (kind) {
       case 'reminder':
@@ -126,7 +131,13 @@ export class AppointmentReminderJob {
           timeZone,
         );
       default:
-        return this.emailService.sendAppointmentCancellation(to, patientName);
+        return this.emailService.sendAppointmentCancellation(
+          to,
+          patientName,
+          appointmentDate ? new Date(appointmentDate) : undefined,
+          timeZone,
+          sessions,
+        );
     }
   }
 }
