@@ -187,10 +187,22 @@ describe('Clinic isolation (e2e)', () => {
   it("cannot pull another clinic's owner in by e-mail", async () => {
     await t
       .http()
+      .post(`/clinics/${a.clinic}/professionals`)
+      .set(auth(ownerA.token))
+      .send({
+        firstName: 'Bruno',
+        lastName: 'B',
+        specialty: 'Pilates',
+        email: ownerB.email.toUpperCase(),
+      })
+      .expect(409);
+    // As a patient he is welcome: that has nothing to do with his login.
+    await t
+      .http()
       .post(`/clinics/${a.clinic}/patients`)
       .set(auth(ownerA.token))
       .send({ firstName: 'Bruno', email: ownerB.email })
-      .expect(409);
+      .expect(201);
 
     // Bruno is still the owner of clinic B.
     await t

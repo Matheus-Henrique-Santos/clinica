@@ -6,14 +6,12 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import * as bcrypt from 'bcrypt';
-import { randomBytes } from 'crypto';
+import { EntityManager, Repository } from 'typeorm';
 import { Professional } from '../../entities/professional.entity';
 import { User, UserRole } from '../../../auth/entities/user.entity';
 import { CreateProfessionalDto } from '../../dto/create-professional.dto';
 import { UpdateProfessionalDto } from '../../dto/update-professional.dto';
-import { assertAccountLinkable } from '../../../../shared/tenancy/account-linking';
+import { StaffAccounts } from '../../../../shared/tenancy/staff-accounts.service';
 import {
   Page,
   PageQuery,
@@ -25,83 +23,82 @@ export class ProfessionalsService {
   constructor(
     @InjectRepository(Professional)
     private professionalsRepository: Repository<Professional>,
-    @InjectRepository(User)
-    private usersRepository: Repository<User>,
+    private accounts: StaffAccounts,
   ) {}
 
   async create(dto: CreateProfessionalDto, clinicId: string) {
-    let userId: string | undefined;
-    let tempPassword: string | undefined;
-    let formerProfile: Professional | null = null;
-
-    const existingUser = await this.findExistingAccount(dto);
-
-    if (existingUser) {
-      assertAccountLinkable(existingUser, clinicId);
-
-      const existingProfile = await this.professionalsRepository.findOne({
-        where: { userId: existingUser.id, clinicId },
-      });
-      if (existingProfile?.isActive) {
+    return this.professionalsRepository.manager.transaction(async (manager) => {
+      const account = await this.findExistingAccount(manager, dto);
+      const formerProfile = account
+        ? await manager.findOne(Professional, {
+            where: { userId: account.id, clinicId },
+          })
+        : null;
+      if (formerProfile?.isActive && account?.clinicId === clinicId) {
         throw new ConflictException(
           'Este usuário já é profissional nesta clínica',
         );
       }
 
-      formerProfile = existingProfile;
-      userId = existingUser.id;
-      await this.usersRepository.update(existingUser.id, {
+      const { user, tempPassword } = await this.accounts.join(
+        manager,
         clinicId,
-        ...(existingUser.role === UserRole.PATIENT
-          ? { role: UserRole.PROFESSIONAL }
-          : {}),
-      });
-    } else if (dto.email) {
-      tempPassword = randomBytes(6).toString('hex');
-      const newUser = this.usersRepository.create({
-        email: dto.email,
-        password: await bcrypt.hash(tempPassword, 10),
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        role: UserRole.PROFESSIONAL,
-        clinicId,
-      });
-      const savedUser = await this.usersRepository.save(newUser);
-      userId = savedUser.id;
-    }
+        UserRole.PROFESSIONAL,
+        // Without an account to link, the DTO guarantees the e-mail.
+        { ...dto, email: dto.email ?? '' },
+        account,
+      );
 
-    // Someone who comes back gets the same profile, with the sessions and records already signed.
-    const professional = formerProfile
-      ? Object.assign(formerProfile, dto, { isActive: true })
-      : this.professionalsRepository.create({
-          ...dto,
-          userId,
-          clinicId,
-          isActive: true,
-        });
+      // Someone who comes back gets the same profile, with the sessions and records already signed.
+      const professional = formerProfile
+        ? Object.assign(formerProfile, dto, { isActive: true })
+        : manager.create(Professional, {
+            ...dto,
+            userId: user.id,
+            clinicId,
+            isActive: true,
+          });
+      const saved = await manager.save(professional);
 
-    const saved = await this.professionalsRepository.save(professional);
-
-    return { ...saved, tempPassword };
+      return { ...saved, tempPassword };
+    });
   }
 
   /** Resolves the login referenced by `userId` (must exist) or by e-mail. */
   private async findExistingAccount(
+    manager: EntityManager,
     dto: CreateProfessionalDto,
   ): Promise<User | null> {
-    if (dto.userId) {
-      const user = await this.usersRepository.findOne({
-        where: { id: dto.userId },
-      });
-      if (!user) {
-        throw new UnprocessableEntityException('Usuário não encontrado');
-      }
-      return user;
+    if (!dto.userId) {
+      return this.accounts.findByEmail(manager, dto.email ?? '');
     }
+    const user = await manager.findOne(User, { where: { id: dto.userId } });
+    if (!user) {
+      throw new UnprocessableEntityException('Usuário não encontrado');
+    }
+    return user;
+  }
 
-    return dto.email
-      ? this.usersRepository.findOne({ where: { email: dto.email } })
-      : null;
+  /** The owner's own login is not touched: they know their password. */
+  async resetPassword(id: string, clinicId: string) {
+    const professional = await this.findById(id, clinicId);
+    const tempPassword =
+      professional.isActive && professional.userId
+        ? await this.accounts.resetPassword(
+            this.professionalsRepository.manager,
+            {
+              id: professional.userId,
+              clinicId,
+              role: UserRole.PROFESSIONAL,
+            },
+          )
+        : null;
+    if (!tempPassword) {
+      throw new ConflictException(
+        'Este profissional não tem um acesso próprio para gerar senha',
+      );
+    }
+    return { tempPassword };
   }
 
   /** Active professionals, newest first, one page at a time. */
@@ -156,11 +153,11 @@ export class ProfessionalsService {
 
     return this.professionalsRepository.manager.transaction(async (manager) => {
       if (professional.userId) {
-        await manager.update(
-          User,
-          { id: professional.userId, clinicId, role: UserRole.PROFESSIONAL },
-          { clinicId: null as unknown as string },
-        );
+        await this.accounts.leave(manager, {
+          id: professional.userId,
+          clinicId,
+          role: UserRole.PROFESSIONAL,
+        });
       }
       return manager.save(professional);
     });

@@ -34,6 +34,10 @@ export class User {
   @Column()
   password: string;
 
+  /** Sessions opened before this moment no longer count. */
+  @Column({ type: 'timestamptz', nullable: true })
+  passwordChangedAt: Date | null;
+
   @Column()
   firstName: string;
 

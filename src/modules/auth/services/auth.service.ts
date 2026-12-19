@@ -12,6 +12,7 @@ import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
 import type { JwtPayload } from '../../../shared/types/authenticated-user';
 import { Clinic } from '../../clinics/entities/clinic.entity';
+import { StaffAccounts } from '../../../shared/tenancy/staff-accounts.service';
 import { DEFAULT_TIME_ZONE } from '../../../shared/time/local-format';
 
 const INVALID_CREDENTIALS = 'Usuário/e-mail ou senha inválidos';
@@ -22,21 +23,20 @@ export class AuthService {
     @InjectRepository(User)
     private usersRepository: Repository<User>,
     private jwtService: JwtService,
+    private accounts: StaffAccounts,
   ) {}
 
   async register(dto: RegisterDto) {
-    const existingUser = await this.usersRepository.findOne({
-      where: { email: dto.email },
-    });
-
-    if (existingUser) {
-      throw new ConflictException('User with this email already exists');
+    const email = dto.email.trim().toLowerCase();
+    if (await this.findByLogin(email)) {
+      throw new ConflictException('Já existe uma conta com este e-mail');
     }
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
     const user = this.usersRepository.create({
       ...dto,
+      email,
       password: hashedPassword,
       role: UserRole.PATIENT,
     });
@@ -46,7 +46,7 @@ export class AuthService {
     const result = withoutPassword(user);
     return {
       user: result,
-      access_token: this.generateAccessToken(result),
+      access_token: this.generateAccessToken(user),
     };
   }
 
@@ -64,34 +64,34 @@ export class AuthService {
     }
 
     if (!user.isActive) {
-      throw new UnauthorizedException('User account is disabled');
+      throw new UnauthorizedException('Esta conta está desativada');
     }
 
     const result = withoutPassword(user);
     return {
       user: result,
-      access_token: this.generateAccessToken(result),
+      access_token: this.generateAccessToken(user),
       // The screens need the clinic's clock before the first date they show.
       timeZone: await this.timeZoneOf(user.clinicId),
     };
   }
 
-  async validateUser(id: string): Promise<User> {
+  /** A token opened with a previous password is refused. */
+  async validateUser(id: string, passwordChangedAt?: number): Promise<User> {
     const user = await this.usersRepository.findOne({
       where: { id },
     });
 
     if (!user || !user.isActive) {
-      throw new UnauthorizedException('User not found or inactive');
+      throw new UnauthorizedException('Sessão inválida. Entre novamente.');
+    }
+    if (user.passwordChangedAt?.getTime() !== passwordChangedAt) {
+      throw new UnauthorizedException('Sua senha mudou. Entre novamente.');
     }
 
     return user;
   }
 
-  /**
-   * An "@" means e-mail (exact, as before); anything else is a username,
-   * matched without case.
-   */
   /** The clinic's zone; São Paulo for someone not yet in a clinic. */
   async timeZoneOf(clinicId: string | null): Promise<string> {
     if (!clinicId) return DEFAULT_TIME_ZONE;
@@ -102,10 +102,11 @@ export class AuthService {
     return clinic?.timeZone ?? DEFAULT_TIME_ZONE;
   }
 
+  /** An "@" means e-mail; anything else is a username. Case never matters. */
   private findByLogin(login: string): Promise<User | null> {
     if (login === '') return Promise.resolve(null);
     if (login.includes('@')) {
-      return this.usersRepository.findOne({ where: { email: login } });
+      return this.accounts.findByEmail(this.usersRepository.manager, login);
     }
     return this.usersRepository
       .createQueryBuilder('user')
@@ -113,18 +114,23 @@ export class AuthService {
       .getOne();
   }
 
-  private generateAccessToken(user: Omit<User, 'password'>): string {
+  private generateAccessToken(user: User): string {
     const payload: JwtPayload = {
       email: user.email,
       sub: user.id,
       role: user.role,
       clinicId: user.clinicId,
+      ...(user.passwordChangedAt && {
+        passwordChangedAt: user.passwordChangedAt.getTime(),
+      }),
     };
     return this.jwtService.sign(payload);
   }
 }
 
-function withoutPassword(user: User): Omit<User, 'password'> {
-  const { password: _password, ...rest } = user;
+type PublicUser = Omit<User, 'password' | 'passwordChangedAt'>;
+
+function withoutPassword(user: User): PublicUser {
+  const { password: _password, passwordChangedAt: _changed, ...rest } = user;
   return rest;
 }

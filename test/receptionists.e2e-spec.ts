@@ -145,16 +145,83 @@ describe('Reception logins (e2e)', () => {
     await get('/patients', session).expect(403);
     await t.http().delete(`${base}/${id}`).set(owner).expect(404);
 
-    // Same account, so the password the person already has keeps working.
     const again = await hire(email);
-    expect(again).toMatchObject({ id });
-    expect(again.tempPassword).toBeUndefined();
-    await get('/patients', session).expect(200);
+    expect(again.id).toBe(id);
+    expect(again.tempPassword).not.toBe(tempPassword);
+    await get('/patients', session).expect(401);
+    await get('/patients', await signIn(email, again.tempPassword)).expect(200);
+  });
 
-    // Nor does the old job get in the way of a new one.
-    await t.http().delete(`${base}/${id}`).set(owner).expect(204);
-    await hireProfessional(email);
+  it('becomes a professional with the same login and all the access of one', async () => {
+    const email = 'promovida@example.test';
+    const { id, tempPassword } = await hire(email);
+    const session = await signIn(email, tempPassword);
+    await get(`/patients/${patient}/record`, session).expect(403);
+
+    const promoted = await hireProfessional(email);
+    expect(promoted.tempPassword).toBeUndefined();
     await get(`/patients/${patient}/record`, session).expect(200);
+    await t.http().delete(`${base}/${id}`).set(owner).expect(404);
+
+    await t
+      .http()
+      .delete(`/clinics/${clinic}/professionals/${promoted.id}`)
+      .set(owner)
+      .expect(200);
+    await get('/patients', session).expect(403);
+  });
+
+  it('a password one clinic handed out is worth nothing in the next', async () => {
+    const victim = await signUp(t, 'Vitor');
+    const { id, tempPassword } = await hire(victim.email);
+    // Whoever signed up with this e-mail before is out from now on.
+    await get('/patients', {
+      Authorization: `Bearer ${victim.token}`,
+    }).expect(401);
+    await t.http().delete(`${base}/${id}`).set(owner).expect(204);
+
+    const next = await openClinic('Proxima');
+    const hired = await t
+      .http()
+      .post(`/clinics/${next.id}/professionals`)
+      .set(next.auth)
+      .send({
+        firstName: 'Vitor',
+        lastName: 'Fisio',
+        specialty: 'Pilates',
+        email: victim.email,
+      })
+      .expect(201);
+    await t
+      .http()
+      .post('/auth/login')
+      .send({ login: victim.email, password: tempPassword })
+      .expect(401);
+    const own = await signIn(
+      victim.email,
+      (hired.body as Created).tempPassword,
+    );
+    await t.http().get(`/clinics/${next.id}/patients`).set(own).expect(200);
+  });
+
+  it('treats the e-mail the same in any case, also at the same time', async () => {
+    const results = await Promise.all(
+      ['Caixa@Example.test', 'caixa@example.test', 'CAIXA@example.TEST'].map(
+        (email) =>
+          t
+            .http()
+            .post(base)
+            .set(owner)
+            .send({ firstName: 'Caio', lastName: 'Balcão', email }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    const { tempPassword } = results.find((r) => r.status === 201)!
+      .body as Created;
+    await get(
+      '/patients',
+      await signIn('CaIxA@example.test', tempPassword),
+    ).expect(200);
   });
 
   it('never demotes the owner or a professional', async () => {

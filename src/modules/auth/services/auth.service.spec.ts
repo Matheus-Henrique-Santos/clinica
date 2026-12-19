@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 import { User, UserRole } from '../entities/user.entity';
+import { StaffAccounts } from '../../../shared/tenancy/staff-accounts.service';
 import {
   asRepository,
   createRepositoryMock,
@@ -13,6 +14,7 @@ describe('AuthService', () => {
   let users: RepositoryMock<User>;
   let jwt: { sign: jest.Mock };
   let service: AuthService;
+  const findByEmail = jest.fn();
 
   const registration = {
     email: 'ana@example.com',
@@ -22,6 +24,7 @@ describe('AuthService', () => {
   };
 
   beforeEach(() => {
+    findByEmail.mockReset().mockResolvedValue(null);
     users = createRepositoryMock<User>();
     Object.assign(users, {
       manager: {
@@ -32,6 +35,7 @@ describe('AuthService', () => {
     service = new AuthService(
       asRepository(users),
       jwt as unknown as JwtService,
+      { findByEmail } as unknown as StaffAccounts,
     );
   });
 
@@ -59,7 +63,7 @@ describe('AuthService', () => {
     });
 
     it('rejects an e-mail that is already registered', async () => {
-      users.findOne.mockResolvedValue({ id: 'existing' });
+      findByEmail.mockResolvedValue({ id: 'existing' });
 
       await expect(service.register(registration)).rejects.toBeInstanceOf(
         ConflictException,
@@ -83,7 +87,7 @@ describe('AuthService', () => {
       }) as User;
 
     it('signs a token carrying the user id, role and clinic', async () => {
-      users.findOne.mockResolvedValue(await storedUser());
+      findByEmail.mockResolvedValue(await storedUser());
 
       const result = await service.login({
         email: registration.email,
@@ -104,7 +108,7 @@ describe('AuthService', () => {
       ['unknown e-mail', null],
       ['wrong password', 'other-password'],
     ])('answers 401 with the same message for %s', async (_case, password) => {
-      users.findOne.mockResolvedValue(password ? await storedUser() : null);
+      findByEmail.mockResolvedValue(password ? await storedUser() : null);
 
       await expect(
         service.login({
@@ -117,7 +121,7 @@ describe('AuthService', () => {
     });
 
     it('refuses disabled accounts', async () => {
-      users.findOne.mockResolvedValue(await storedUser({ isActive: false }));
+      findByEmail.mockResolvedValue(await storedUser({ isActive: false }));
 
       await expect(
         service.login({
@@ -126,6 +130,37 @@ describe('AuthService', () => {
         }),
       ).rejects.toBeInstanceOf(UnauthorizedException);
       expect(jwt.sign).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('validateUser', () => {
+    const changedAt = new Date('2027-01-10T12:00:00.500Z');
+
+    it('refuses tokens opened with a previous password', async () => {
+      users.findOne.mockResolvedValue({
+        id: 'user-1',
+        isActive: true,
+        passwordChangedAt: changedAt,
+      });
+      for (const older of [undefined, changedAt.getTime() - 1]) {
+        await expect(service.validateUser('user-1', older)).rejects.toThrow(
+          'Sua senha mudou',
+        );
+      }
+      await expect(
+        service.validateUser('user-1', changedAt.getTime()),
+      ).resolves.toMatchObject({ id: 'user-1' });
+    });
+
+    it('accepts the token of who never had the password changed', async () => {
+      users.findOne.mockResolvedValue({
+        id: 'user-1',
+        isActive: true,
+        passwordChangedAt: null,
+      });
+      await expect(service.validateUser('user-1')).resolves.toMatchObject({
+        id: 'user-1',
+      });
     });
   });
 });

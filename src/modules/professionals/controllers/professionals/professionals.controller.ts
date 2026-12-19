@@ -6,12 +6,15 @@ import {
   Get,
   Put,
   Delete,
+  HttpCode,
+  ParseUUIDPipe,
   Body,
   Param,
   Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { TempPasswordDto } from '../../../../shared/tenancy/temp-password.dto';
 import { ProfessionalsService } from '../../services/professionals/professionals.service';
 import { CreateProfessionalDto } from '../../dto/create-professional.dto';
 import { UpdateProfessionalDto } from '../../dto/update-professional.dto';
@@ -80,6 +83,17 @@ export class ProfessionalsController {
     @Body() dto: UpdateProfessionalDto,
   ) {
     return this.professionalsService.update(id, dto, clinicId);
+  }
+
+  /** A new password for who lost theirs; the old one and open sessions stop working. */
+  @Post(':id/password')
+  @HttpCode(200)
+  @Roles(UserRole.CLINIC_OWNER)
+  resetPassword(
+    @Param('clinicId') clinicId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<TempPasswordDto> {
+    return this.professionalsService.resetPassword(id, clinicId);
   }
 
   @Delete(':id')

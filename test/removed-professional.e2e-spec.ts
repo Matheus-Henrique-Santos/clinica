@@ -69,7 +69,52 @@ describe('Removing a professional (e2e)', () => {
 
     const again = await hire({ firstName: 'Rafael', email });
     expect(again.id).toBe(id);
-    await openPatients(session).expect(200);
+    // Coming back takes a new password: the old one and its sessions are gone.
+    expect(again.tempPassword).not.toBe(tempPassword);
+    await openPatients(session).expect(401);
+    await openPatients(await signIn(email, again.tempPassword)).expect(200);
+  });
+
+  it('does not get the access back by being registered as a patient', async () => {
+    const email = 'pablo.paciente@example.test';
+    const { id, tempPassword } = await hire({ firstName: 'Pablo', email });
+    const session = await signIn(email, tempPassword);
+    await remove(id);
+    await t
+      .http()
+      .post(`/clinics/${clinic}/patients`)
+      .set(owner)
+      .send({ firstName: 'Pablo', email })
+      .expect(201);
+    await openPatients(session).expect(403);
+  });
+
+  it('gets a new password from the owner, who cannot lose their own that way', async () => {
+    const email = 'sonia.senha@example.test';
+    const { id, tempPassword } = await hire({ firstName: 'Sônia', email });
+    const session = await signIn(email, tempPassword);
+    const renew = (who: string, auth = owner) =>
+      t
+        .http()
+        .post(`/clinics/${clinic}/professionals/${who}/password`)
+        .set(auth);
+    await renew(id, session).expect(403);
+    const { tempPassword: renewed } = (await renew(id).expect(200)).body as {
+      tempPassword: string;
+    };
+    await t
+      .http()
+      .post('/auth/login')
+      .send({ login: email, password: tempPassword })
+      .expect(401);
+    await openPatients(await signIn(email, renewed)).expect(200);
+
+    const self = await hire({ firstName: 'Olga', userId: ownerId });
+    expect(self.tempPassword).toBeUndefined();
+    await renew(self.id).expect(409);
+    await remove(self.id);
+    await remove(id);
+    await renew(id).expect(409);
   });
 
   it('keeps the owner in the clinic when only the professional profile is removed', async () => {

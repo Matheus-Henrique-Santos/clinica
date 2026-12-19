@@ -7,11 +7,6 @@ export class ReceptionistDto {
 }
 
 export class NewReceptionistDto extends ReceptionistDto {
-  /** Shown only in this answer; absent when an existing account was linked. */
+  /** Shown only in this answer; also new for an account that already existed. */
   tempPassword?: string;
-}
-
-export class ReceptionistPasswordDto {
-  /** Shown only in this answer. The previous password stops working. */
-  tempPassword: string;
 }

@@ -1,0 +1,151 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'node:crypto';
+import { EntityManager, IsNull, QueryFailedError } from 'typeorm';
+import { User, UserRole } from '../../modules/auth/entities/user.entity';
+import { assertAccountLinkable } from './account-linking';
+
+const UNIQUE_VIOLATION = '23505';
+
+export interface StaffMember {
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+export interface JoinedAccount {
+  user: User;
+  /** Absent when the person was already part of this clinic's staff. */
+  tempPassword?: string;
+}
+
+/**
+ * What happens to a login when someone joins or leaves the staff of a clinic.
+ *
+ * Nobody confirms an e-mail when signing up, so an account found by e-mail may
+ * have been opened by someone else, or still have a password that a former
+ * clinic handed out. Whoever joins therefore always gets a new password, given
+ * in person by the owner, and every session open until then stops working.
+ */
+@Injectable()
+export class StaffAccounts {
+  /** By e-mail, whatever the case; the exact spelling first if two exist. */
+  findByEmail(manager: EntityManager, email: string): Promise<User | null> {
+    return manager
+      .createQueryBuilder(User, 'user')
+      .where('lower(user.email) = lower(:email)', { email: email.trim() })
+      .orderBy('CASE WHEN user.email = :email THEN 0 ELSE 1 END')
+      .limit(1)
+      .getOne();
+  }
+
+  async join(
+    manager: EntityManager,
+    clinicId: string,
+    role: UserRole.PROFESSIONAL | UserRole.RECEPTIONIST,
+    member: StaffMember,
+    account: User | null,
+  ): Promise<JoinedAccount> {
+    if (!account) return this.create(manager, clinicId, role, member);
+    assertAccountLinkable(account, clinicId);
+
+    if (account.clinicId && account.role !== UserRole.PATIENT) {
+      // Already in the team: keeps the password. The owner stays the owner.
+      if (account.role !== UserRole.CLINIC_OWNER && account.role !== role) {
+        await manager.update(User, { id: account.id, clinicId }, { role });
+      }
+      return { user: account };
+    }
+
+    const { tempPassword, changes } = await newPassword();
+    const { affected } = await manager.update(
+      User,
+      // Still where it was read: another clinic may have hired meanwhile.
+      { id: account.id, clinicId: account.clinicId ?? IsNull() },
+      { ...changes, clinicId, role },
+    );
+    if (!affected) {
+      throw new ConflictException(
+        'Este e-mail já pertence a uma conta vinculada a outra clínica',
+      );
+    }
+    return { user: account, tempPassword };
+  }
+
+  /** There is no "forgot my password": the owner hands out a new one. */
+  async resetPassword(
+    manager: EntityManager,
+    where: {
+      id: string;
+      clinicId: string;
+      role: UserRole.PROFESSIONAL | UserRole.RECEPTIONIST;
+    },
+  ): Promise<string | null> {
+    const { tempPassword, changes } = await newPassword();
+    const { affected } = await manager.update(User, where, changes);
+    return affected ? tempPassword : null;
+  }
+
+  /**
+   * Cuts the access at once, open sessions included: the guards read role and
+   * clinic from the database. The role goes back to the one of who just signed
+   * up, so that no later link brings the old permissions back with it.
+   */
+  async leave(
+    manager: EntityManager,
+    where: {
+      id: string;
+      clinicId: string;
+      role: UserRole.PROFESSIONAL | UserRole.RECEPTIONIST;
+    },
+  ): Promise<boolean> {
+    const { affected } = await manager.update(User, where, {
+      clinicId: null as unknown as string,
+      role: UserRole.PATIENT,
+    });
+    return !!affected;
+  }
+
+  private async create(
+    manager: EntityManager,
+    clinicId: string,
+    role: UserRole,
+    { firstName, lastName, email }: StaffMember,
+  ): Promise<JoinedAccount> {
+    const { tempPassword, changes } = await newPassword();
+    try {
+      const user = await manager.save(
+        manager.create(User, {
+          ...changes,
+          email: email.trim().toLowerCase(),
+          firstName,
+          lastName,
+          role,
+          clinicId,
+        }),
+      );
+      return { user, tempPassword };
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === UNIQUE_VIOLATION
+      ) {
+        throw new ConflictException(
+          'Este e-mail acabou de ser cadastrado. Confira a lista.',
+        );
+      }
+      throw error;
+    }
+  }
+}
+
+async function newPassword() {
+  const tempPassword = randomBytes(6).toString('hex');
+  return {
+    tempPassword,
+    changes: {
+      password: await bcrypt.hash(tempPassword, 10),
+      passwordChangedAt: new Date(),
+    },
+  };
+}
