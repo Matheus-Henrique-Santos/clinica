@@ -50,7 +50,7 @@ describe('design tokens', () => {
     ['dark', /\.dark\s*\{([^}]*)\}/],
   ])('%s theme body and muted text meet WCAG AA on the surface', (_theme, block) => {
     const body = css.match(block)?.[1] ?? '';
-    const value = (name: string) => body.match(new RegExp(`--zf-${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1] ?? '';
+    const value = (name: string) => body.match(new RegExp(`--ca-${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1] ?? '';
     for (const text of ['fg', 'fg-muted', 'fg-subtle']) {
       expect(contrast(value(text), value('surface'))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(value(text), value('canvas'))).toBeGreaterThanOrEqual(4.5);

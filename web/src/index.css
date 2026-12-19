@@ -72,13 +72,13 @@
   --color-danger-900: #7f1d1d;
   --color-danger-950: #450a0a;
 
-  --color-surface: var(--zf-surface);
-  --color-surface-muted: var(--zf-surface-muted);
-  --color-canvas: var(--zf-canvas);
-  --color-line: var(--zf-line);
-  --color-fg: var(--zf-fg);
-  --color-fg-muted: var(--zf-fg-muted);
-  --color-fg-subtle: var(--zf-fg-subtle);
+  --color-surface: var(--ca-surface);
+  --color-surface-muted: var(--ca-surface-muted);
+  --color-canvas: var(--ca-canvas);
+  --color-line: var(--ca-line);
+  --color-fg: var(--ca-fg);
+  --color-fg-muted: var(--ca-fg-muted);
+  --color-fg-subtle: var(--ca-fg-subtle);
 
   --radius-control: 0.75rem;
   --radius-card: 1rem;
@@ -87,20 +87,20 @@
   --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px -4px rgb(15 23 42 / 0.08);
   --shadow-overlay: 0 24px 48px -12px rgb(15 23 42 / 0.28);
 
-  --animate-fade-in: zf-fade-in 150ms ease-out;
-  --animate-pop-in: zf-pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
-  --animate-slide-in-right: zf-slide-in-right 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-fade-in: ca-fade-in 150ms ease-out;
+  --animate-pop-in: ca-pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-slide-in-right: ca-slide-in-right 220ms cubic-bezier(0.16, 1, 0.3, 1);
 
-  @keyframes zf-fade-in {
+  @keyframes ca-fade-in {
     from { opacity: 0; }
     to { opacity: 1; }
   }
-  @keyframes zf-pop-in {
+  @keyframes ca-pop-in {
     /* Only opacity/scale: positioning uses the `translate` property set by -translate-*-1/2. */
     from { opacity: 0; scale: 0.97; }
     to { opacity: 1; scale: 1; }
   }
-  @keyframes zf-slide-in-right {
+  @keyframes ca-slide-in-right {
     from { transform: translateX(100%); }
     to { transform: translateX(0); }
   }
@@ -108,24 +108,24 @@
 
 @layer base {
   :root {
-    --zf-canvas: #f6f8fa;
-    --zf-surface: #ffffff;
-    --zf-surface-muted: #f1f5f9;
-    --zf-line: #e2e8f0;
-    --zf-fg: #0f172a;
-    --zf-fg-muted: #475569;
-    --zf-fg-subtle: #5f6e84;
+    --ca-canvas: #f6f8fa;
+    --ca-surface: #ffffff;
+    --ca-surface-muted: #f1f5f9;
+    --ca-line: #e2e8f0;
+    --ca-fg: #0f172a;
+    --ca-fg-muted: #475569;
+    --ca-fg-subtle: #5f6e84;
     color-scheme: light;
   }
 
   .dark {
-    --zf-canvas: #0b1120;
-    --zf-surface: #111827;
-    --zf-surface-muted: #1e293b;
-    --zf-line: #273449;
-    --zf-fg: #f1f5f9;
-    --zf-fg-muted: #cbd5e1;
-    --zf-fg-subtle: #94a3b8;
+    --ca-canvas: #0b1120;
+    --ca-surface: #111827;
+    --ca-surface-muted: #1e293b;
+    --ca-line: #273449;
+    --ca-fg: #f1f5f9;
+    --ca-fg-muted: #cbd5e1;
+    --ca-fg-subtle: #94a3b8;
     color-scheme: dark;
   }
 
@@ -148,60 +148,60 @@
 }
 
 /*
- * FullCalendar themed with the design tokens. Scoped to .zf-calendar so the
+ * FullCalendar themed with the design tokens. Scoped to .ca-calendar so the
  * extra specificity wins over the styles the library injects at runtime.
  */
-.zf-calendar .fc {
-  --fc-border-color: var(--zf-line);
-  --fc-page-bg-color: var(--zf-surface);
-  --fc-neutral-bg-color: var(--zf-surface-muted);
-  --fc-list-event-hover-bg-color: var(--zf-surface-muted);
+.ca-calendar .fc {
+  --fc-border-color: var(--ca-line);
+  --fc-page-bg-color: var(--ca-surface);
+  --fc-neutral-bg-color: var(--ca-surface-muted);
+  --fc-list-event-hover-bg-color: var(--ca-surface-muted);
   --fc-today-bg-color: color-mix(in srgb, var(--color-primary-500) 7%, transparent);
   --fc-now-indicator-color: var(--color-accent-500);
   --fc-highlight-color: color-mix(in srgb, var(--color-primary-500) 18%, transparent);
-  --fc-non-business-color: color-mix(in srgb, var(--zf-fg-subtle) 9%, transparent);
+  --fc-non-business-color: color-mix(in srgb, var(--ca-fg-subtle) 9%, transparent);
   --fc-bg-event-opacity: 1;
   --fc-event-border-color: transparent;
   font-size: 0.8125rem;
-  color: var(--zf-fg);
+  color: var(--ca-fg);
 }
 
-.zf-calendar .fc .fc-scrollgrid {
+.ca-calendar .fc .fc-scrollgrid {
   border-radius: var(--radius-card);
   overflow: hidden;
 }
 
-.zf-calendar .fc .fc-col-header-cell-cushion,
-.zf-calendar .fc .fc-daygrid-day-number,
-.zf-calendar .fc .fc-list-day-text,
-.zf-calendar .fc .fc-list-day-side-text {
-  color: var(--zf-fg-muted);
+.ca-calendar .fc .fc-col-header-cell-cushion,
+.ca-calendar .fc .fc-daygrid-day-number,
+.ca-calendar .fc .fc-list-day-text,
+.ca-calendar .fc .fc-list-day-side-text {
+  color: var(--ca-fg-muted);
   font-weight: 600;
   text-decoration: none;
   text-transform: capitalize;
 }
 
-.zf-calendar .fc .fc-col-header-cell {
-  background: var(--zf-surface-muted);
+.ca-calendar .fc .fc-col-header-cell {
+  background: var(--ca-surface-muted);
   padding-block: 0.375rem;
 }
 
-.zf-calendar .fc .fc-timegrid-slot-label-cushion,
-.zf-calendar .fc .fc-timegrid-axis-cushion {
-  color: var(--zf-fg-subtle);
+.ca-calendar .fc .fc-timegrid-slot-label-cushion,
+.ca-calendar .fc .fc-timegrid-axis-cushion {
+  color: var(--ca-fg-subtle);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
-.zf-calendar .fc .fc-timegrid-slot {
+.ca-calendar .fc .fc-timegrid-slot {
   height: 2.25rem;
 }
 
-.zf-calendar .fc .fc-timegrid-slot-minor {
+.ca-calendar .fc .fc-timegrid-slot-minor {
   border-top-style: dotted;
 }
 
-.zf-calendar .fc .fc-day-today .fc-daygrid-day-number {
+.ca-calendar .fc .fc-day-today .fc-daygrid-day-number {
   display: inline-flex;
   min-width: 1.75rem;
   justify-content: center;
@@ -211,7 +211,7 @@
 }
 
 /* Appointments: professional color, rounded, readable white text. */
-.zf-calendar .fc .zf-event {
+.ca-calendar .fc .ca-event {
   border-radius: 0.625rem;
   padding: 0.125rem 0.375rem;
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
@@ -219,16 +219,16 @@
   transition: filter 120ms ease;
 }
 
-.zf-calendar .fc .zf-event:hover {
+.ca-calendar .fc .ca-event:hover {
   filter: brightness(1.08);
 }
 
-.zf-calendar .fc .fc-event-main {
+.ca-calendar .fc .fc-event-main {
   color: #fff;
 }
 
 /* Pending: still to be confirmed, shown with a dashed outline. */
-.zf-calendar .fc .zf-event--pending {
+.ca-calendar .fc .ca-event--pending {
   outline: 2px dashed rgb(255 255 255 / 0.7);
   outline-offset: -3px;
 }
@@ -237,80 +237,80 @@
  * Over (completed, missed or cancelled): a light tint of the professional's colour with the
  * page's text colour. Fading the whole block (opacity) left white text at 2:1 contrast.
  */
-.zf-calendar .fc .zf-event--completed,
-.zf-calendar .fc .zf-event--no_show,
-.zf-calendar .fc .zf-event--no_show_without_warning,
-.zf-calendar .fc .zf-event--cancelled {
-  --zf-tint: color-mix(in srgb, var(--zf-surface) 82%, transparent);
-  background-image: linear-gradient(var(--zf-tint), var(--zf-tint));
+.ca-calendar .fc .ca-event--completed,
+.ca-calendar .fc .ca-event--no_show,
+.ca-calendar .fc .ca-event--no_show_without_warning,
+.ca-calendar .fc .ca-event--cancelled {
+  --ca-tint: color-mix(in srgb, var(--ca-surface) 82%, transparent);
+  background-image: linear-gradient(var(--ca-tint), var(--ca-tint));
   box-shadow: none;
 }
 
-.zf-calendar .fc .zf-event--no_show,
-.zf-calendar .fc .zf-event--no_show_without_warning,
-.zf-calendar .fc .zf-event--cancelled {
+.ca-calendar .fc .ca-event--no_show,
+.ca-calendar .fc .ca-event--no_show_without_warning,
+.ca-calendar .fc .ca-event--cancelled {
   background-image:
-    repeating-linear-gradient(135deg, color-mix(in srgb, var(--zf-fg) 7%, transparent) 0 6px, transparent 6px 12px),
-    linear-gradient(var(--zf-tint), var(--zf-tint));
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--ca-fg) 7%, transparent) 0 6px, transparent 6px 12px),
+    linear-gradient(var(--ca-tint), var(--ca-tint));
 }
 
-.zf-calendar .fc .zf-event--completed .fc-event-main,
-.zf-calendar .fc .zf-event--no_show .fc-event-main,
-.zf-calendar .fc .zf-event--no_show_without_warning .fc-event-main,
-.zf-calendar .fc .zf-event--cancelled .fc-event-main {
-  color: var(--zf-fg);
+.ca-calendar .fc .ca-event--completed .fc-event-main,
+.ca-calendar .fc .ca-event--no_show .fc-event-main,
+.ca-calendar .fc .ca-event--no_show_without_warning .fc-event-main,
+.ca-calendar .fc .ca-event--cancelled .fc-event-main {
+  color: var(--ca-fg);
 }
 
-.zf-calendar .fc .zf-event--cancelled .zf-event__title,
-.zf-calendar .fc .zf-event--no_show .zf-event__title,
-.zf-calendar .fc .zf-event--no_show_without_warning .zf-event__title {
+.ca-calendar .fc .ca-event--cancelled .ca-event__title,
+.ca-calendar .fc .ca-event--no_show .ca-event__title,
+.ca-calendar .fc .ca-event--no_show_without_warning .ca-event__title {
   text-decoration: line-through;
 }
 
-.zf-calendar .fc .fc-list-event .fc-event-main,
-.zf-calendar .fc .fc-daygrid-dot-event .fc-event-main {
+.ca-calendar .fc .fc-list-event .fc-event-main,
+.ca-calendar .fc .fc-daygrid-dot-event .fc-event-main {
   color: inherit;
 }
 
-.zf-calendar .fc .fc-daygrid-dot-event {
-  color: var(--zf-fg);
+.ca-calendar .fc .fc-daygrid-dot-event {
+  color: var(--ca-fg);
   border-radius: 0.5rem;
 }
 
-.zf-calendar .fc .fc-daygrid-dot-event.zf-event {
+.ca-calendar .fc .fc-daygrid-dot-event.ca-event {
   padding: 0.125rem 0.25rem;
   box-shadow: none;
 }
 
-.zf-calendar .fc .fc-daygrid-dot-event:hover {
-  background: var(--zf-surface-muted);
+.ca-calendar .fc .fc-daygrid-dot-event:hover {
+  background: var(--ca-surface-muted);
   filter: none;
 }
 
-.zf-calendar .fc .fc-daygrid-more-link {
+.ca-calendar .fc .fc-daygrid-more-link {
   font-size: 0.6875rem;
   font-weight: 600;
   color: var(--color-primary-700);
 }
 
-.dark .zf-calendar .fc .fc-daygrid-more-link {
+.dark .ca-calendar .fc .fc-daygrid-more-link {
   color: var(--color-primary-300);
 }
 
 /* Free places of the selected professional. */
-.zf-calendar .fc .zf-free-slot,
-.zf-legend-free {
+.ca-calendar .fc .ca-free-slot,
+.ca-legend-free {
   background: color-mix(in srgb, var(--color-success-500) 14%, transparent);
   box-shadow: inset 3px 0 0 var(--color-success-500);
 }
 
 /* Holidays: closed days shaded, label in the all-day row / month cell. */
-.zf-legend-closed {
+.ca-legend-closed {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-500) 45%, transparent);
 }
 
-.zf-calendar .fc .zf-day-closed,
-.zf-legend-closed {
+.ca-calendar .fc .ca-day-closed,
+.ca-legend-closed {
   background: repeating-linear-gradient(
     135deg,
     color-mix(in srgb, var(--color-accent-500) 14%, transparent) 0 6px,
@@ -318,11 +318,11 @@
   );
 }
 
-.zf-calendar .fc .zf-holiday {
+.ca-calendar .fc .ca-holiday {
   background: transparent;
 }
 
-.zf-calendar .fc .zf-holiday .fc-event-title {
+.ca-calendar .fc .ca-holiday .fc-event-title {
   margin: 0.125rem 0.25rem;
   font-size: 0.6875rem;
   font-style: normal;
@@ -330,26 +330,26 @@
   color: var(--color-accent-700);
 }
 
-.dark .zf-calendar .fc .zf-holiday .fc-event-title {
+.dark .ca-calendar .fc .ca-holiday .fc-event-title {
   color: var(--color-accent-300);
 }
 
-.zf-calendar .fc .zf-holiday--open .fc-event-title {
-  color: var(--zf-fg-subtle);
+.ca-calendar .fc .ca-holiday--open .fc-event-title {
+  color: var(--ca-fg-subtle);
 }
 
-.zf-calendar .fc .fc-list-empty {
+.ca-calendar .fc .fc-list-empty {
   background: transparent;
-  color: var(--zf-fg-subtle);
+  color: var(--ca-fg-subtle);
 }
 
 /* The holiday name already shows in the all-day row of the time grid. */
-.zf-calendar .fc .fc-timegrid-col-bg .zf-holiday .fc-event-title {
+.ca-calendar .fc .fc-timegrid-col-bg .ca-holiday .fc-event-title {
   display: none;
 }
 
 /* Month cells: the label sits at the bottom, clear of the day number. */
-.zf-calendar .fc .fc-daygrid-body .zf-holiday .fc-event-title {
+.ca-calendar .fc .fc-daygrid-body .ca-holiday .fc-event-title {
   position: absolute;
   inset-inline: 0;
   bottom: 0.25rem;

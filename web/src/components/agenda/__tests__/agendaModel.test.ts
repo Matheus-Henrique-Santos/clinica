@@ -54,7 +54,7 @@ describe('toAppointmentEvent', () => {
       title: 'João Araújo',
       color: '#6d28d9',
       editable: true,
-      classNames: ['zf-event', 'zf-event--confirmed'],
+      classNames: ['ca-event', 'ca-event--confirmed'],
     });
     expect(event.extendedProps).toMatchObject({ professionalName: 'Ana Souza' });
   });
@@ -81,8 +81,8 @@ describe('holidays', () => {
 
   it('shades only closed days and labels every holiday', () => {
     expect(toHolidayEvents(holidays).map((e) => [e.title, e.display, e.classNames])).toEqual([
-      ['Carnaval', 'background', ['zf-holiday', 'zf-holiday--open']],
-      ['Tiradentes', 'background', ['zf-holiday', 'zf-holiday--closed']],
+      ['Carnaval', 'background', ['ca-holiday', 'ca-holiday--open']],
+      ['Tiradentes', 'background', ['ca-holiday', 'ca-holiday--closed']],
     ]);
     expect([...closedDays(holidays)]).toEqual(['2027-04-21']);
   });
