@@ -13,6 +13,19 @@ export interface CalendarHoliday {
   source: 'national' | 'clinic';
 }
 
+/** A holiday or closure the clinic registered itself. */
+export interface ClinicHoliday {
+  id: string;
+  name: string;
+  type: 'state' | 'municipal' | 'closure';
+  startDate: string;
+  /** Last day, inclusive. */
+  endDate: string;
+  recurringYearly: boolean;
+}
+
+export type ClinicHolidayPayload = Omit<ClinicHoliday, 'id'>;
+
 export interface AppointmentType {
   id: string;
   clinicId: string;
@@ -26,6 +39,25 @@ export interface AppointmentType {
 export type AppointmentTypePayload = Pick<AppointmentType, 'name' | 'durationMinutes' | 'defaultPrice'>;
 
 export const scheduleService = {
+  async clinicHolidays(clinicId: string) {
+    const response = await api.get<ClinicHoliday[]>(`/clinics/${clinicId}/holidays/custom`);
+    return response.data;
+  },
+
+  async createClinicHoliday(clinicId: string, payload: ClinicHolidayPayload) {
+    const response = await api.post<ClinicHoliday>(`/clinics/${clinicId}/holidays/custom`, payload);
+    return response.data;
+  },
+
+  async updateClinicHoliday(clinicId: string, id: string, payload: ClinicHolidayPayload) {
+    const response = await api.put<ClinicHoliday>(`/clinics/${clinicId}/holidays/custom/${id}`, payload);
+    return response.data;
+  },
+
+  async removeClinicHoliday(clinicId: string, id: string) {
+    await api.delete(`/clinics/${clinicId}/holidays/custom/${id}`);
+  },
+
   /** Holidays and closures day by day, `from` and `to` inclusive (YYYY-MM-DD). */
   async holidays(clinicId: string, from: string, to: string) {
     const response = await api.get<CalendarHoliday[]>(`/clinics/${clinicId}/holidays`, {

@@ -10,10 +10,10 @@ test('the owner gives a reception login, which works until it is removed', async
 
   await page.getByRole('button', { name: 'Novo acesso' }).click();
   await page.getByRole('button', { name: 'Criar acesso' }).click();
-  await expect(page.getByLabel(/^Nome/)).toBeFocused();
-  await page.getByLabel(/^Nome/).fill('Rita');
-  await page.getByLabel(/^Sobrenome/).fill(lastName);
-  await page.getByLabel(/^E-mail/).fill(email);
+  await expect(page.getByRole('dialog').getByLabel(/^Nome/)).toBeFocused();
+  await page.getByRole('dialog').getByLabel(/^Nome/).fill('Rita');
+  await page.getByRole('dialog').getByLabel(/^Sobrenome/).fill(lastName);
+  await page.getByRole('dialog').getByLabel(/^E-mail/).fill(email);
   await shot(page, 'configuracoes-novo-acesso');
   await page.getByRole('button', { name: 'Criar acesso' }).click();
 
@@ -46,7 +46,7 @@ test('the price of an appointment type comes filled in when booking', async ({ p
   const setPrice = async (price: string) => {
     await page.goto('/settings');
     await page.getByRole('button', { name: 'Editar Retorno' }).click();
-    const field = page.getByLabel(/^Valor padrão/);
+    const field = page.getByRole('dialog').getByLabel(/^Valor padrão/);
     const before = await field.inputValue();
     await field.fill(price);
     if (price === '1.234,50') await shot(page, 'configuracoes-tipo-de-atendimento');
@@ -61,12 +61,36 @@ test('the price of an appointment type comes filled in when booking', async ({ p
     await page.goto('/appointments');
     await page.getByRole('button', { name: 'Novo agendamento' }).click();
     await page.getByLabel('Tipo de atendimento').selectOption({ label: 'Retorno' });
-    await expect(page.getByLabel(/^Duração/)).toHaveValue('30');
-    await expect(page.getByLabel(/^Valor da sessão/)).toHaveValue('1.234,50');
+    await expect(page.getByRole('dialog').getByLabel(/^Duração/)).toHaveValue('30');
+    await expect(page.getByRole('dialog').getByLabel(/^Valor da sessão/)).toHaveValue('1.234,50');
   } finally {
     // The demo clinic is the developer's own: leave it as it was.
     await setPrice(before);
   }
+});
+
+test('a closed day registered by the owner blocks the agenda until it is removed', async ({ page }) => {
+  await loginAsDeveloper(page);
+  const name = `Reforma E2E ${Date.now()}`;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  await page.goto('/settings');
+  await expect(page.getByLabel(/^Nome da clínica/)).not.toBeEmpty();
+  await page.getByRole('button', { name: 'Novo dia fechado' }).click();
+  await page.getByRole('dialog').getByLabel(/^Nome/).fill(name);
+  await page.getByRole('dialog').getByLabel(/^Primeiro dia/).fill(today);
+  await shot(page, 'configuracoes-dia-fechado');
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(page.getByRole('button', { name: `Remover ${name}` })).toBeVisible();
+  try {
+    await page.getByRole('link', { name: 'Agenda', exact: true }).click();
+    await expect(page.getByText(name).first()).toBeVisible();
+  } finally {
+    await page.goto('/settings');
+    await page.getByRole('button', { name: `Remover ${name}` }).click();
+    await page.getByRole('button', { name: 'Remover', exact: true }).click();
+    await expect(page.getByText('Dia fechado removido')).toBeVisible();
+  }
+  await expect(page.getByText(name)).toHaveCount(0);
 });
 
 test('reception is taken away from the settings', async ({ page }) => {
