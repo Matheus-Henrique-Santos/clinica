@@ -26,6 +26,7 @@ import {
   Appointment,
   AppointmentStatus,
 } from '../appointments/entities/appointment.entity';
+import { PatientNotices } from '../notifications/services/patient-notices.service';
 import { ACTIVE_STATUSES } from '../availability/services/availability.service';
 import { SCHEDULING_PORT, type SchedulingPort } from './scheduling.port';
 import { verifyAgendaWebhook } from './webhook-signature';
@@ -48,6 +49,7 @@ export class AgendaWebhookController {
   constructor(
     @Inject(SCHEDULING_PORT) private readonly scheduling: SchedulingPort,
     private readonly dataSource: DataSource,
+    private readonly notices: PatientNotices,
   ) {}
 
   @Post('webhook')
@@ -91,30 +93,33 @@ export class AgendaWebhookController {
 
     const clinicId = event.data?.metadata?.clinic_id;
 
-    await this.dataSource.transaction(async (manager) => {
+    const cancelled = await this.dataSource.transaction(async (manager) => {
       const appointment = await manager.findOne(Appointment, {
         where: { agendaBookingId: bookingId },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!appointment) return;
+      if (!appointment) return null;
       // The booking was made with this clinic's id in its metadata; an event
       // naming another clinic is not about this appointment.
       if (clinicId !== undefined && clinicId !== appointment.clinicId) {
         this.logger.warn(
           `Ignored booking.cancelled for ${bookingId}: clinic does not match`,
         );
-        return;
+        return null;
       }
       // Already cancelled there: nothing left to release, so the booking id
       // is dropped and the release sweep leaves it alone.
+      const wasActive = ACTIVE_STATUSES.includes(appointment.status);
       await manager.update(
         Appointment,
         { id: appointment.id, clinicId: appointment.clinicId },
-        ACTIVE_STATUSES.includes(appointment.status)
+        wasActive
           ? { status: AppointmentStatus.CANCELLED, agendaBookingId: null }
           : { agendaBookingId: null },
       );
+      return wasActive ? appointment : null;
     });
+    if (cancelled) await this.notices.cancelled(cancelled);
   }
 }
 

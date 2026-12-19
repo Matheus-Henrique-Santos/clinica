@@ -45,21 +45,15 @@ export class NotificationService {
   }
 
   async scheduleCancellation(
-    appointmentId: string,
-    patientName: string,
-    patientEmail: string,
+    data: AppointmentNotificationData & { sessions: number },
   ) {
-    const job = await this.appointmentQueue.add(
-      'send-cancellation',
-      { appointmentId, patientName, patientEmail },
-      {
-        attempts: 3,
-        backoff: {
-          type: 'exponential',
-          delay: 2000,
-        },
+    const job = await this.appointmentQueue.add('send-cancellation', data, {
+      attempts: 3,
+      backoff: {
+        type: 'exponential',
+        delay: 2000,
       },
-    );
+    });
 
     console.log(`[Cancellation] Enfileirado imediatamente: ${job.id}`);
     return job;

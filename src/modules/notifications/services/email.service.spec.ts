@@ -54,4 +54,34 @@ describe('EmailService', () => {
 
     expect(html()).toContain('09:00');
   });
+
+  it('says which appointment was cancelled, or how many', async () => {
+    const cancel = (sessions?: number) =>
+      service.sendAppointmentCancellation(
+        'ana@example.com',
+        'Ana',
+        appointment,
+        'America/Manaus',
+        sessions,
+      );
+    await cancel();
+    expect(html()).toMatch(/Sua consulta de <strong>.*08:00.* foi cancelada/);
+    send.mockClear();
+    await cancel(4);
+    expect(html()).toMatch(/Suas 4 consultas a partir de .*foram canceladas/);
+  });
+
+  it('still sends a cancellation queued without the date', async () => {
+    await service.sendAppointmentCancellation('ana@example.com', 'Ana');
+    expect(html()).toContain('Sua consulta foi cancelada.');
+  });
+
+  it('writes the name of the patient as text, whatever was typed', async () => {
+    await service.sendAppointmentCancellation(
+      'ana@example.com',
+      '<img src=x>"Ana"',
+    );
+    expect(html()).not.toContain('<img');
+    expect(html()).toContain('&#60;img');
+  });
 });
