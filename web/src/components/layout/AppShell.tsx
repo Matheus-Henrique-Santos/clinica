@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
-import { LogOut, Menu, X } from 'lucide-react';
+import { KeyRound, LogOut, Menu, X } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Logo } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
@@ -30,7 +30,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </Link>
       </div>
 
-      <nav aria-label="Principal" className="flex-1 space-y-1 px-3 py-4">
+      <nav aria-label="Principal" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {NAV_ITEMS.filter((item) => !item.roles || (user && item.roles.includes(user.role))).map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -70,6 +70,14 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <p className="truncate text-xs text-fg-subtle">{user?.email}</p>
           </div>
         </div>
+        <Link
+          to="/password"
+          onClick={onNavigate}
+          className="mx-1 flex items-center gap-2 rounded-control px-3 py-2 text-sm font-semibold text-fg-muted transition-colors hover:bg-surface-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <KeyRound className="size-4" aria-hidden="true" />
+          Trocar senha
+        </Link>
         <div className="flex items-center justify-between gap-2 px-1">
           <Button variant="ghost" size="sm" onClick={handleLogout}>
             <LogOut aria-hidden="true" />

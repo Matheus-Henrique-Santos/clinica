@@ -56,6 +56,7 @@ describe('StaffAccounts', () => {
       clinicId: 'clinic-a',
       role: UserRole.PROFESSIONAL,
       passwordChangedAt: expect.any(Date) as Date,
+      mustChangePassword: true,
     });
     expect(await bcrypt.compare(tempPassword!, changes.password!)).toBe(true);
   });

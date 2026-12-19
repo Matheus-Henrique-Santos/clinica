@@ -57,14 +57,16 @@ describe('TimeOffModal', () => {
 
   async function renderModal({ mayManage = true, entries = [vacation] } = {}) {
     const list = vi.spyOn(scheduleService, 'timeOff').mockResolvedValue(entries);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <TimeOffModal clinicId="c" professional={rafael} mayManage={mayManage} onClose={() => {}} />
         <Toaster />
       </QueryClientProvider>,
     );
     await screen.findByText(entries.length ? 'Férias' : 'Nenhuma ausência marcada');
-    return { user: userEvent.setup(), list };
+    return { user: userEvent.setup(), list, invalidate };
   }
 
   it('lists what is ahead, read-only for who may not change it', async () => {
@@ -77,7 +79,7 @@ describe('TimeOffModal', () => {
   });
 
   it('registers whole days and keeps the booked appointments on screen', async () => {
-    const { user } = await renderModal({ entries: [] });
+    const { user, list, invalidate } = await renderModal({ entries: [] });
     const create = vi.spyOn(scheduleService, 'createTimeOff').mockResolvedValue({ ...vacation, conflictingAppointments: 2 });
     await user.click(screen.getByRole('button', { name: 'Nova ausência' }));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
@@ -93,6 +95,7 @@ describe('TimeOffModal', () => {
     expect(create).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText(/^Último dia/), { target: { value: '2090-01-15' } });
+    list.mockResolvedValue([vacation]);
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText(/^2 consultas já marcadas caem na ausência “Férias”/)).toBeInTheDocument();
     expect(create).toHaveBeenCalledWith('c', 'p', {
@@ -100,6 +103,10 @@ describe('TimeOffModal', () => {
       startsAt: '2090-01-11T03:00:00.000Z',
       endsAt: '2090-01-16T03:00:00.000Z',
     });
+    // In the list at once, and out of the free hours of the agenda.
+    expect(await screen.findByText('11/01/2090 a 15/01/2090')).toBeInTheDocument();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['availability', 'c'] });
+    expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     // Back in the list, on the button that opened the form.
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Nova ausência' })).toHaveFocus());
   });
@@ -113,8 +120,8 @@ describe('TimeOffModal', () => {
     await user.type(screen.getByLabelText(/^Motivo/), 'Curso');
     const fill = (day: string, from: string, to: string) => {
       fireEvent.change(screen.getByLabelText(/^Dia(?! inteiro)/), { target: { value: day } });
-      fireEvent.change(screen.getByLabelText(/^Das/), { target: { value: from } });
-      fireEvent.change(screen.getByLabelText(/^Às/), { target: { value: to } });
+      fireEvent.change(screen.getByLabelText(/^Hora de saída/), { target: { value: from } });
+      fireEvent.change(screen.getByLabelText(/^Hora de volta/), { target: { value: to } });
     };
     fill('2090-01-11', '18:00', '13:00');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
@@ -148,6 +155,33 @@ describe('TimeOffModal', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('Uma ausência pode cobrir no máximo 366 dias')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Nova ausência' })).toBeInTheDocument();
+  });
+
+  it('waits for the answer, which says what is in the way', async () => {
+    const { user } = await renderModal({ entries: [] });
+    let answer: (saved: TimeOff & { conflictingAppointments: number }) => void = () => {};
+    vi.spyOn(scheduleService, 'createTimeOff').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await user.click(screen.getByRole('button', { name: 'Nova ausência' }));
+    await user.type(screen.getByLabelText(/^Motivo/), 'Férias');
+    fireEvent.change(screen.getByLabelText(/^Primeiro dia/), { target: { value: '2090-01-11' } });
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Nova ausência' })).toBeInTheDocument();
+    answer({ ...vacation, conflictingAppointments: 1 });
+    expect(await screen.findByText(/^1 consulta já marcada/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Nova ausência' })).not.toBeInTheDocument();
+  });
+
+  it('offers to load again after an error', async () => {
+    const list = vi.spyOn(scheduleService, 'timeOff').mockRejectedValueOnce(new Error('rede')).mockResolvedValue([vacation]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TimeOffModal clinicId="c" professional={rafael} mayManage={false} onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('Férias')).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it('removes after confirming', async () => {

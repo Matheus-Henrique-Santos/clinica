@@ -1,7 +1,12 @@
 import { DataSource } from 'typeorm';
 import { AI_PROVIDER } from '../src/modules/ai/providers/ai-provider';
 import { FakeAiProvider } from '../src/modules/ai/providers/fake.provider';
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 interface Evolution {
   id: string;
@@ -58,14 +63,10 @@ describe('Patient record (e2e)', () => {
       })
       .expect(201);
     const body = created.body as { id: string; tempPassword: string };
-    const login = await t
-      .http()
-      .post('/auth/login')
-      .send({ email, password: body.tempPassword })
-      .expect(201);
+    const accessToken = await firstAccess(t, email, body.tempPassword);
     return {
       id: body.id,
-      token: (login.body as { access_token: string }).access_token,
+      token: accessToken,
     };
   };
 

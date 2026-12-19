@@ -36,6 +36,12 @@ export const authService = {
     return response.data.user;
   },
 
+  /** Ends the other sessions; this one goes on with the token of the answer. */
+  async changePassword(currentPassword: string, newPassword: string): Promise<AuthResponse> {
+    const response = await api.post<AuthResponse>('/auth/password', { currentPassword, newPassword });
+    return response.data;
+  },
+
   logout(): void {
     localStorage.removeItem('access_token');
   },

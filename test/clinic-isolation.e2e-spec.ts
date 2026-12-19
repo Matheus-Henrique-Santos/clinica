@@ -1,4 +1,9 @@
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 type Created = { id: string };
 
@@ -51,18 +56,15 @@ describe('Clinic isolation (e2e)', () => {
       firstName: 'Paciente',
       lastName: name,
     });
-    const login = await t
-      .http()
-      .post('/auth/login')
-      .send({
-        email: `prof.${clinic.id}@example.test`,
-        password: professional.tempPassword,
-      })
-      .expect(201);
+    const accessToken = await firstAccess(
+      t,
+      `prof.${clinic.id}@example.test`,
+      professional.tempPassword,
+    );
     return {
       clinic: clinic.id,
       professional: professional.id,
-      professionalToken: (login.body as { access_token: string }).access_token,
+      professionalToken: accessToken,
       patient: patient.id,
     };
   }

@@ -1,6 +1,12 @@
 import { DataSource } from 'typeorm';
 import { UnlinkRemovedProfessionals1797694200000 } from '../src/database/migrations/1797694200000-UnlinkRemovedProfessionals';
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+  OWN_PASSWORD,
+} from './support/test-app';
 
 describe('Removing a professional (e2e)', () => {
   let t: TestApp;
@@ -37,14 +43,7 @@ describe('Removing a professional (e2e)', () => {
   };
 
   const signIn = async (login: string, password = '') => {
-    const response = await t
-      .http()
-      .post('/auth/login')
-      .send({ login, password })
-      .expect(201);
-    return {
-      Authorization: `Bearer ${(response.body as { access_token: string }).access_token}`,
-    };
+    return { Authorization: `Bearer ${await firstAccess(t, login, password)}` };
   };
 
   const openPatients = (session: { Authorization: string }) =>
@@ -65,7 +64,7 @@ describe('Removing a professional (e2e)', () => {
 
     await remove(id);
     await openPatients(session).expect(403);
-    await openPatients(await signIn(email, tempPassword)).expect(403);
+    await openPatients(await signIn(email, OWN_PASSWORD)).expect(403);
 
     const again = await hire({ firstName: 'Rafael', email });
     expect(again.id).toBe(id);

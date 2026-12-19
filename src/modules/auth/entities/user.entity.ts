@@ -38,6 +38,10 @@ export class User {
   @Column({ type: 'timestamptz', nullable: true })
   passwordChangedAt: Date | null;
 
+  /** Password handed out by the owner, who knows it: it only opens the change of password. */
+  @Column({ default: false })
+  mustChangePassword: boolean;
+
   @Column()
   firstName: string;
 

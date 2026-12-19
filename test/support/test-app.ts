@@ -70,3 +70,35 @@ export async function signUp(
   };
   return { token: body.access_token, userId: body.user.id, email };
 }
+
+/** What `firstAccess` puts in the place of the password handed out. */
+export const OWN_PASSWORD = 'minha-senha-propria';
+
+/**
+ * Signs in and returns the token. With a password the owner handed out, also
+ * creates one's own, as the API asks before anything else.
+ */
+export async function firstAccess(
+  testApp: TestApp,
+  login: string,
+  password = '',
+): Promise<string> {
+  const response = await testApp
+    .http()
+    .post('/auth/login')
+    .send({ login, password })
+    .expect(201);
+  const { access_token, user } = response.body as {
+    access_token: string;
+    user: { mustChangePassword: boolean };
+  };
+  if (!user.mustChangePassword) return access_token;
+
+  const changed = await testApp
+    .http()
+    .post('/auth/password')
+    .set({ Authorization: `Bearer ${access_token}` })
+    .send({ currentPassword: password, newPassword: OWN_PASSWORD })
+    .expect(200);
+  return (changed.body as { access_token: string }).access_token;
+}

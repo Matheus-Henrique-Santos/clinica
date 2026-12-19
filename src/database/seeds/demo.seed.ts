@@ -1,5 +1,5 @@
 import * as bcrypt from 'bcrypt';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, Like } from 'typeorm';
 import { User, UserRole } from '../../modules/auth/entities/user.entity';
 import { Clinic } from '../../modules/clinics/entities/clinic.entity';
 import { Professional } from '../../modules/professionals/entities/professional.entity';
@@ -21,6 +21,7 @@ import {
 
 export const DEMO_CLINIC_NAME = 'Clínica controlador_agendas (demonstração)';
 export const DEMO_PASSWORD = 'controlador-agendas-demo';
+const DEMO_EMAIL_DOMAIN = 'controlador-agendas.local';
 const DEMO_TIME_ZONE = 'America/Sao_Paulo';
 
 /**
@@ -81,7 +82,7 @@ export interface SeedResult {
 /**
  * Creates one demo clinic with staff, professionals, patients, two weeks of
  * agenda around `today` and evolutions for the sessions already done.
- * Idempotent: if the demo clinic exists, nothing is written.
+ * Idempotent: if the demo clinic exists, its data is left as it is.
  */
 export async function seedDemoData(
   dataSource: DataSource,
@@ -91,7 +92,16 @@ export async function seedDemoData(
     const existing = await manager.findOne(Clinic, {
       where: { name: DEMO_CLINIC_NAME },
     });
-    if (existing) return { created: false, clinicId: existing.id };
+    if (existing) {
+      // Their password is published on purpose: nobody has to change it, even
+      // in a database created before the migration that asks the staff to.
+      await manager.update(
+        User,
+        { clinicId: existing.id, email: Like(`%@${DEMO_EMAIL_DOMAIN}`) },
+        { mustChangePassword: false },
+      );
+      return { created: false, clinicId: existing.id };
+    }
 
     const password = await bcrypt.hash(DEMO_PASSWORD, 10);
     const [owner, ...otherStaff] = await manager.save(

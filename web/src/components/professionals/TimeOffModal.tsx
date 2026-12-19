@@ -31,7 +31,7 @@ export function TimeOffModal({ clinicId, professional, mayManage, onClose }: Tim
   const professionalId = professional?.id ?? '';
   const today = clinicDate(new Date());
 
-  const { data: entries, isLoading, isError } = useQuery({
+  const { data: entries, isLoading, isError, refetch } = useQuery({
     queryKey: ['time-off', clinicId, professionalId, today],
     queryFn: () => scheduleService.timeOff(clinicId, professionalId, today),
     enabled: !!professional,
@@ -70,8 +70,9 @@ export function TimeOffModal({ clinicId, professional, mayManage, onClose }: Tim
         description="Férias, cursos e folgas de hoje em diante. Nesses períodos a agenda não oferece horários."
       >
         <div className="space-y-4">
-          {/* Always there, so that a screen reader announces the text when it arrives. */}
-          <div role="status">
+          {/* Always there, so that a screen reader announces the text when it arrives. The explicit
+              aria-live keeps it exposed while the form above is still closing. */}
+          <div role="status" aria-live="polite">
             {notice && (
               <p className="rounded-control border border-warning-200 bg-warning-50 px-3.5 py-3 text-sm text-warning-800 dark:border-warning-800 dark:bg-warning-950 dark:text-warning-200">
                 {notice}
@@ -80,10 +81,13 @@ export function TimeOffModal({ clinicId, professional, mayManage, onClose }: Tim
           </div>
           {isLoading ? (
             <Skeleton className="h-16 w-full" aria-label="Carregando" />
-          ) : isError ? (
-            <p role="alert" className="text-sm text-danger-600 dark:text-danger-400">
-              Erro ao carregar as ausências. Tente novamente.
-            </p>
+          ) : isError && !entries ? (
+            <div role="alert" className="flex items-center justify-between gap-3 text-sm text-danger-600 dark:text-danger-400">
+              Erro ao carregar as ausências.
+              <Button variant="outline" size="sm" onClick={() => refetch()}>
+                Tentar de novo
+              </Button>
+            </div>
           ) : entries?.length === 0 ? (
             <EmptyState icon={CalendarOff} title="Nenhuma ausência marcada" description="A agenda segue a jornada normal." />
           ) : (

@@ -8,14 +8,17 @@ import { User } from './entities/user.entity';
 import { AuthService } from './services/auth.service';
 import { AuthController } from './controllers/auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
-import { LoginThrottlerGuard } from './guards/login-throttler.guard';
+import {
+  LoginThrottlerGuard,
+  PasswordThrottlerGuard,
+} from './guards/login-throttler.guard';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([User]),
     PassportModule,
-    // Only the login route uses it (LoginThrottlerGuard); the rest of the API
-    // is behind a token. LOGIN_RATE_LIMIT attempts per minute, 10 by default.
+    // Only the routes that take a password use it (login and change); the rest
+    // of the API is behind a token. LOGIN_RATE_LIMIT attempts per minute, 10 by default.
     ThrottlerModule.forRoot({
       throttlers: [
         {
@@ -33,7 +36,12 @@ import { LoginThrottlerGuard } from './guards/login-throttler.guard';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, LoginThrottlerGuard],
+  providers: [
+    AuthService,
+    JwtStrategy,
+    LoginThrottlerGuard,
+    PasswordThrottlerGuard,
+  ],
   exports: [AuthService],
 })
 export class AuthModule {}
