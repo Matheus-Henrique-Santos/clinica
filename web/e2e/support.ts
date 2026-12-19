@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 /** Accounts created by the demo seed (src/database/seeds/demo.seed.ts). */
@@ -34,9 +35,25 @@ export async function loginAsDeveloper(page: Page) {
 /**
  * Full-page screenshot for review: test-results/tour (a CI artifact) or, with
  * `dev.sh validate`, the report folder (SHOTS_DIR = validacao/<date>/screenshots).
+ *
+ * Every screen captured is also checked for accessibility, in the state it is in. The unit
+ * tests already run axe on the components, but contrast and scrolling need the real page.
  */
 export async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${process.env.SHOTS_DIR ?? 'test-results/tour'}/${name}.png`, fullPage: true });
+  await expectAccessible(page, name);
+}
+
+/**
+ * No WCAG 2.1 A/AA violation that axe-core can detect. Soft, so that one run reports the
+ * problems of every screen instead of only the first.
+ */
+async function expectAccessible(page: Page, screen: string) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  const problems = violations.flatMap(({ id, impact, nodes }) =>
+    nodes.map((node) => `${id} (${impact}) ${node.target.join(' ')}: ${node.any[0]?.message ?? node.failureSummary}`),
+  );
+  expect.soft(problems, `accessibility of ${screen}`).toEqual([]);
 }
 
 interface Session {
