@@ -10,6 +10,7 @@ import { Textarea } from '../ui/Textarea';
 import { patientsService } from '../../services/patients.service';
 import { toast } from '../../store/toastStore';
 import type { Patient } from '../../types';
+import { withoutBlanks } from '../../utils/forms';
 
 const patientSchema = z.object({
   firstName: z.string().min(1, 'Nome obrigatório'),
@@ -167,12 +168,6 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
       </form>
     </Modal>
   );
-}
-
-function withoutBlanks<T extends Record<string, unknown>>(values: T): T {
-  return Object.fromEntries(
-    Object.entries(values).filter(([, value]) => !(typeof value === 'string' && value.trim() === '')),
-  ) as T;
 }
 
 function blanksAsNull<T extends Record<string, unknown>>(values: T): { [K in keyof T]: T[K] | null } {

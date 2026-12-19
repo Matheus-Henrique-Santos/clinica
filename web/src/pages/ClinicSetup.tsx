@@ -11,6 +11,7 @@ import { Field } from '../components/ui/Field';
 import { clinicsService } from '../services/clinics.service';
 import { useAuth } from '../hooks/useAuth';
 import { toast } from '../store/toastStore';
+import { withoutBlanks } from '../utils/forms';
 
 const clinicSchema = z.object({
   name: z.string().min(1, 'Nome obrigatório'),
@@ -37,7 +38,7 @@ export function ClinicSetupPage() {
   const onSubmit = async (data: ClinicFormData) => {
     try {
       setError(null);
-      await clinicsService.create(data);
+      await clinicsService.create(withoutBlanks(data));
       await refreshUser();
       toast.success('Clínica criada com sucesso!');
       navigate('/dashboard');
