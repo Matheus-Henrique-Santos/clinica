@@ -30,7 +30,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </Link>
       </div>
 
-      <nav aria-label="Principal" className="flex-1 space-y-1 px-3 py-4">
+      <nav aria-label="Principal" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {NAV_ITEMS.filter((item) => !item.roles || (user && item.roles.includes(user.role))).map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}

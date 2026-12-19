@@ -72,6 +72,35 @@ describe('AuthService', () => {
     });
   });
 
+  describe('changePassword', () => {
+    const dto = {
+      currentPassword: 'entregue-123',
+      newPassword: 'so-minha-123',
+    };
+
+    beforeEach(async () => {
+      const password = await bcrypt.hash(dto.currentPassword, 4);
+      Object.assign(users, {
+        findOneByOrFail: jest
+          .fn()
+          .mockResolvedValue({ id: 'user-1', password }),
+      });
+    });
+
+    it('loses to a password the owner handed out meanwhile', async () => {
+      users.update.mockResolvedValue({ affected: 0 });
+
+      await expect(service.changePassword('user-1', dto)).rejects.toThrow(
+        'Sua senha acabou de mudar',
+      );
+      const [where] = users.update.mock.calls[0] as [Partial<User>];
+      expect(await bcrypt.compare(dto.currentPassword, where.password!)).toBe(
+        true,
+      );
+      expect(jwt.sign).not.toHaveBeenCalled();
+    });
+  });
+
   describe('login', () => {
     const storedUser = async (overrides: Partial<User> = {}) =>
       ({

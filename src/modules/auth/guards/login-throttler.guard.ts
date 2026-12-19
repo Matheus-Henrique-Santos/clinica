@@ -16,10 +16,6 @@ export class LoginThrottlerGuard extends ThrottlerGuard {
     const raw = body.login ?? body.email;
     const account =
       typeof raw === 'string' ? raw.trim().toLowerCase().slice(0, 254) : '';
-    return this.bucket(req, account);
-  }
-
-  protected bucket(req: Record<string, any>, account: string): Promise<string> {
     const ip = (req.ip as string | undefined) ?? 'unknown';
     return Promise.resolve(`${ip}|${account}`);
   }
@@ -31,12 +27,15 @@ export class LoginThrottlerGuard extends ThrottlerGuard {
   }
 }
 
-/** Same limit for the current password, asked from who is already signed in. */
+/**
+ * Same limit for the current password, asked from who is already signed in: the
+ * account is known, so a stolen token gets no more guesses from other addresses.
+ */
 @Injectable()
 export class PasswordThrottlerGuard extends LoginThrottlerGuard {
   protected getTracker(req: Record<string, any>): Promise<string> {
     const { user } = req as AuthenticatedRequest;
-    return this.bucket(req, `password:${user?.id}`);
+    return Promise.resolve(`password:${user?.id}`);
   }
 
   protected getErrorMessage(): Promise<string> {

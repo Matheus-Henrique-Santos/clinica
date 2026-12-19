@@ -4,4 +4,4 @@ import { z } from 'zod';
 export const newPassword = z
   .string()
   .min(8, 'A senha deve ter no mínimo 8 caracteres')
-  .max(72, 'A senha deve ter no máximo 72 caracteres');
+  .refine((value) => new TextEncoder().encode(value).length <= 72, 'A senha é longa demais: use até 72 letras sem acento');

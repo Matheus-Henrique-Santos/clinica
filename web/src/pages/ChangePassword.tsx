@@ -75,6 +75,7 @@ export function ChangePasswordPage() {
 }
 
 function PasswordForm({ currentLabel, submitLabel }: { currentLabel: string; submitLabel: string }) {
+  const email = useAuthStore((state) => state.user?.email ?? '');
   const navigate = useNavigate();
   const setUser = useAuthStore((state) => state.setUser);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -100,6 +101,8 @@ function PasswordForm({ currentLabel, submitLabel }: { currentLabel: string; sub
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
       <FormError message={submitError} />
+      {/* For the password manager to update the right account. */}
+      <input type="text" autoComplete="username" value={email} readOnly hidden />
       <Field label={currentLabel} error={errors.current?.message} required>
         <Input type="password" autoComplete="current-password" {...register('current')} />
       </Field>

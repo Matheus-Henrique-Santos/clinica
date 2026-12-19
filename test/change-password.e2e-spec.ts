@@ -135,6 +135,8 @@ describe('Change of password (e2e)', () => {
       message: ['A senha deve ter no mínimo 8 caracteres'],
     });
     await change(owner, 'senha-forte-123', 'x'.repeat(73)).expect(400);
+    // 37 letters, 74 bytes: bcrypt would ignore the last one.
+    await change(owner, 'senha-forte-123', 'ã'.repeat(37)).expect(400);
     await patients(desk).expect(200);
 
     const changed = await change(owner, 'senha-forte-123', 'nova-senha-123');

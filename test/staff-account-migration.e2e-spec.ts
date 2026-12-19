@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 import { StaffAccountLifecycle1797705600000 } from '../src/database/migrations/1797705600000-StaffAccountLifecycle';
 import { ReleaseFormerStaff1797707400000 } from '../src/database/migrations/1797707400000-ReleaseFormerStaff';
+import { MustChangePassword1797710400000 } from '../src/database/migrations/1797710400000-MustChangePassword';
 import { createTestApp, signUp, TestApp } from './support/test-app';
 
 /** Accounts left in the state older versions produced. */
@@ -101,5 +102,52 @@ describe('Staff account migration (e2e)', () => {
         [current]: 'professional',
       },
     );
+  });
+
+  it('asks a new password from everyone who still has one an owner handed out', async () => {
+    const db = t.app.get(DataSource);
+    const account = async (name: string, changes: Record<string, unknown>) => {
+      const { userId } = await signUp(t, name);
+      const set = Object.keys(changes).map((key, i) => `"${key}" = $${i + 2}`);
+      if (set.length) {
+        await db.query(`UPDATE "users" SET ${set.join(', ')} WHERE "id" = $1`, [
+          userId,
+          ...Object.values(changes),
+        ]);
+      }
+      return userId;
+    };
+    const handed = { passwordChangedAt: new Date() };
+    const desk = await account('Mesa', { role: 'receptionist' });
+    const physio = await account('Fisio', { role: 'professional', ...handed });
+    const left = await account('Exequipe', handed);
+    // Left the team, then opened a clinic of her own with the same password.
+    const opened = await account('Abriu', { role: 'clinic_owner', ...handed });
+    const longGone = await account('Antes', { role: 'clinic_owner' });
+    await db.query(
+      `INSERT INTO "professionals" ("userId", "clinicId", "firstName", "lastName", "specialty", "isActive") VALUES ($1, 'antiga', 'P', 'P', 'x', false)`,
+      [longGone],
+    );
+    const owner = await account('Propria', { role: 'clinic_owner' });
+    const patient = await account('Cadastro', {});
+
+    const runner = db.createQueryRunner();
+    try {
+      const migration = new MustChangePassword1797710400000();
+      await migration.down(runner);
+      await migration.up(runner);
+    } finally {
+      await runner.release();
+    }
+
+    const rows = await db.query<
+      Array<{ id: string; mustChangePassword: boolean }>
+    >(`SELECT "id", "mustChangePassword" FROM "users"`);
+    const asked = (id: string) =>
+      rows.find((row) => row.id === id)?.mustChangePassword;
+    expect([desk, physio, left, opened, longGone].map(asked)).toEqual(
+      Array(5).fill(true),
+    );
+    expect([owner, patient].map(asked)).toEqual([false, false]);
   });
 });

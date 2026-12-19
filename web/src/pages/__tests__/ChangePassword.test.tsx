@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../../App';
 import { ChangePasswordPage } from '../ChangePassword';
@@ -58,6 +58,18 @@ describe('a handed out password', () => {
     expect(change).toHaveBeenCalledWith('abc123def456', 'minha-senha-nova');
     expect(localStorage.getItem('access_token')).toBe('own');
     expect(screen.getByRole('navigation', { name: 'Principal' })).toBeInTheDocument();
+  });
+
+  it('ignores a profile asked with the previous token', async () => {
+    let late: (user: User) => void = () => {};
+    vi.spyOn(authService, 'getProfile').mockReturnValue(new Promise((resolve) => (late = resolve)));
+    useAuthStore.setState({ user: { ...ana, mustChangePassword: false }, isAuthenticated: true, isLoading: false });
+    window.history.pushState({}, '', '/dashboard');
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument();
+    localStorage.setItem('access_token', 'own');
+    await act(async () => late(ana));
+    expect(screen.getByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument();
   });
 
   it('may be left for later by signing out', async () => {

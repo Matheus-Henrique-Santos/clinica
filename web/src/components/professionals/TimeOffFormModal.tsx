@@ -86,12 +86,17 @@ export function TimeOffFormModal({ open, clinicId, professionalId, onClose, onSa
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      // The answer says which appointments are in the way: wait for it.
+      onClose={() => !isSubmitting && onClose()}
       title="Nova ausência"
       description="A agenda deixa de oferecer horários nesse período. Consultas já marcadas não são canceladas."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <FormError message={submitError} />
+        <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-fg">
+          <input type="checkbox" className="size-4 accent-primary-700" {...register('allDay')} />
+          Dia inteiro
+        </label>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={allDay ? 'Primeiro dia' : 'Dia'} error={errors.startDate?.message} required className={allDay ? '' : 'sm:col-span-2'}>
             <Input type="date" {...register('startDate')} />
@@ -102,19 +107,15 @@ export function TimeOffFormModal({ open, clinicId, professionalId, onClose, onSa
             </Field>
           ) : (
             <>
-              <Field label="Das" error={errors.startTime?.message} required>
+              <Field label="Hora de saída" error={errors.startTime?.message} required>
                 <Input type="time" {...register('startTime')} />
               </Field>
-              <Field label="Às" error={errors.endTime?.message} required>
+              <Field label="Hora de volta" error={errors.endTime?.message} required>
                 <Input type="time" {...register('endTime')} />
               </Field>
             </>
           )}
         </div>
-        <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-fg">
-          <input type="checkbox" className="size-4 accent-primary-700" {...register('allDay')} />
-          Dia inteiro
-        </label>
         <Field
           label="Motivo"
           hint="Toda a equipe vê o motivo. Prefira “Férias” ou “Licença”, sem detalhes de saúde."
