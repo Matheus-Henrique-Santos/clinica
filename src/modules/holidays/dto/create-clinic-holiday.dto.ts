@@ -2,10 +2,10 @@ import {
   IsBoolean,
   IsIn,
   IsNotEmpty,
-  IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
+import { MayBeOmitted } from '../../../shared/validation/optional';
 import { Trim } from '../../../shared/validation/trim';
 import {
   CLINIC_HOLIDAY_TYPES,
@@ -27,11 +27,11 @@ export class CreateClinicHolidayDto {
   startDate: string;
 
   /** Last day, inclusive. Defaults to `startDate`. */
-  @IsOptional()
+  @MayBeOmitted()
   @IsCalendarDate()
   endDate?: string;
 
-  @IsOptional()
+  @MayBeOmitted()
   @IsBoolean()
   recurringYearly?: boolean;
 }

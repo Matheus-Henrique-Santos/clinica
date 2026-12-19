@@ -138,6 +138,25 @@ describe('OpenAPI document (e2e)', () => {
     }
   });
 
+  it('lists the fields of every request body', () => {
+    const schemas = document.components?.schemas as Record<
+      string,
+      { properties?: object }
+    >;
+    for (const {
+      key,
+      operation: { requestBody },
+    } of operations()) {
+      const ref = (
+        requestBody as
+          { content: Record<string, { schema: { $ref?: string } }> } | undefined
+      )?.content['application/json']?.schema.$ref;
+      if (!ref) continue;
+      const properties = schemas[ref.split('/').pop()!].properties ?? {};
+      expect([key, Object.keys(properties).length > 0]).toEqual([key, true]);
+    }
+  });
+
   it('describes request bodies from the validated DTOs', () => {
     const body = operation('POST /auth/register').requestBody as {
       content: Record<string, { schema: { $ref: string } }>;

@@ -1,4 +1,3 @@
-import { PartialType } from '@nestjs/mapped-types';
 import {
   IsBoolean,
   IsDivisibleBy,
@@ -16,6 +15,7 @@ import {
   MAX_DURATION_MINUTES,
   MIN_DURATION_MINUTES,
 } from '../entities/appointment-type.entity';
+import { Changes, MayBeOmitted } from '../../../shared/validation/optional';
 
 export class CreateAppointmentTypeDto {
   @Trim()
@@ -37,11 +37,11 @@ export class CreateAppointmentTypeDto {
   @Max(99_999_999.99)
   defaultPrice?: number | null;
 
-  @IsOptional()
+  @MayBeOmitted()
   @IsBoolean()
   isActive?: boolean;
 }
 
-export class UpdateAppointmentTypeDto extends PartialType(
+export class UpdateAppointmentTypeDto extends Changes(
   CreateAppointmentTypeDto,
 ) {}

@@ -1,4 +1,4 @@
-import { OmitType, PartialType } from '@nestjs/mapped-types';
+import { OmitType } from '@nestjs/swagger';
 import {
   IsEnum,
   IsNotEmpty,
@@ -9,6 +9,7 @@ import {
 } from 'class-validator';
 import { IsCalendarDate } from '../../holidays/dto/date-only.validator';
 import { AssessmentKind } from '../entities/clinical-assessment.entity';
+import { Changes } from '../../../shared/validation/optional';
 
 const FIELD_MAX = 8000;
 
@@ -37,7 +38,7 @@ export class CreateAssessmentDto {
 }
 
 /** The patient of an assessment never changes. */
-export class UpdateAssessmentDto extends PartialType(
+export class UpdateAssessmentDto extends Changes(
   OmitType(CreateAssessmentDto, ['patientId'] as const),
 ) {}
 
