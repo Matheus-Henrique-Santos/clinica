@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { Plus, Briefcase, Trash2 } from 'lucide-react';
+import { Plus, Briefcase, KeyRound, Trash2 } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
+import { TempPasswordModal, type Credentials } from '../components/ui/TempPasswordModal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { ProfessionalFormModal } from '../components/professionals/ProfessionalFormModal';
 import { useAuth } from '../hooks/useAuth';
@@ -22,6 +23,8 @@ export function ProfessionalsPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingProfessional, setEditingProfessional] = useState<Professional | null>(null);
+  const [renewing, setRenewing] = useState<Professional | null>(null);
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [deletingProfessional, setDeletingProfessional] = useState<Professional | null>(null);
 
   const { data: professionals, isLoading, isError } = useQuery({
@@ -40,6 +43,18 @@ export function ProfessionalsPage() {
     onError: (err: any) => {
       toast.error('Erro ao remover profissional', err.response?.data?.message?.toString());
     },
+  });
+
+  const renew = useMutation({
+    mutationFn: (professional: Professional) => professionalsService.resetPassword(clinicId, professional.id),
+    onSuccess: ({ tempPassword }, professional) =>
+      setCredentials({
+        name: `${professional.firstName} ${professional.lastName}`,
+        email: professional.email ?? '',
+        tempPassword,
+      }),
+    onError: (err: any) => toast.error('Erro ao gerar senha', err.response?.data?.message?.toString()),
+    onSettled: () => setRenewing(null),
   });
 
   const openCreate = () => {
@@ -99,11 +114,23 @@ export function ProfessionalsPage() {
                     <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(professional)}>
                       Ver Detalhes
                     </Button>
+                    {professional.userId && professional.userId !== user?.id && (
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => setRenewing(professional)}
+                        aria-label={`Gerar nova senha para ${professional.firstName} ${professional.lastName}`}
+                        title="Gerar nova senha"
+                      >
+                        <KeyRound aria-hidden="true" />
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="icon"
+                      title="Excluir"
                       onClick={() => setDeletingProfessional(professional)}
-                      aria-label="Excluir profissional"
+                      aria-label={`Excluir ${professional.firstName} ${professional.lastName}`}
                     >
                       <Trash2 className="h-4 w-4 text-danger-600 dark:text-danger-400" />
                     </Button>
@@ -121,6 +148,18 @@ export function ProfessionalsPage() {
         clinicId={clinicId}
         professional={editingProfessional}
         onSuccess={() => queryClient.invalidateQueries({ queryKey: ['professionals', clinicId] })}
+        onPassword={setCredentials}
+      />
+
+      <TempPasswordModal credentials={credentials} onClose={() => setCredentials(null)} />
+      <ConfirmDialog
+        open={!!renewing}
+        onClose={() => setRenewing(null)}
+        onConfirm={() => renewing && renew.mutate(renewing)}
+        title="Gerar nova senha"
+        description={`A senha atual de ${renewing?.firstName} ${renewing?.lastName} deixa de funcionar e quem estiver com ela aberta sai do sistema.`}
+        confirmLabel="Gerar senha"
+        isLoading={renew.isPending}
       />
 
       <ConfirmDialog

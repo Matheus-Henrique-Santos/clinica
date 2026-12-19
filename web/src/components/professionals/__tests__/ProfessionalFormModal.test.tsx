@@ -25,6 +25,7 @@ const renderForm = () =>
       open
       onClose={() => {}}
       onSuccess={() => {}}
+      onPassword={() => {}}
       clinicId="clinic-1"
       professional={professional}
     />,

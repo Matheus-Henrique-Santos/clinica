@@ -62,7 +62,7 @@ describe('what only the clinic owner may change', () => {
 
     session.role = 'clinic_owner';
     renderAt('/professionals');
-    expect(await screen.findByRole('button', { name: 'Excluir profissional' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Excluir Paula Lima' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Novo Profissional' })).toBeInTheDocument();
   });
 });

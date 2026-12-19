@@ -21,7 +21,7 @@ export interface ReceptionistFormModalProps {
   open: boolean;
   clinicId: string;
   onClose: () => void;
-  onCreated: (created: Receptionist & { tempPassword?: string }) => void;
+  onCreated: (created: Receptionist & { tempPassword: string }) => void;
 }
 
 export function ReceptionistFormModal({ open, clinicId, onClose, onCreated }: ReceptionistFormModalProps) {

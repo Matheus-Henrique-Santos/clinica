@@ -20,9 +20,8 @@ export const receptionistsService = {
     return response.data;
   },
 
-  /** `tempPassword` comes only when the account was created now. */
   async create(clinicId: string, payload: CreateReceptionistPayload) {
-    const response = await api.post<Receptionist & { tempPassword?: string }>(
+    const response = await api.post<Receptionist & { tempPassword: string }>(
       `/clinics/${clinicId}/receptionists`,
       payload,
     );

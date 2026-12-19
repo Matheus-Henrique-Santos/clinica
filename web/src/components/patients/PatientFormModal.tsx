@@ -86,14 +86,10 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
         await patientsService.update(clinicId, patient.id, blanksAsNull(form));
         toast.success('Paciente atualizado com sucesso');
       } else {
-        const result = await patientsService.create(clinicId, data);
+        await patientsService.create(clinicId, data);
         toast.success(
           'Paciente criado com sucesso',
-          result.tempPassword
-            ? `Senha temporária de acesso: ${result.tempPassword}`
-            : data.email
-              ? 'Conta já existente foi vinculada como paciente.'
-              : 'Cadastro parcial — complete os dados quando possível.'
+          data.email ? undefined : 'Sem email, o paciente não recebe os lembretes de consulta.'
         );
       }
       onSuccess();
@@ -114,7 +110,7 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
       description={
         isEditing
           ? undefined
-          : 'Só o nome é obrigatório — complete o restante depois. Se informar email, criamos um acesso automaticamente.'
+          : 'Só o nome é obrigatório — complete o restante depois. O email serve para avisos e lembretes de consulta.'
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

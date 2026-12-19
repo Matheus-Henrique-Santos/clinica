@@ -10,6 +10,7 @@ import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
 import { Field } from '../ui/Field';
 import { professionalsService } from '../../services/professionals.service';
+import type { Credentials } from '../ui/TempPasswordModal';
 import { toast } from '../../store/toastStore';
 import type { Professional } from '../../types';
 import type { WorkScheduleEntry } from '../../services/professionals.service';
@@ -51,9 +52,11 @@ export interface ProfessionalFormModalProps {
   clinicId: string;
   professional?: Professional | null;
   onSuccess: () => void;
+  /** The password of a login created now, which the API tells only once. */
+  onPassword: (credentials: Credentials) => void;
 }
 
-export function ProfessionalFormModal({ open, onClose, clinicId, professional, onSuccess }: ProfessionalFormModalProps) {
+export function ProfessionalFormModal({ open, onClose, clinicId, professional, onSuccess, onPassword }: ProfessionalFormModalProps) {
   const isEditing = !!professional;
   const [workDays, setWorkDays] = useState<string[]>(DEFAULT_WORK_DAYS);
   const [customizeSchedule, setCustomizeSchedule] = useState(false);
@@ -141,12 +144,15 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
           workDays,
           workSchedule,
         });
-        toast.success(
-          'Profissional criado com sucesso',
-          result.tempPassword
-            ? `Senha temporária de acesso: ${result.tempPassword}`
-            : 'Conta já existente foi vinculada como profissional.'
-        );
+        if (result.tempPassword) {
+          onPassword({
+            name: `${result.firstName} ${result.lastName}`,
+            email: result.email ?? data.email,
+            tempPassword: result.tempPassword,
+          });
+        } else {
+          toast.success('Profissional criado com sucesso', 'A pessoa já é da equipe e entra com a senha de sempre.');
+        }
       }
       onSuccess();
       onClose();
@@ -166,7 +172,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
       description={
         isEditing
           ? undefined
-          : 'Se o email já tiver uma conta (ex: você mesma, se for autônoma), ela será vinculada automaticamente. Caso contrário, criamos um acesso novo.'
+          : 'Criamos um acesso e mostramos a senha para você entregar. Quem já é da equipe (ex.: você mesma, se for autônoma) continua com a senha que tem.'
       }
       className="max-w-2xl"
     >

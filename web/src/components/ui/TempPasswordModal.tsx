@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { Modal } from '../ui/Modal';
-import { Button } from '../ui/Button';
+import { Modal } from './Modal';
+import { Button } from './Button';
 import { toast } from '../../store/toastStore';
 
 export interface Credentials {

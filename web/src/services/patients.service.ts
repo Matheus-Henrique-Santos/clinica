@@ -47,7 +47,7 @@ export const patientsService = {
   },
 
   async create(clinicId: string, payload: CreatePatientPayload) {
-    const response = await api.post<Patient & { tempPassword?: string }>(
+    const response = await api.post<Patient>(
       `/clinics/${clinicId}/patients`,
       payload
     );

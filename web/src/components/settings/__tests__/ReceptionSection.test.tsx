@@ -46,14 +46,6 @@ describe('ReceptionSection', () => {
     expect(screen.queryByText('abc123def456')).not.toBeInTheDocument();
   });
 
-  it('says that an existing account keeps its own password', async () => {
-    const user = await renderSection([]);
-    vi.spyOn(receptionistsService, 'create').mockResolvedValue(rita);
-    await fillForm(user);
-    expect(await screen.findByText(/já tinha conta e entra com a senha de sempre/)).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
   it("keeps the form open with the API's reason when it refuses", async () => {
     const user = await renderSection([]);
     vi.spyOn(receptionistsService, 'create').mockRejectedValue({
