@@ -1,11 +1,11 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
-import { EntityManager, IsNull, QueryFailedError } from 'typeorm';
+import { EntityManager, IsNull } from 'typeorm';
 import { User, UserRole } from '../../modules/auth/entities/user.entity';
+import { isUniqueViolation } from '../database/unique-violation';
 import { assertAccountLinkable } from './account-linking';
-
-const UNIQUE_VIOLATION = '23505';
+import type { TempPasswordDto } from './temp-password.dto';
 
 export interface StaffMember {
   firstName: string;
@@ -80,10 +80,15 @@ export class StaffAccounts {
       clinicId: string;
       role: UserRole.PROFESSIONAL | UserRole.RECEPTIONIST;
     },
-  ): Promise<string | null> {
+  ): Promise<TempPasswordDto | null> {
+    const account = await manager.findOne(User, {
+      where,
+      select: { id: true, email: true },
+    });
+    if (!account) return null;
     const { tempPassword, changes } = await newPassword();
     const { affected } = await manager.update(User, where, changes);
-    return affected ? tempPassword : null;
+    return affected ? { email: account.email, tempPassword } : null;
   }
 
   /**
@@ -126,10 +131,7 @@ export class StaffAccounts {
       );
       return { user, tempPassword };
     } catch (error) {
-      if (
-        error instanceof QueryFailedError &&
-        (error.driverError as { code?: string }).code === UNIQUE_VIOLATION
-      ) {
+      if (isUniqueViolation(error)) {
         throw new ConflictException(
           'Este e-mail acabou de ser cadastrado. Confira a lista.',
         );

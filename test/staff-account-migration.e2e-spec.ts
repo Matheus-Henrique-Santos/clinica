@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { StaffAccountLifecycle1797705600000 } from '../src/database/migrations/1797705600000-StaffAccountLifecycle';
+import { ReleaseFormerStaff1797707400000 } from '../src/database/migrations/1797707400000-ReleaseFormerStaff';
 import { createTestApp, signUp, TestApp } from './support/test-app';
 
 /** Accounts left in the state older versions produced. */
@@ -56,5 +57,49 @@ describe('Staff account migration (e2e)', () => {
     expect(of(desk)).toEqual(['receptionist', clinic]);
     expect(of(patient)).toEqual(['patient', null]);
     expect(of(owner)).toEqual(['clinic_owner', clinic]);
+  });
+
+  it('releases who came back as a patient with the role of a professional', async () => {
+    const db = t.app.get(DataSource);
+    const clinic = '00000000-0000-4000-8000-00000000000b';
+    const join = async (name: string, isActive: boolean) => {
+      const { userId } = await signUp(t, name);
+      await db.query(
+        `UPDATE "users" SET "role" = 'professional', "clinicId" = $2 WHERE "id" = $1`,
+        [userId, clinic],
+      );
+      await db.query(
+        `INSERT INTO "professionals" ("userId", "clinicId", "firstName", "lastName", "specialty", "isActive") VALUES ($1, $2, 'P', 'P', 'x', $3)`,
+        [userId, clinic, isActive],
+      );
+      return userId;
+    };
+    const former = await join('Antiga', false);
+    // Never worked here: a former professional of another clinic, now a patient.
+    const elsewhere = await join('Vizinha', false);
+    await db.query(
+      `UPDATE "professionals" SET "clinicId" = 'outra' WHERE "userId" = $1`,
+      [elsewhere],
+    );
+    const current = await join('Atual', true);
+
+    const runner = db.createQueryRunner();
+    try {
+      await new ReleaseFormerStaff1797707400000().up(runner);
+    } finally {
+      await runner.release();
+    }
+
+    const roles = await db.query<Array<{ id: string; role: string }>>(
+      `SELECT "id", "role" FROM "users" WHERE "id" IN ($1, $2, $3)`,
+      [former, elsewhere, current],
+    );
+    expect(Object.fromEntries(roles.map(({ id, role }) => [id, role]))).toEqual(
+      {
+        [former]: 'patient',
+        [elsewhere]: 'patient',
+        [current]: 'professional',
+      },
+    );
   });
 });

@@ -69,8 +69,9 @@ export class AppointmentSeriesController {
     @Param('clinicId') clinicId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SeriesFollowingDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.series.cancelFollowing(clinicId, id, dto);
+    return this.series.cancelFollowing(clinicId, id, dto, user.role);
   }
 
   @Post(':id/reschedule')

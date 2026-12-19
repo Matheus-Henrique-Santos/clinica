@@ -7,6 +7,7 @@ import {
   Delete,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -42,14 +43,17 @@ export class AppointmentsController {
   }
 
   @Get(':id')
-  async findOne(@Param('clinicId') clinicId: string, @Param('id') id: string) {
+  async findOne(
+    @Param('clinicId') clinicId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.appointmentsService.findById(id, clinicId);
   }
 
   @Put(':id')
   async update(
     @Param('clinicId') clinicId: string,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateAppointmentDto,
   ) {
     return this.appointmentsService.update(id, dto, clinicId);
@@ -58,14 +62,17 @@ export class AppointmentsController {
   @Put(':id/status')
   async changeStatus(
     @Param('clinicId') clinicId: string,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ChangeStatusDto,
   ) {
     return this.appointmentsService.changeStatus(id, dto, clinicId);
   }
 
   @Delete(':id')
-  async delete(@Param('clinicId') clinicId: string, @Param('id') id: string) {
+  async delete(
+    @Param('clinicId') clinicId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.appointmentsService.delete(id, clinicId);
   }
 }

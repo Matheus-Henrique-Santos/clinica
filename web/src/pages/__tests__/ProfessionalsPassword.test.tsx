@@ -40,12 +40,14 @@ describe('passwords on the professionals page', () => {
 
   it("renews someone's password after confirming, never the owner's own", async () => {
     const user = userEvent.setup();
-    const reset = vi.spyOn(professionalsService, 'resetPassword').mockResolvedValue({ tempPassword: 'nova00000000' });
+    const reset = vi.spyOn(professionalsService, 'resetPassword').mockResolvedValue({ email: 'login@example.test', tempPassword: 'nova00000000' });
     await user.click(await screen.findByRole('button', { name: 'Gerar nova senha para Paula Lima' }));
     expect(screen.queryByRole('button', { name: 'Gerar nova senha para Olga Lima', hidden: true })).not.toBeInTheDocument();
     expect(reset).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Gerar senha' }));
     expect(await screen.findByText('nova00000000')).toBeInTheDocument();
+    // The e-mail of the login, not the contact one.
+    expect(screen.getByText('login@example.test')).toBeInTheDocument();
     expect(reset).toHaveBeenCalledWith('c', 'paula');
   });
 });

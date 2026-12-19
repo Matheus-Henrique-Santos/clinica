@@ -51,12 +51,13 @@ export class ReceptionistsService {
   }
 
   async resetPassword(clinicId: string, id: string): Promise<TempPasswordDto> {
-    const tempPassword = await this.accounts.resetPassword(
-      this.dataSource.manager,
-      { id, clinicId, role: UserRole.RECEPTIONIST },
-    );
-    if (!tempPassword) throw notFound();
-    return { tempPassword };
+    const access = await this.accounts.resetPassword(this.dataSource.manager, {
+      id,
+      clinicId,
+      role: UserRole.RECEPTIONIST,
+    });
+    if (!access) throw notFound();
+    return access;
   }
 
   async remove(clinicId: string, id: string): Promise<void> {
