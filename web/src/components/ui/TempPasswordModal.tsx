@@ -35,7 +35,7 @@ export function TempPasswordModal({ credentials, onClose }: { credentials: Crede
       open={!!credentials}
       onClose={onClose}
       title="Senha de acesso"
-      description={`Anote e entregue a ${credentials?.name}. Ela não aparece de novo.`}
+      description={`Anote e entregue a ${credentials?.name}. Ela não aparece de novo e serve só para o primeiro acesso, quando a pessoa cria a própria senha.`}
       className="max-w-md"
       persistent
       initialFocus={copyButton}

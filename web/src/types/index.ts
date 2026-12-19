@@ -16,6 +16,8 @@ export interface User {
   role: UserRole;
   clinicId?: string;
   isActive: boolean;
+  /** Signed in with the password the owner handed out: the API only lets them change it. */
+  mustChangePassword?: boolean;
 }
 
 export interface Clinic {

@@ -23,8 +23,28 @@ test('the owner gives a reception login, which works until it is removed', async
   await shot(page, 'configuracoes-senha');
   await dialog.getByRole('button', { name: 'Já anotei' }).click();
 
-  const desk = await browser.newPage();
-  await login(desk, email, password);
+  const deskContext = await browser.newContext();
+  const desk = await deskContext.newPage();
+  const enter = async (secret: string) => {
+    await desk.goto('/login');
+    await desk.getByLabel('Usuário ou e-mail').fill(email);
+    await desk.getByLabel('Senha').fill(secret);
+    await desk.getByRole('button', { name: 'Entrar' }).click();
+  };
+  // The owner knows this password: it opens nothing until Rita creates her own.
+  await enter(password);
+  await expect(desk.getByRole('heading', { level: 1, name: 'Crie a sua senha' })).toBeVisible();
+  await desk.goto('/patients');
+  await expect(desk).toHaveURL(/\/password$/);
+  await desk.getByLabel(/^Senha provisória/).fill(password);
+  await desk.getByLabel(/^Nova senha/).fill('senha-da-rita');
+  await desk.getByLabel(/^Repita a nova senha/).fill('senha-da-rita');
+  await shot(desk, 'primeiro-acesso');
+  await desk.getByRole('button', { name: 'Salvar e entrar' }).click();
+  await expect(desk).toHaveURL(/\/dashboard$/);
+  await desk.getByRole('link', { name: 'Trocar senha' }).click();
+  await expect(desk.getByRole('heading', { level: 1, name: 'Trocar senha' })).toBeVisible();
+  await shot(desk, 'trocar-senha');
   await expect(desk.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   await desk.goto('/professionals');
   await expect(desk.getByRole('heading', { level: 1, name: 'Profissionais' })).toBeVisible();
@@ -38,7 +58,7 @@ test('the owner gives a reception login, which works until it is removed', async
   // The session that was open loses the clinic on its next request.
   await desk.goto('/patients');
   await expect(desk).toHaveURL(/\/clinic\/setup$/);
-  await desk.close();
+  await deskContext.close();
 });
 
 test('the price of an appointment type comes filled in when booking', async ({ page }) => {

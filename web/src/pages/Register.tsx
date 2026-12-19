@@ -9,11 +9,12 @@ import { Logo } from '../components/layout/Logo';
 import { Input } from '../components/ui/Input';
 import { Field } from '../components/ui/Field';
 import { authService } from '../services/auth.service';
+import { newPassword } from '../utils/password';
 import { useAuthStore } from '../store/authStore';
 
 const registerSchema = z.object({
   email: z.string().email('Email inválido'),
-  password: z.string().min(6, 'Senha deve ter no mínimo 6 caracteres'),
+  password: newPassword,
   confirmPassword: z.string(),
   firstName: z.string().min(2, 'Nome deve ter no mínimo 2 caracteres'),
   lastName: z.string().min(2, 'Sobrenome deve ter no mínimo 2 caracteres'),

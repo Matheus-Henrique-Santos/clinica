@@ -21,6 +21,7 @@ const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default:
 const EvolutionsPage = lazy(() => import('./pages/Evolutions').then((m) => ({ default: m.EvolutionsPage })));
 const PatientRecordPage = lazy(() => import('./pages/PatientRecord').then((m) => ({ default: m.PatientRecordPage })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
+const ChangePasswordPage = lazy(() => import('./pages/ChangePassword').then((m) => ({ default: m.ChangePasswordPage })));
 const ClinicSetupPage = lazy(() => import('./pages/ClinicSetup').then((m) => ({ default: m.ClinicSetupPage })));
 
 function PageFallback() {
@@ -39,9 +40,10 @@ function PageBoundary({ children }: { children: React.ReactNode }) {
 }
 
 function AppLayout({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
-  return isAuthenticated ? (
+  // With a handed out password every menu item would lead back to the same screen.
+  return isAuthenticated && !user?.mustChangePassword ? (
     <AppShell>{children}</AppShell>
   ) : (
     <>{children}</>
@@ -57,6 +59,14 @@ function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/password"
+              element={
+                <ProtectedRoute requireClinic={false} allowTemporaryPassword>
+                  <ChangePasswordPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/clinic/setup"
               element={
