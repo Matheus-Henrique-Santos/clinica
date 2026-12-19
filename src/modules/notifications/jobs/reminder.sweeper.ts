@@ -80,7 +80,7 @@ export class ReminderSweeper
          FROM "patients" p, "clinics" c
         WHERE p."id"::text = a."patientId" AND p."clinicId" = a."clinicId"
           AND c."id"::text = a."clinicId"
-          AND p."isActive" AND p."email" <> ''
+          AND c."isActive" AND p."isActive" AND p."email" <> ''
           AND a."status" IN ('pending', 'confirmed')
           AND a."startTime" >= $1 AND a."startTime" <= $2
           AND a."remindedStartTime" IS DISTINCT FROM a."startTime"

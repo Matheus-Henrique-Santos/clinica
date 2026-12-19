@@ -76,8 +76,10 @@ export class PatientsService {
     const changes = Object.fromEntries(
       Object.entries(dto).filter(([, value]) => value !== undefined),
     );
-    Object.assign(patient, changes);
-    return this.patientsRepository.save(patient);
+    // Only what came: a whole entity would undo a removal made meanwhile.
+    // Read again: `save` answers null in the columns it was not given.
+    await this.patientsRepository.save({ ...changes, id: patient.id });
+    return this.findById(id, clinicId);
   }
 
   /**
@@ -86,25 +88,34 @@ export class PatientsService {
    * and the patient would neither be told nor reminded.
    */
   async delete(id: string, clinicId: string) {
-    const patient = await this.findById(id, clinicId);
-    const ahead = await this.patientsRepository.manager.count(Appointment, {
-      where: {
-        clinicId,
-        patientId: id,
-        status: In(ACTIVE_STATUSES),
-        endTime: MoreThan(new Date()),
-      },
-    });
-    if (ahead > 0) {
-      throw new ConflictException(
-        ahead === 1
-          ? 'Este paciente tem 1 consulta marcada. Cancele antes de excluir.'
-          : `Este paciente tem ${ahead} consultas marcadas. Cancele antes de excluir.`,
-      );
-    }
+    return this.patientsRepository.manager.transaction(async (manager) => {
+      // Waits for a booking in progress, which holds the same row, and counts it.
+      const patient = await manager.findOne(Patient, {
+        where: { id, clinicId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!patient) {
+        throw new NotFoundException('Paciente não encontrado');
+      }
+      const ahead = await manager.count(Appointment, {
+        where: {
+          clinicId,
+          patientId: id,
+          status: In(ACTIVE_STATUSES),
+          endTime: MoreThan(new Date()),
+        },
+      });
+      if (ahead > 0) {
+        throw new ConflictException(
+          ahead === 1
+            ? 'Este paciente tem 1 consulta marcada. Cancele antes de excluir.'
+            : `Este paciente tem ${ahead} consultas marcadas. Cancele antes de excluir.`,
+        );
+      }
 
-    patient.isActive = false;
-    return this.patientsRepository.save(patient);
+      patient.isActive = false;
+      return manager.save(patient);
+    });
   }
 
   /** Back to the lists, with the same record. */

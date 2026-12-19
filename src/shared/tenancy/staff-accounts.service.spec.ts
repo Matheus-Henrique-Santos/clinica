@@ -12,6 +12,8 @@ const member = {
 
 describe('StaffAccounts', () => {
   const manager = {
+    // The clinic, still open.
+    findOne: jest.fn().mockResolvedValue({ id: 'clinic-a' }),
     create: jest.fn((_entity: unknown, input: object) => input),
     save: jest.fn((input: object) => Promise.resolve({ id: 'new', ...input })),
     update: jest.fn().mockResolvedValue({ affected: 1 }),
@@ -38,6 +40,12 @@ describe('StaffAccounts', () => {
       role: UserRole.PROFESSIONAL,
       clinicId: 'clinic-a',
     });
+  });
+
+  it('hires nobody for a clinic that was closed', async () => {
+    manager.findOne.mockResolvedValueOnce(null);
+    await expect(join(null)).rejects.toThrow('Esta clínica foi fechada');
+    expect(manager.save).not.toHaveBeenCalled();
   });
 
   it('gives a new password to an account that comes from outside', async () => {

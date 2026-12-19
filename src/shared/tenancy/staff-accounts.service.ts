@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import { EntityManager, IsNull } from 'typeorm';
+import { Clinic } from '../../modules/clinics/entities/clinic.entity';
 import { User, UserRole } from '../../modules/auth/entities/user.entity';
 import { isUniqueViolation } from '../database/unique-violation';
 import { assertAccountLinkable } from './account-linking';
@@ -40,6 +41,7 @@ export class StaffAccounts {
       .getOne();
   }
 
+  /** Has to run inside a transaction. */
   async join(
     manager: EntityManager,
     clinicId: string,
@@ -47,6 +49,15 @@ export class StaffAccounts {
     member: StaffMember,
     account: User | null,
   ): Promise<JoinedAccount> {
+    // Held until the transaction ends: closing the clinic waits and then
+    // releases this account too, or comes first and nobody is hired.
+    const clinic = await manager.findOne(Clinic, {
+      where: { id: clinicId, isActive: true },
+      select: { id: true },
+      lock: { mode: 'pessimistic_read' },
+    });
+    if (!clinic) throw new ConflictException('Esta clínica foi fechada');
+
     if (!account) return this.create(manager, clinicId, role, member);
     assertAccountLinkable(account, clinicId);
 

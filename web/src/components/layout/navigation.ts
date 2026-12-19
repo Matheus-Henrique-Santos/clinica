@@ -22,5 +22,5 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   { to: '/professionals', label: 'Profissionais', icon: Stethoscope },
   { to: '/reports', label: 'Relatórios', icon: BarChart3 },
-  { to: '/settings', label: 'Configurações', icon: Settings, roles: [UserRole.CLINIC_OWNER] },
+  { to: '/settings', label: 'Configurações', icon: Settings, roles: [UserRole.CLINIC_OWNER, UserRole.RECEPTIONIST] },
 ];

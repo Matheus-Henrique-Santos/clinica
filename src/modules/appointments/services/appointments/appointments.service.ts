@@ -58,6 +58,9 @@ export class AppointmentsService {
     const endTime = await this.resolveEnd(clinicId, dto, startTime);
 
     return this.dataSource.transaction(async (manager) => {
+      if (dto.patientId) {
+        await this.references.holdPatient(manager, clinicId, dto.patientId);
+      }
       await this.availability.assertBookable(manager, clinicId, {
         professionalId: dto.professionalId,
         start: startTime,
@@ -208,8 +211,12 @@ export class AppointmentsService {
     if (dto.professionalId && dto.professionalId !== current.professionalId) {
       await this.references.professional(clinicId, dto.professionalId);
     }
-    if (dto.patientId && dto.patientId !== current.patientId) {
-      await this.references.patient(clinicId, dto.patientId);
+    const newPatientId =
+      dto.patientId && dto.patientId !== current.patientId
+        ? dto.patientId
+        : null;
+    if (newPatientId) {
+      await this.references.patient(clinicId, newPatientId);
     }
 
     const startTime = dto.startTime
@@ -245,7 +252,12 @@ export class AppointmentsService {
     };
 
     if (!moved) {
-      await this.appointmentsRepository.update({ id, clinicId }, changes);
+      await this.dataSource.transaction(async (manager) => {
+        if (newPatientId) {
+          await this.references.holdPatient(manager, clinicId, newPatientId);
+        }
+        await manager.update(Appointment, { id, clinicId }, changes);
+      });
       return this.findById(id, clinicId);
     }
 
@@ -256,6 +268,12 @@ export class AppointmentsService {
     }
 
     return this.dataSource.transaction(async (manager) => {
+      // An old booking left open does not go back to the agenda without its patient.
+      const expected =
+        newPatientId ?? (endTime > new Date() ? current.patientId : null);
+      if (expected) {
+        await this.references.holdPatient(manager, clinicId, expected);
+      }
       await this.availability.assertBookable(manager, clinicId, {
         professionalId,
         start: startTime,

@@ -12,6 +12,7 @@ import {
 import { Evolution } from '../../modules/evolution/entities/evolution.entity';
 import { randomUUID } from 'node:crypto';
 import { wallClock } from '../../modules/availability/domain/zoned-time';
+import { nationalHolidaysBetween } from '../../modules/holidays/domain/national-holidays';
 import { parseCalendarDate } from '../../modules/holidays/domain/calendar-date';
 import {
   recordHash,
@@ -211,7 +212,7 @@ async function createProfessionals(
 }
 
 /**
- * Weekdays from 7 days ago to 7 days ahead, four sessions a day per
+ * Working days from 7 days ago to 7 days ahead, four sessions a day per
  * professional at fixed hours (UTC-3 → 11:00/13:00/17:00/19:00 UTC).
  */
 async function createAgenda(
@@ -235,6 +236,8 @@ async function createAgenda(
   for (let offset = -7; offset <= 7; offset++) {
     const day = new Date(startOfToday + offset * 86_400_000);
     if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+    const date = day.toISOString().slice(0, 10);
+    if (nationalHolidaysBetween(date, date).length > 0) continue;
 
     for (const professional of professionals) {
       for (const hour of hoursUtc) {

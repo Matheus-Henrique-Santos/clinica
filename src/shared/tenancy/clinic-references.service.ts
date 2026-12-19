@@ -1,8 +1,11 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
-import { DataSource, FindOptionsWhere } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere } from 'typeorm';
 import { Appointment } from '../../modules/appointments/entities/appointment.entity';
 import { Patient } from '../../modules/patients/entities/patient.entity';
 import { Professional } from '../../modules/professionals/entities/professional.entity';
+
+const patientNotFound = () =>
+  new UnprocessableEntityException('Paciente não encontrado nesta clínica');
 
 /**
  * Validates ids that arrive in request bodies. The clinic always comes from
@@ -19,6 +22,23 @@ export class ClinicReferences {
     return this.findPatient({ id, clinicId, isActive: true });
   }
 
+  /**
+   * Same check inside the transaction that books: until it ends the patient
+   * cannot be removed, nor the removal miss the appointment being written.
+   */
+  async holdPatient(
+    manager: EntityManager,
+    clinicId: string,
+    id: string,
+  ): Promise<void> {
+    const patient = await manager.findOne(Patient, {
+      where: { id, clinicId, isActive: true },
+      select: { id: true },
+      lock: { mode: 'pessimistic_read' },
+    });
+    if (!patient) throw patientNotFound();
+  }
+
   /** For reading the past: the record outlives the patient's registration. */
   patientEvenRemoved(clinicId: string, id: string): Promise<Patient> {
     return this.findPatient({ id, clinicId });
@@ -32,9 +52,7 @@ export class ClinicReferences {
       .findOne({ where });
 
     if (!patient) {
-      throw new UnprocessableEntityException(
-        'Paciente não encontrado nesta clínica',
-      );
+      throw patientNotFound();
     }
 
     return patient;
