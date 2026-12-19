@@ -109,6 +109,23 @@ describe('AppointmentFormModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('sends the price of the session, which the revenue reports add up', async () => {
+    const create = vi.spyOn(appointmentsService, 'create').mockResolvedValue({} as Appointment);
+    renderForm({ draft: { start: new Date('2027-03-02T08:00:00-03:00'), professionalId: 'pro-1' } });
+    await screen.findByRole('option', { name: /Ana Souza/ });
+    const value = screen.getByLabelText(/Valor da sessão/);
+
+    await userEvent.type(value, 'cento e vinte');
+    await userEvent.click(screen.getByRole('button', { name: 'Agendar' }));
+    expect(await screen.findByText('Informe um valor como 150,00')).toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+
+    await userEvent.clear(value);
+    await userEvent.type(value, '120,5');
+    await userEvent.click(screen.getByRole('button', { name: 'Agendar' }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ value: 120.5 })));
+  });
+
   it('requires a professional before calling the API', async () => {
     const create = vi.spyOn(appointmentsService, 'create');
     renderForm();
@@ -129,6 +146,7 @@ describe('AppointmentFormModal', () => {
         startTime: new Date('2027-03-02T08:00:00-03:00'),
         endTime: new Date('2027-03-02T09:20:00-03:00'),
         notes: 'Trazer exames',
+        value: 1250.5,
         status: 'confirmed',
         isActive: true,
         createdAt: new Date(),
@@ -143,12 +161,14 @@ describe('AppointmentFormModal', () => {
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Paciente' })).toHaveValue('João Araújo'));
     await userEvent.click(screen.getByRole('button', { name: 'Limpar' }));
     await userEvent.clear(screen.getByLabelText('Observações'));
+    expect(screen.getByLabelText(/Valor da sessão/)).toHaveValue('1.250,50');
+    await userEvent.clear(screen.getByLabelText(/Valor da sessão/));
     await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
 
     expect(update).toHaveBeenCalledWith(
       'c',
       'a-1',
-      expect.objectContaining({ patientId: null, notes: null, appointmentTypeId: 'type-1', endTime: new Date('2027-03-02T09:20:00-03:00') }),
+      expect.objectContaining({ patientId: null, notes: null, value: null, appointmentTypeId: 'type-1', endTime: new Date('2027-03-02T09:20:00-03:00') }),
     );
   });
 

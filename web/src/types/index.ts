@@ -102,6 +102,8 @@ export interface Appointment {
   endTime: Date;
   status: AppointmentStatus;
   notes?: string;
+  /** Price in reais. */
+  value?: number | null;
   isActive: boolean;
   createdAt: Date;
 }

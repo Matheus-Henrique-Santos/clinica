@@ -6,6 +6,7 @@ import {
   IsArray,
   IsDivisibleBy,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -75,6 +76,13 @@ export class CreateSeriesDto extends SeriesRuleDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  /** Price of each session, in reais; null clears it. The column holds up to 99,999,999.99. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(99_999_999.99)
+  value?: number;
 
   /**
    * Starts shown in the preview the user confirmed. If the agenda changed
