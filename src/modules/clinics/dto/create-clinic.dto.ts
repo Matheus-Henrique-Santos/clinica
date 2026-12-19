@@ -4,10 +4,12 @@ import {
   IsEmail,
   IsNotEmpty,
   IsOptional,
-  IsNumber,
+  IsInt,
+  Max,
   Min,
   ValidateBy,
 } from 'class-validator';
+import { MayBeOmitted } from '../../../shared/validation/optional';
 import { Trim } from '../../../shared/validation/trim';
 import { isValidTimeZone } from '../../availability/domain/zoned-time';
 
@@ -33,28 +35,31 @@ export class CreateClinicDto {
   @IsString()
   address?: string;
 
-  @IsOptional()
-  @IsNumber()
+  @MayBeOmitted()
+  @IsInt()
   @Min(1)
+  @Max(100_000)
   numberOfRooms?: number;
 
-  @IsOptional()
-  @IsNumber()
+  @MayBeOmitted()
+  @IsInt()
   @Min(1)
+  @Max(100_000)
   numberOfProfessionals?: number;
 
-  @IsOptional()
-  @IsNumber()
+  @MayBeOmitted()
+  @IsInt()
   @Min(1)
+  @Max(100_000)
   numberOfPatients?: number;
 
   /** Close on Carnaval and Corpus Christi (national optional days). */
-  @IsOptional()
+  @MayBeOmitted()
   @IsBoolean()
   observesOptionalHolidays?: boolean;
 
   /** IANA zone, e.g. America/Sao_Paulo, America/Manaus, America/Rio_Branco. */
-  @IsOptional()
+  @MayBeOmitted()
   @ValidateBy({
     name: 'isTimeZone',
     validator: {

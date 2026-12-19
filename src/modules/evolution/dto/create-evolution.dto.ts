@@ -1,5 +1,6 @@
-import { PartialType, PickType } from '@nestjs/mapped-types';
+import { PickType } from '@nestjs/swagger';
 import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { Changes } from '../../../shared/validation/optional';
 
 const FIELD_MAX = 8000;
 
@@ -32,7 +33,7 @@ export class CreateEvolutionDto {
   plan?: string;
 }
 
-export class UpdateEvolutionDto extends PartialType(
+export class UpdateEvolutionDto extends Changes(
   PickType(CreateEvolutionDto, [
     'subjective',
     'objective',

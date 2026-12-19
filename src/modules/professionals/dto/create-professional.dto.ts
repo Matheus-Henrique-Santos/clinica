@@ -12,6 +12,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { MayBeOmitted } from '../../../shared/validation/optional';
 import { WEEKDAY_NAMES } from '../../availability/domain/weekly-schedule';
 import {
   IsAfterTimeOf,
@@ -79,7 +80,7 @@ export class CreateProfessionalDto {
   workSchedule?: Record<string, { start: string; end: string }> | null;
 
   /** Patients this professional can see at the same time (1 = no overlap). */
-  @IsOptional()
+  @MayBeOmitted()
   @IsInt()
   @Min(1)
   @Max(20)
