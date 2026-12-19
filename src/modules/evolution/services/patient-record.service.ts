@@ -34,7 +34,10 @@ export class PatientRecordService {
 
   async timeline(clinicId: string, user: AuthenticatedUser, patientId: string) {
     assertMayReadHealthData(user);
-    const patient = await this.references.patient(clinicId, patientId);
+    const patient = await this.references.patientEvenRemoved(
+      clinicId,
+      patientId,
+    );
 
     return this.dataSource.transaction(async (manager) => {
       const [evolutions, assessments, addenda] = await Promise.all([
@@ -108,7 +111,7 @@ export class PatientRecordService {
 
   /** Who opened or changed this patient's record (clinic owner only). */
   async accessLog(clinicId: string, patientId: string) {
-    await this.references.patient(clinicId, patientId);
+    await this.references.patientEvenRemoved(clinicId, patientId);
     const entries = await this.dataSource.manager.find(ClinicalAccessLog, {
       where: { clinicId, patientId },
       order: { createdAt: 'DESC' },
