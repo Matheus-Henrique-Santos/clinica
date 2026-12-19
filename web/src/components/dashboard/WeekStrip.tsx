@@ -28,9 +28,8 @@ export function WeekStrip({ days, selected, onSelect }: WeekStripProps) {
               )}
             >
               <span className="text-xs font-semibold text-fg">
-                {day.count}
-                <span className="sr-only"> {day.count === 1 ? 'atendimento' : 'atendimentos'}, </span>
-              </span>
+                {day.count} <span className="sr-only">{day.count === 1 ? 'atendimento' : 'atendimentos'},</span>
+              </span>{' '}
               <span className="flex h-20 w-full items-end justify-center">
                 <span
                   className={cn(
