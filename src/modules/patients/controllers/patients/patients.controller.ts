@@ -17,6 +17,9 @@ import { CreatePatientDto } from '../../dto/create-patient.dto';
 import { UpdatePatientDto } from '../../dto/update-patient.dto';
 import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membership.guard';
+import { RolesGuard } from '../../../../shared/guards/roles.guard';
+import { Roles } from '../../../../shared/decorators/roles.decorator';
+import { UserRole } from '../../../auth/entities/user.entity';
 import {
   PageQuery,
   TOTAL_COUNT_HEADER,
@@ -25,7 +28,7 @@ import { PatientSearchQuery } from '../../dto/patient-search.query';
 
 @ApiTags('Pacientes')
 @Controller('clinics/:clinicId/patients')
-@UseGuards(JwtAuthGuard, ClinicMembershipGuard)
+@UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 export class PatientsController {
   constructor(private patientsService: PatientsService) {}
 
@@ -83,6 +86,7 @@ export class PatientsController {
   }
 
   @Delete(':id')
+  @Roles(UserRole.CLINIC_OWNER, UserRole.RECEPTIONIST)
   async delete(@Param('clinicId') clinicId: string, @Param('id') id: string) {
     return this.patientsService.delete(id, clinicId);
   }

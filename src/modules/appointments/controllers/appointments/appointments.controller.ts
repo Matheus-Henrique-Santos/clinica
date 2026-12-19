@@ -16,11 +16,12 @@ import { UpdateAppointmentDto } from '../../dto/update-appointment.dto';
 import { ChangeStatusDto } from '../../dto/change-status.dto';
 import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membership.guard';
+import { OwnAppointmentGuard } from '../../guards/own-agenda.guard';
 import { ListAppointmentsQuery } from '../../dto/list-appointments.query';
 
 @ApiTags('Agendamentos')
 @Controller('clinics/:clinicId/appointments')
-@UseGuards(JwtAuthGuard, ClinicMembershipGuard)
+@UseGuards(JwtAuthGuard, ClinicMembershipGuard, OwnAppointmentGuard)
 export class AppointmentsController {
   constructor(private appointmentsService: AppointmentsService) {}
 

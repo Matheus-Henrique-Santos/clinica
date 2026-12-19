@@ -160,6 +160,14 @@ export function AppointmentsPage() {
     enabled: !!clinicId,
   });
 
+  // Like the API: a professional sees the whole agenda and changes only their own.
+  const ownAgendaOnly = user?.role === UserRole.PROFESSIONAL;
+  const ownProfessionalId = ownAgendaOnly ? (professionals?.find((p) => p.userId === user.id)?.id ?? '') : undefined;
+  const mayChange = useCallback(
+    (professionalId: string) => ownProfessionalId === undefined || ownProfessionalId === professionalId,
+    [ownProfessionalId],
+  );
+
   const lookups = useMemo(
     () => ({
       professionals: new Map((professionals ?? []).map((p) => [p.id, p])),
@@ -174,11 +182,14 @@ export function AppointmentsPage() {
     () => [
       ...appointments
         .filter((a) => showCancelled || !HIDDEN_BY_DEFAULT.has(a.status))
-        .map((a) => toAppointmentEvent(a, lookups)),
+        .map((a) => {
+          const event = toAppointmentEvent(a, lookups);
+          return mayChange(a.professionalId) ? event : { ...event, editable: false };
+        }),
       ...toHolidayEvents(holidays),
       ...(wantsFreeSlots && availability ? toFreeSlotEvents(availability.slots) : []),
     ],
-    [appointments, holidays, availability, wantsFreeSlots, showCancelled, lookups],
+    [appointments, holidays, availability, wantsFreeSlots, showCancelled, lookups, mayChange],
   );
 
   const selectedProfessional = professionalFilter ? lookups.professionals.get(professionalFilter) : undefined;
@@ -426,6 +437,7 @@ export function AppointmentsPage() {
           setFormOpen(true);
         }}
         onChangeStatus={changeStatus}
+        readOnly={!!details && !mayChange(details.professionalId)}
         recordLink={
           details?.patientId && user && CLINICAL_ROLES.includes(user.role)
             ? `/patients/${details.patientId}/record?appointment=${details.id}`
@@ -455,6 +467,7 @@ export function AppointmentsPage() {
         clinicId={clinicId}
         appointment={editing}
         draft={draft}
+        onlyProfessionalId={ownProfessionalId}
         onSuccess={refresh}
       />
     </div>

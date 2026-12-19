@@ -22,6 +22,7 @@ import {
   SeriesFollowingDto,
   SeriesRuleDto,
 } from '../../dto/appointment-series.dto';
+import { OwnSeriesGuard } from '../../guards/own-agenda.guard';
 import { AppointmentSeriesService } from '../../services/series/appointment-series.service';
 
 /** Clinic staff book packages; patients cannot. */
@@ -33,7 +34,7 @@ const STAFF = [
 
 @ApiTags('Pacotes de sessões')
 @Controller('clinics/:clinicId/appointment-series')
-@UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard, OwnSeriesGuard)
 @Roles(...STAFF)
 export class AppointmentSeriesController {
   constructor(private readonly series: AppointmentSeriesService) {}
