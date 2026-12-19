@@ -274,6 +274,12 @@ export class EnvironmentVariables {
   @Min(500)
   @Max(30000)
   NOTIFICA_API_TIMEOUT_MS = 5000;
+
+  /** How often appointments about a day away are searched for patients to remind. */
+  @IsInt()
+  @Min(10_000)
+  @Max(3_600_000)
+  REMINDER_SWEEP_INTERVAL_MS = 300_000;
 }
 
 const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
@@ -297,6 +303,7 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
   'AGENDA_SWEEP_INTERVAL_MS',
   'AGENDA_ORPHAN_SWEEP_INTERVAL_MS',
   'NOTIFICA_API_TIMEOUT_MS',
+  'REMINDER_SWEEP_INTERVAL_MS',
 ]);
 
 const DECIMAL_KEYS = new Set<keyof EnvironmentVariables>([

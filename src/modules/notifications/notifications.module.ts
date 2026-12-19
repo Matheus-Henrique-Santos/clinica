@@ -4,6 +4,7 @@ import { EmailService } from './services/email.service';
 import { NotificationService } from './services/notification.service';
 import { NotificaApiNotifier } from './services/notifica-api.notifier';
 import { AppointmentReminderJob } from './jobs/appointment-reminder.job';
+import { ReminderSweeper } from './jobs/reminder.sweeper';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { AppointmentReminderJob } from './jobs/appointment-reminder.job';
     NotificaApiNotifier,
     NotificationService,
     AppointmentReminderJob,
+    ReminderSweeper,
   ],
   exports: [EmailService, NotificationService],
 })
