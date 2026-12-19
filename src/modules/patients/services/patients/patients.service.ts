@@ -77,10 +77,9 @@ export class PatientsService {
       Object.entries(dto).filter(([, value]) => value !== undefined),
     );
     // Only what came: a whole entity would undo a removal made meanwhile.
-    return Object.assign(
-      patient,
-      await this.patientsRepository.save({ ...changes, id: patient.id }),
-    );
+    // Read again: `save` answers null in the columns it was not given.
+    await this.patientsRepository.save({ ...changes, id: patient.id });
+    return this.findById(id, clinicId);
   }
 
   /**

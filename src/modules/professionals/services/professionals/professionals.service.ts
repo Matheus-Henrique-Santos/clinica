@@ -140,10 +140,9 @@ export class ProfessionalsService {
       );
     }
     // Only what came: a whole entity would undo a removal made meanwhile.
-    return Object.assign(
-      professional,
-      await this.professionalsRepository.save({ ...dto, id: professional.id }),
-    );
+    // Read again: `save` answers null in the columns it was not given.
+    await this.professionalsRepository.save({ ...dto, id: professional.id });
+    return this.findById(id, clinicId);
   }
 
   /**

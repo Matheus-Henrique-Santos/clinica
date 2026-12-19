@@ -83,10 +83,9 @@ export class ClinicsService {
     const clinic = await this.findById(id, user);
 
     // Only what came: a whole entity would reopen a clinic closed meanwhile.
-    return Object.assign(
-      clinic,
-      await this.clinicsRepository.save({ ...dto, id: clinic.id }),
-    );
+    // Read again: `save` answers null in the columns it was not given.
+    await this.clinicsRepository.save({ ...dto, id: clinic.id });
+    return this.findById(id, user);
   }
 
   /**

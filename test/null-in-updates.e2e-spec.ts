@@ -81,6 +81,19 @@ describe('Null in updates (e2e)', () => {
   });
 
   it.each([
+    ['clinic', { email: 'novo@example.test' }, { phone: '1133334444' }],
+    ['professionals', { phone: '1' }, { licenseNumber: 'CREFITO-0' }],
+    ['patients', { email: 'c@example.test' }, { phone: '11 99999-0000' }],
+    ['appointments', { value: 160 }, { notes: 'Primeira vez' }],
+  ])(
+    '%s: answers what was left out as it is stored',
+    async (resource, change, kept) => {
+      const response = await send('put', pathOf(resource), change).expect(200);
+      expect(response.body).toMatchObject({ ...change, ...kept });
+    },
+  );
+
+  it.each([
     ['clinic', ['phone', 'email', 'address', 'description']],
     ['professionals', ['phone', 'licenseNumber', 'workStartTime']],
     ['patients', ['phone', 'email', 'dateOfBirth', 'lastName']],
