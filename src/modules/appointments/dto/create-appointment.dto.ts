@@ -3,6 +3,7 @@ import {
   IsOptional,
   IsString,
   IsNumber,
+  Max,
   Min,
   ValidateIf,
 } from 'class-validator';
@@ -39,9 +40,11 @@ export class CreateAppointmentDto {
   @IsString()
   notes?: string;
 
+  /** Price of the session, in reais; null clears it. The column holds up to 99,999,999.99. */
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Max(99_999_999.99)
   value?: number;
 
   @IsOptional()

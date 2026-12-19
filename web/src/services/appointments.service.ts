@@ -12,6 +12,8 @@ interface CreateAppointmentPayload {
   startTime: Date;
   endTime: Date;
   notes?: string | null;
+  /** Price in reais. */
+  value?: number | null;
 }
 
 export interface AvailabilityParams {

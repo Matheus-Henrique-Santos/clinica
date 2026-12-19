@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, ClipboardList, NotebookPen, Repeat, Stethoscope, UserRound } from 'lucide-react';
+import { Banknote, CalendarClock, ClipboardList, NotebookPen, Repeat, Stethoscope, UserRound } from 'lucide-react';
 import { buttonVariants } from '../ui/buttonVariants';
 import { Input } from '../ui/Input';
 import { Modal } from '../ui/Modal';
@@ -10,6 +10,7 @@ import { AppointmentStatus } from '../../types';
 import type { Appointment } from '../../types';
 import { apiErrorMessage, isMovable, statusLabels, statusTones } from './agendaModel';
 import { formatClock, formatInstant } from '../../utils/datetime';
+import { moneyText } from '../../utils/forms';
 
 interface StatusAction {
   label: string;
@@ -125,6 +126,13 @@ export function AppointmentDetailsModal({
               <dt className="sr-only">Paciente</dt>
               <UserRound className="mt-0.5 size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
               <dd className="text-warning-800 dark:text-warning-200">Paciente ainda não cadastrado</dd>
+            </div>
+          )}
+          {appointment.value != null && (
+            <div className="flex items-start gap-3">
+              <dt className="sr-only">Valor da sessão</dt>
+              <Banknote className="mt-0.5 size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
+              <dd>R$ {moneyText(appointment.value)}</dd>
             </div>
           )}
           {appointment.notes && (

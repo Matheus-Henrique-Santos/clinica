@@ -37,7 +37,7 @@ export const seriesService = {
     return response.data;
   },
 
-  async create(clinicId: string, rule: SeriesRule & { notes?: string; expectedStarts: string[] }) {
+  async create(clinicId: string, rule: SeriesRule & { notes?: string; value?: number; expectedStarts: string[] }) {
     const response = await api.post<{ appointments: Appointment[]; complete: boolean }>(
       `/clinics/${clinicId}/appointment-series`,
       rule,

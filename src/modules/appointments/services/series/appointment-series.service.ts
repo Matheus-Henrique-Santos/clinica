@@ -145,6 +145,7 @@ export class AppointmentSeriesService {
             startTime: o.start,
             endTime: o.end,
             notes: dto.notes,
+            value: dto.value ?? null,
             status: AppointmentStatus.PENDING,
             seriesId: series.id,
           }),

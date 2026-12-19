@@ -21,6 +21,7 @@ import { seriesService, type SeriesRule } from '../../services/series.service';
 import { toast } from '../../store/toastStore';
 import type { Appointment } from '../../types';
 import { calendarWeekday, clinicInstant } from '../../utils/datetime';
+import { moneyText, parseMoney } from '../../utils/forms';
 
 const appointmentSchema = z
   .object({
@@ -30,6 +31,10 @@ const appointmentSchema = z
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data'),
     startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Informe o horário'),
     durationMinutes: z.coerce.number<string>().int('Use minutos inteiros').min(5, 'Mínimo de 5 minutos').max(480, 'Máximo de 8 horas'),
+    value: z.string().refine((text) => {
+      const amount = parseMoney(text);
+      return amount === null || amount <= 99_999_999.99;
+    }, 'Informe um valor como 150,00'),
     notes: z.string().max(1000, 'Use até 1000 caracteres'),
   });
 
@@ -65,6 +70,7 @@ function initialValues(appointment?: Appointment | null, draft?: AppointmentDraf
       date: localDate(start),
       startTime: localTime(start),
       durationMinutes: String(minutes),
+      value: moneyText(appointment.value),
       notes: appointment.notes ?? '',
     };
   }
@@ -77,6 +83,7 @@ function initialValues(appointment?: Appointment | null, draft?: AppointmentDraf
     date: localDate(start),
     startTime: draft ? localTime(start) : '09:00',
     durationMinutes: String(minutes),
+    value: '',
     notes: '',
   };
 }
@@ -184,6 +191,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
         await seriesService.create(clinicId, {
           ...seriesRule,
           notes: data.notes || undefined,
+          value: parseMoney(data.value) ?? undefined,
           expectedStarts: planned.map((o) => o.start),
         });
         toast.success(`${planned.length} sessões agendadas`);
@@ -207,6 +215,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
       startTime: start,
       endTime: end,
       notes: data.notes || empty,
+      value: parseMoney(data.value) ?? empty,
     };
     try {
       if (isEditing && appointment) {
@@ -341,6 +350,14 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
             />
           </section>
         )}
+
+        <Field
+          label="Valor da sessão (R$)"
+          error={errors.value?.message}
+          hint={repeat ? 'Vale para cada sessão do pacote. Entra nos relatórios quando a sessão é realizada.' : 'Opcional. Entra nos relatórios quando a sessão é realizada.'}
+        >
+          <Input id="value" inputMode="decimal" autoComplete="off" placeholder="150,00" {...register('value')} />
+        </Field>
 
         <Field label="Observações" error={errors.notes?.message}>
           <Textarea id="notes" rows={2} placeholder="Ex.: agendado pelo WhatsApp, trazer exames…" {...register('notes')} />
