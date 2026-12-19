@@ -35,6 +35,6 @@ export class ClinicalAddendum {
   @Column()
   authorProfessionalId: string;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }
