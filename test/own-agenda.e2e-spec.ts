@@ -1,4 +1,9 @@
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 type Auth = { Authorization: string };
 
@@ -43,13 +48,8 @@ describe('A professional writes only to their own agenda (e2e)', () => {
       },
       201,
     );
-    const login = await t
-      .http()
-      .post('/auth/login')
-      .send({ login: email, password: tempPassword })
-      .expect(201);
-    const { access_token } = login.body as { access_token: string };
-    return { id, auth: { Authorization: `Bearer ${access_token}` } };
+    const accessToken = await firstAccess(t, email, tempPassword);
+    return { id, auth: { Authorization: `Bearer ${accessToken}` } };
   };
 
   const slot = (professionalId: string, hour: string) => ({

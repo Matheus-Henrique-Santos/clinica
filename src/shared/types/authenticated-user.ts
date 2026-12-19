@@ -10,6 +10,8 @@ export interface AuthenticatedUser {
   role: UserRole;
   clinicId: string | null;
   isActive: boolean;
+  /** Signed in with a password somebody else knows; see `JwtAuthGuard`. */
+  mustChangePassword: boolean;
 }
 
 export interface AuthenticatedRequest extends Request {

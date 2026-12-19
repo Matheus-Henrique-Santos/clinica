@@ -19,6 +19,7 @@ const account = (
   role: UserRole.PATIENT,
   clinicId: null,
   isActive: true,
+  mustChangePassword: false,
   ...overrides,
 });
 

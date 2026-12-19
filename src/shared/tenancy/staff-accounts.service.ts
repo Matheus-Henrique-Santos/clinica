@@ -26,6 +26,7 @@ export interface JoinedAccount {
  * have been opened by someone else, or still have a password that a former
  * clinic handed out. Whoever joins therefore always gets a new password, given
  * in person by the owner, and every session open until then stops working.
+ * The owner knows that password, so it only serves to create one's own.
  */
 @Injectable()
 export class StaffAccounts {
@@ -148,6 +149,7 @@ async function newPassword() {
     changes: {
       password: await bcrypt.hash(tempPassword, 10),
       passwordChangedAt: new Date(),
+      mustChangePassword: true,
     },
   };
 }

@@ -1,4 +1,9 @@
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 interface CalendarDay {
   date: string;
@@ -58,15 +63,12 @@ describe('Holidays (e2e)', () => {
         email,
       })
       .expect(201);
-    const login = await t
-      .http()
-      .post('/auth/login')
-      .send({
-        email,
-        password: (created.body as { tempPassword: string }).tempPassword,
-      })
-      .expect(201);
-    professional = (login.body as { access_token: string }).access_token;
+    const accessToken = await firstAccess(
+      t,
+      email,
+      (created.body as { tempPassword: string }).tempPassword,
+    );
+    professional = accessToken;
   });
 
   afterAll(async () => {

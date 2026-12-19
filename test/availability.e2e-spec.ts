@@ -1,4 +1,9 @@
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 interface Slot {
   start: string;
@@ -53,14 +58,10 @@ describe('Availability (e2e)', () => {
       })
       .expect(201);
     const body = created.body as { id: string; tempPassword: string };
-    const login = await t
-      .http()
-      .post('/auth/login')
-      .send({ email, password: body.tempPassword })
-      .expect(201);
+    const accessToken = await firstAccess(t, email, body.tempPassword);
     return {
       id: body.id,
-      token: (login.body as { access_token: string }).access_token,
+      token: accessToken,
     };
   };
 
@@ -511,15 +512,12 @@ describe('Availability (e2e)', () => {
         .set(auth(owner))
         .send({ firstName: 'Rita', lastName: 'Teste', email })
         .expect(201);
-      const login = await t
-        .http()
-        .post('/auth/login')
-        .send({
-          email,
-          password: (desk.body as { tempPassword: string }).tempPassword,
-        })
-        .expect(201);
-      const token = (login.body as { access_token: string }).access_token;
+      const accessToken = await firstAccess(
+        t,
+        email,
+        (desk.body as { tempPassword: string }).tempPassword,
+      );
+      const token = accessToken;
 
       const created = await t
         .http()

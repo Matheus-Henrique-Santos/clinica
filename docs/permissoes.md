@@ -15,7 +15,7 @@ As permissões são aplicadas por guards nas rotas (`ClinicMembershipGuard`, `Ro
 1. `POST /auth/register` sempre cria `patient` — o corpo da requisição não aceita `role` (o `ValidationPipe` recusa campos extras com 400).
 2. Quem cria uma clínica (`POST /clinics`) passa a ser `clinic_owner` dela.
 3. Profissional ou recepção cadastrado pelo dono recebe uma conta vinculada à clínica, com senha nova, entregue pessoalmente. Isso vale também quando o e-mail já tem conta: ninguém confirma o e-mail ao se cadastrar, então a conta pode ser de outra pessoa ou ter uma senha que outra clínica conhece. As sessões abertas com a senha anterior caem. Só quem já é da equipe continua com a senha que tem (o dono que também atende, a recepcionista que vira profissional).
-4. O dono gera nova senha em Profissionais e em Configurações; a própria senha dele não muda por aí.
+4. O dono gera nova senha em Profissionais e em Configurações; a própria senha dele não muda por aí. A senha que ele entrega é provisória: só abre `GET /auth/profile` e `POST /auth/password` (`JwtAuthGuard` com `@AllowTemporaryPassword()`), e o resto responde 403 `password_change_required` até a pessoa criar a dela. Assim ninguém assina prontuário com uma senha que outro conhece.
 5. Quem sai da equipe perde o vínculo e volta a ser `patient`, e as sessões abertas perdem o acesso na requisição seguinte.
 6. Paciente não tem login: o e-mail do cadastro serve para avisos e lembretes, pode se repetir (mãe e filho) e não interfere na conta de quem trabalha em outra clínica.
 
