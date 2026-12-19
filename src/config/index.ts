@@ -65,6 +65,7 @@ export interface AppConfig {
     notificaApiUrl?: string;
     notificaApiKey?: string;
     timeoutMs: number;
+    reminderSweepIntervalMs: number;
   };
   evidence: {
     source: EvidenceSourceName;
@@ -164,6 +165,7 @@ export function appConfig(): AppConfig {
       notificaApiUrl: env.NOTIFICA_API_URL,
       notificaApiKey: env.NOTIFICA_API_KEY,
       timeoutMs: env.NOTIFICA_API_TIMEOUT_MS,
+      reminderSweepIntervalMs: env.REMINDER_SWEEP_INTERVAL_MS,
     },
   };
 

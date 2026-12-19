@@ -85,11 +85,9 @@ export class Appointment {
   @Column({ type: 'varchar', length: 100, nullable: true })
   agendaBookingId: string | null;
 
-  @Column({ default: false })
-  emailReminderSent: boolean;
-
+  /** Start time the patient was last reminded of; an appointment moved since gets a new reminder. */
   @Column({ type: 'timestamp', nullable: true })
-  emailReminderSentAt: Date;
+  remindedStartTime: Date | null;
 
   @CreateDateColumn()
   createdAt: Date;

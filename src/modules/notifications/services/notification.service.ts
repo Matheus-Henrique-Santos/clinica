@@ -17,12 +17,9 @@ export class NotificationService {
     private appointmentQueue: Queue,
   ) {}
 
-  async scheduleReminder(data: AppointmentNotificationData, delayMs?: number) {
-    const delay =
-      delayMs || this.calculateReminderDelay(new Date(data.appointmentDate));
-
+  /** Queued by the reminder sweep when the appointment is about a day away. */
+  async scheduleReminder(data: AppointmentNotificationData) {
     const job = await this.appointmentQueue.add('send-reminder', data, {
-      delay,
       attempts: 3,
       backoff: {
         type: 'exponential',
@@ -30,9 +27,7 @@ export class NotificationService {
       },
     });
 
-    console.log(
-      `[Reminder] Agendado para ${new Date(Date.now() + delay).toISOString()}: ${job.id}`,
-    );
+    console.log(`[Reminder] Enfileirado: ${job.id}`);
     return job;
   }
 
@@ -68,17 +63,5 @@ export class NotificationService {
 
     console.log(`[Cancellation] Enfileirado imediatamente: ${job.id}`);
     return job;
-  }
-
-  private calculateReminderDelay(appointmentDate: Date): number {
-    const now = Date.now();
-    const appointmentTime = appointmentDate.getTime();
-    const oneHourBefore = appointmentTime - 60 * 60 * 1000;
-
-    if (oneHourBefore < now) {
-      return 0;
-    }
-
-    return oneHourBefore - now;
   }
 }
