@@ -21,10 +21,14 @@ export interface User {
 export interface Clinic {
   id: string;
   name: string;
-  email: string;
-  phone: string;
-  address?: string;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
   ownerUserId: string;
+  /** IANA zone every date of the clinic is read in. */
+  timeZone: string;
+  /** Closed on Carnaval and Corpus Christi. */
+  observesOptionalHolidays: boolean;
   numberOfRooms: number;
   numberOfProfessionals: number;
   numberOfPatients: number;

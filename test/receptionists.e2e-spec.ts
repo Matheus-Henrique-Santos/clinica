@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { User, UserRole } from '../src/modules/auth/entities/user.entity';
 import { createTestApp, signUp, TestApp } from './support/test-app';
 
 type Auth = { Authorization: string };
@@ -185,6 +187,34 @@ describe('Reception logins (e2e)', () => {
         email: 'nossa@example.test',
       })
       .expect(409);
+  });
+
+  it('treats every owner of the clinic alike, except for closing it', async () => {
+    const partner = await signUp(t, 'Socia');
+    const auth = { Authorization: `Bearer ${partner.token}` };
+    const path = `/clinics/${clinic}`;
+    await t.http().get(path).set(auth).expect(404);
+    await t.app.get(DataSource).getRepository(User).update(partner.userId, {
+      clinicId: clinic,
+      role: UserRole.CLINIC_OWNER,
+    });
+
+    await t.http().get(path).set(auth).expect(200);
+    await t.http().get(`${path}/stats`).set(auth).expect(200);
+    const saved = await t
+      .http()
+      .put(path)
+      .set(auth)
+      .send({ phone: '1133334444' })
+      .expect(200);
+    expect(saved.body).toMatchObject({ phone: '1133334444' });
+    await t.http().delete(path).set(auth).expect(404);
+    await t.http().get(`/clinics/${clinic}`).set(owner).expect(200);
+
+    const desk = await hire('mesa@example.test');
+    const rita = await signIn('mesa@example.test', desk.tempPassword);
+    await t.http().get(path).set(rita).expect(404);
+    await t.http().put(path).set(rita).send({ name: 'Outra' }).expect(404);
   });
 
   it('refuses blank names and bad e-mails', async () => {

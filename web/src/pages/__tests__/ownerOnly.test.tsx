@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SettingsPage } from '../Settings';
 import { ProfessionalsPage } from '../Professionals';
 import { professionalsService } from '../../services/professionals.service';
+import { clinicsService } from '../../services/clinics.service';
 import { scheduleService } from '../../services/schedule.service';
 import { receptionistsService } from '../../services/receptionists.service';
 import type { Professional } from '../../types';
@@ -31,6 +32,8 @@ describe('what only the clinic owner may change', () => {
   beforeEach(() => {
     vi.spyOn(receptionistsService, 'list').mockResolvedValue([]);
     vi.spyOn(scheduleService, 'appointmentTypes').mockResolvedValue([]);
+    vi.spyOn(scheduleService, 'clinicHolidays').mockResolvedValue([]);
+    vi.spyOn(clinicsService, 'getById').mockRejectedValue(new Error('not needed here'));
     vi.spyOn(professionalsService, 'list').mockResolvedValue([
       { id: 'p', clinicId: 'c', firstName: 'Paula', lastName: 'Lima', specialty: 'Pilates', isActive: true } as Professional,
     ]);

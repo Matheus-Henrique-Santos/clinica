@@ -6,6 +6,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
+import { Trim } from '../../../shared/validation/trim';
 import {
   CLINIC_HOLIDAY_TYPES,
   type ClinicHolidayType,
@@ -13,6 +14,7 @@ import {
 import { IsCalendarDate } from './date-only.validator';
 
 export class CreateClinicHolidayDto {
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)

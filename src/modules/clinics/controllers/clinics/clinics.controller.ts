@@ -40,7 +40,7 @@ export class ClinicsController {
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.clinicsService.findById(id, user.id);
+    return this.clinicsService.findById(id, user);
   }
 
   @Put(':id')
@@ -49,7 +49,7 @@ export class ClinicsController {
     @Body() dto: UpdateClinicDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.clinicsService.update(id, dto, user.id);
+    return this.clinicsService.update(id, dto, user);
   }
 
   @Delete(':id')
@@ -65,6 +65,6 @@ export class ClinicsController {
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.clinicsService.getStats(id, user.id);
+    return this.clinicsService.getStats(id, user);
   }
 }

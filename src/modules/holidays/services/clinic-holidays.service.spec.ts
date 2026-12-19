@@ -24,7 +24,7 @@ describe('ClinicHolidaysService', () => {
     const saved = await service.create(
       'clinic-a',
       {
-        name: '  Aniversário da cidade ',
+        name: 'Aniversário da cidade',
         type: HolidayType.MUNICIPAL,
         startDate: '2027-01-25',
         recurringYearly: true,

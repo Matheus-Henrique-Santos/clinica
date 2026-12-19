@@ -11,6 +11,8 @@ import { CreateClinicDto } from '../../dto/create-clinic.dto';
 import { UpdateClinicDto } from '../../dto/update-clinic.dto';
 import type { AuthenticatedUser } from '../../../../shared/types/authenticated-user';
 
+type ClinicUser = Pick<AuthenticatedUser, 'id' | 'role' | 'clinicId'>;
+
 @Injectable()
 export class ClinicsService {
   constructor(
@@ -53,9 +55,14 @@ export class ClinicsService {
     });
   }
 
-  async findById(id: string, ownerUserId: string) {
+  /**
+   * For whoever opened the clinic and for its other owners: like everywhere
+   * else, what counts is the role inside the clinic.
+   */
+  async findById(id: string, user: ClinicUser) {
+    const isOwner = user.role === UserRole.CLINIC_OWNER && user.clinicId === id;
     const clinic = await this.clinicsRepository.findOne({
-      where: { id, ownerUserId },
+      where: isOwner ? { id } : { id, ownerUserId: user.id },
     });
 
     if (!clinic) {
@@ -65,28 +72,28 @@ export class ClinicsService {
     return clinic;
   }
 
-  async update(id: string, dto: UpdateClinicDto, ownerUserId: string) {
-    const clinic = await this.findById(id, ownerUserId);
+  async update(id: string, dto: UpdateClinicDto, user: ClinicUser) {
+    const clinic = await this.findById(id, user);
 
     Object.assign(clinic, dto);
     return this.clinicsRepository.save(clinic);
   }
 
+  /** Closing the clinic is only for who opened it. */
   async delete(id: string, ownerUserId: string) {
-    const clinic = await this.findById(id, ownerUserId);
+    const clinic = await this.clinicsRepository.findOne({
+      where: { id, ownerUserId },
+    });
+    if (!clinic) {
+      throw new NotFoundException('Clínica não encontrada');
+    }
 
     clinic.isActive = false;
     return this.clinicsRepository.save(clinic);
   }
 
-  async getStats(clinicId: string, ownerUserId: string) {
-    const clinic = await this.clinicsRepository.findOne({
-      where: { id: clinicId, ownerUserId },
-    });
-
-    if (!clinic) {
-      throw new NotFoundException('Clínica não encontrada');
-    }
+  async getStats(clinicId: string, user: ClinicUser) {
+    const clinic = await this.findById(clinicId, user);
 
     return {
       clinicId: clinic.id,

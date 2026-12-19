@@ -40,7 +40,7 @@ export class ClinicHolidaysService {
     const holiday = this.holidays.create({
       clinicId,
       createdByUserId: userId,
-      name: dto.name.trim(),
+      name: dto.name,
       type: dto.type,
       startDate: dto.startDate,
       endDate: dto.endDate ?? dto.startDate,
@@ -59,7 +59,7 @@ export class ClinicHolidaysService {
     const span = daysBetween(holiday.startDate, holiday.endDate);
 
     Object.assign(holiday, {
-      ...(dto.name !== undefined && { name: dto.name.trim() }),
+      ...(dto.name !== undefined && { name: dto.name }),
       ...(dto.type !== undefined && { type: dto.type }),
       ...(dto.recurringYearly !== undefined && {
         recurringYearly: dto.recurringYearly,

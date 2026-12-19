@@ -2,13 +2,13 @@
 
 As permissões são definidas em `src/modules/auth/casl/abilities.factory.ts` (CASL, `MongoAbility`) e cobertas por `abilities.factory.spec.ts`. O isolamento entre clínicas é garantido em duas camadas: `ClinicMembershipGuard` nas rotas `/clinics/:clinicId/...` e filtro por `clinicId` em todas as consultas dos serviços.
 
-| Papel | Pode |
-| --- | --- |
-| `admin` | Tudo (operação da plataforma) |
-| `clinic_owner` | Criar clínica; ler/alterar/excluir só a clínica de que é dono; gerenciar profissionais, acessos da recepção, pacientes e agenda da própria clínica; ler o prontuário e a trilha de acesso (escreve só se também tiver perfil de profissional) |
+| Papel          | Pode                                                                                                                                                                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `admin`        | Tudo (operação da plataforma)                                                                                                                                                                                                                                                  |
+| `clinic_owner` | Criar clínica; ler/alterar só a clínica de que é dono (excluir, só quem a abriu); gerenciar profissionais, acessos da recepção, pacientes e agenda da própria clínica; ler o prontuário e a trilha de acesso (escreve só se também tiver perfil de profissional)               |
 | `professional` | Ler a clínica, pacientes e agenda da clínica; alterar só os próprios agendamentos e o próprio cadastro; ler o prontuário dos pacientes da clínica; escrever evoluções dos **próprios** atendimentos e avaliações, editar e assinar só os próprios rascunhos, registrar adendos |
-| `receptionist` | Ler a clínica e os profissionais; gerenciar pacientes e agenda; **não** acessa o prontuário (evoluções, avaliações, adendos) |
-| `patient` | Ler e alterar o próprio cadastro; ler os próprios agendamentos e evoluções |
+| `receptionist` | Ler a clínica e os profissionais; gerenciar pacientes e agenda; **não** acessa o prontuário (evoluções, avaliações, adendos)                                                                                                                                                   |
+| `patient`      | Ler e alterar o próprio cadastro; ler os próprios agendamentos e evoluções                                                                                                                                                                                                     |
 
 ## Como o papel é atribuído
 
@@ -45,11 +45,11 @@ Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é
 
 ## Agenda e disponibilidade
 
-| Ação | Quem pode |
-| --- | --- |
-| Buscar horários livres, ver tipos de atendimento e ausências | Todo membro da clínica |
-| Criar ou editar tipos de atendimento | Dono e recepção (`@Roles`) |
-| Registrar ou remover ausência de um profissional | Dono, recepção e o **próprio** profissional (regra no `TimeOffService`, porque depende do registro) |
+| Ação                                                         | Quem pode                                                                                           |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Buscar horários livres, ver tipos de atendimento e ausências | Todo membro da clínica                                                                              |
+| Criar ou editar tipos de atendimento                         | Dono e recepção (`@Roles`)                                                                          |
+| Registrar ou remover ausência de um profissional             | Dono, recepção e o **próprio** profissional (regra no `TimeOffService`, porque depende do registro) |
 
 ## Prontuário
 
