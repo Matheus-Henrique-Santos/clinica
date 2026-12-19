@@ -2,15 +2,19 @@ import {
   IsBoolean,
   IsString,
   IsEmail,
+  IsNotEmpty,
   IsOptional,
   IsNumber,
   Min,
   ValidateBy,
 } from 'class-validator';
+import { Trim } from '../../../shared/validation/trim';
 import { isValidTimeZone } from '../../availability/domain/zoned-time';
 
 export class CreateClinicDto {
+  @Trim()
   @IsString()
+  @IsNotEmpty()
   name: string;
 
   @IsOptional()

@@ -130,7 +130,7 @@ describe('Holidays (e2e)', () => {
         .send(body)
         .expect(201);
     await add({
-      name: 'Aniversário da cidade',
+      name: '  Aniversário da cidade ',
       type: 'municipal',
       startDate: '2027-01-25',
       recurringYearly: true,
@@ -169,6 +169,22 @@ describe('Holidays (e2e)', () => {
       .expect(200);
 
     expect(await carnival()).toEqual([false, false]);
+  });
+
+  it('refuses names made only of spaces', async () => {
+    const blank = { name: '   ' };
+    await t
+      .http()
+      .post(`/clinics/${clinic}/holidays/custom`)
+      .set(auth(owner))
+      .send({ ...blank, type: 'closure', startDate: '2027-05-10' })
+      .expect(400);
+    await t
+      .http()
+      .put(`/clinics/${clinic}`)
+      .set(auth(owner))
+      .send(blank)
+      .expect(400);
   });
 
   it('rejects a period that ends before it starts', async () => {

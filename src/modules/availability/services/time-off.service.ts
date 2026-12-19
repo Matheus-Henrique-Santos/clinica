@@ -106,7 +106,7 @@ export class TimeOffService {
           professionalId,
           startsAt,
           endsAt,
-          reason: dto.reason.trim(),
+          reason: dto.reason,
           createdByUserId: user.id,
         }),
       );

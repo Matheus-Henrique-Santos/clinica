@@ -70,7 +70,14 @@ describe('ClinicsService', () => {
 
   it("answers 404 for a clinic the user doesn't own", async () => {
     await expect(
-      service.findById('clinic-a', 'intruder'),
+      service.findById(
+        'clinic-a',
+        account({
+          id: 'intruder',
+          role: UserRole.CLINIC_OWNER,
+          clinicId: 'clinic-b',
+        }),
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(clinics.findOne).toHaveBeenCalledWith({
       where: { id: 'clinic-a', ownerUserId: 'intruder' },

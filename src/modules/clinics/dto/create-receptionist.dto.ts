@@ -1,23 +1,20 @@
-import { Transform } from 'class-transformer';
 import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
-
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
+import { Trim } from '../../../shared/validation/trim';
 
 export class CreateReceptionistDto {
-  @Transform(trim)
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(80)
   firstName: string;
 
-  @Transform(trim)
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(80)
   lastName: string;
 
-  @Transform(trim)
+  @Trim()
   @IsEmail()
   email: string;
 }

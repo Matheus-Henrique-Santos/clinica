@@ -1,4 +1,5 @@
 import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Trim } from '../../../shared/validation/trim';
 import { IsCalendarDate } from '../../holidays/dto/date-only.validator';
 import { IsInstant } from './schedule.validators';
 
@@ -9,6 +10,7 @@ export class CreateTimeOffDto {
   @IsInstant()
   endsAt: string;
 
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)

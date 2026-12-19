@@ -1,5 +1,4 @@
 import { PartialType } from '@nestjs/mapped-types';
-import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsDivisibleBy,
@@ -12,15 +11,14 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { Trim } from '../../../shared/validation/trim';
 import {
   MAX_DURATION_MINUTES,
   MIN_DURATION_MINUTES,
 } from '../entities/appointment-type.entity';
 
 export class CreateAppointmentTypeDto {
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(80)
