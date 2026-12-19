@@ -95,11 +95,11 @@ Funciona no Windows PowerShell 5.1 (o que vem no Windows) e no PowerShell 7. Nos
 
 Ao terminar, o script mostra os endereços:
 
-| O quê   | Onde                                                                   |
-| ------- | ---------------------------------------------------------------------- |
-| Web     | <http://localhost:8041>                                                |
-| API     | <http://localhost:8040> (Swagger em `/docs`)                           |
-| E-mails | <http://localhost:8065> (Mailpit)                                      |
+| O quê   | Onde                                                                                         |
+| ------- | -------------------------------------------------------------------------------------------- |
+| Web     | <http://localhost:8041>                                                                      |
+| API     | <http://localhost:8040> (Swagger em `/docs`)                                                 |
+| E-mails | <http://localhost:8065> (Mailpit)                                                            |
 | Login   | **`Matheus`** / **`123`** (ou `dona@controlador-agendas.local` / `controlador-agendas-demo`) |
 
 Outros comandos: `./dev.sh status` (containers e se a API e a web respondem), `./dev.sh down` (para o Docker; o banco é mantido), `./dev.sh logs [api|postgres|redis|mailpit]` e `./dev.sh reset` (apaga o banco e recria os dados de demonstração; pede confirmação). No Windows: `.\dev.ps1 -Acao Status`, `-Acao Down`, `-Acao Logs [-Servico api]` e `-Acao Reset [-Sim]`. No WSL, mantenha o projeto dentro do Linux (ex.: `~/projetos`), não em `/mnt/c` — o script avisa, porque npm e Docker ficam bem mais lentos lá.
@@ -122,20 +122,20 @@ Um comando percorre o sistema num Chromium de verdade, com os mesmos fluxos de n
 
 Se a API e a web já estiverem no ar, ele usa as duas; se não, sobe tudo (como o `./dev.sh`) e encerra a API e a web no fim. Na primeira vez baixa o Chromium do Playwright (~150 MB); depois a validação leva cerca de um minuto, mais o tempo de subir. No WSL, se o Chromium reclamar de biblioteca do sistema: `cd web && sudo npx playwright install-deps chromium`, uma vez.
 
-São 11 fluxos: login (senha errada e certa, redirecionamento de visitante), todas as telas com **Matheus / 123** no desktop e no celular sem rolagem lateral, cadastro e busca de paciente, agenda no fuso da clínica, evolução escrita e assinada pelo profissional, recepção sem acesso às pendências clínicas nem ao faturamento, relatório financeiro baixado em PDF e Excel e a API com e sem token. Ao final:
+São 13 fluxos: login (senha errada e certa, redirecionamento de visitante), todas as telas com **Matheus / 123** no desktop e no celular sem rolagem lateral, cadastro e busca de paciente, agenda no fuso da clínica, evolução escrita e assinada pelo profissional, recepção sem acesso às pendências clínicas nem ao faturamento, acesso da recepção criado e removido pelo dono em Configurações, relatório financeiro baixado em PDF e Excel e a API com e sem token. Ao final:
 
 ```text
-Validação: 11/11 fluxos ok
+Validação: 13/13 fluxos ok
 Relatório: validacao/2026-12-17_2105/relatorio/index.html
 Prints:    validacao/2026-12-17_2105/screenshots
 ```
 
-| Em `validacao/<data>/`  | O que é                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------- |
-| `relatorio/index.html`  | relatório do Playwright: cada fluxo, passo a passo, com tempo e erro; abra no navegador            |
-| `screenshots/`          | um print por tela (`desktop-painel.png`, `celular-agenda.png`, `prontuario-assinado.png`, …)       |
-| `falhas/`               | só quando algo falha: print do momento e o trace (`npx playwright show-trace <arquivo>.zip` em `web/`) |
-| `resultado.json`        | o mesmo resultado em JSON                                                                         |
+| Em `validacao/<data>/` | O que é                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `relatorio/index.html` | relatório do Playwright: cada fluxo, passo a passo, com tempo e erro; abra no navegador                |
+| `screenshots/`         | um print por tela (`desktop-painel.png`, `celular-agenda.png`, `prontuario-assinado.png`, …)           |
+| `falhas/`              | só quando algo falha: print do momento e o trace (`npx playwright show-trace <arquivo>.zip` em `web/`) |
+| `resultado.json`       | o mesmo resultado em JSON                                                                              |
 
 O código de saída é 0 quando tudo passou; se não, cada fluxo com problema aparece como `FALHOU`. A validação cria pacientes e atendimentos fictícios a cada execução e pode rodar várias vezes no mesmo banco; `./dev.sh reset` volta ao zero.
 
@@ -204,6 +204,8 @@ Listas não devolvem o histórico inteiro: pacientes e profissionais vêm em pá
 | GET/POST            | `/clinics/:clinicId/patients/:patientId/chat`                                                                           | Conversa do profissional sobre o paciente, com citações do prontuário                                                                                                                                                                                          |
 | POST                | `/clinics/:clinicId/ai/evidence`                                                                                        | Busca no PubMed + resumo que cita só os PMIDs retornados                                                                                                                                                                                                       |
 | POST                | `/clinics/:clinicId/ai/record-assist`                                                                                   | Assistente do prontuário (`correct`, `soap`, `suggest`); `GET /ai/usage` (dono) mostra uso e custo, `GET /ai/status` diz se a IA está ativa                                                                                                                    |
+| GET/POST/DELETE     | `/clinics/:clinicId/receptionists`                                                                                      | Acessos da recepção (só o dono); a senha temporária aparece uma única vez                                                                                                                                                                                      |
+| POST                | `/clinics/:clinicId/receptionists/:id/password`                                                                         | Gera nova senha para quem perdeu a dela (só o dono)                                                                                                                                                                                                            |
 | GET/POST/PUT        | `/clinics/:clinicId/appointment-types`                                                                                  | Tipos de atendimento com duração (escrita: dono e recepção; desativar em vez de apagar)                                                                                                                                                                        |
 | GET/POST/DELETE     | `/clinics/:clinicId/professionals/:id/time-off`                                                                         | Férias e ausências; o POST informa quantos atendimentos ativos caem no período                                                                                                                                                                                 |
 | GET                 | `/clinics/:clinicId/holidays?from=AAAA-MM-DD&to=AAAA-MM-DD`                                                             | Feriados e bloqueios dia a dia com `closed` (até 400 dias por consulta)                                                                                                                                                                                        |

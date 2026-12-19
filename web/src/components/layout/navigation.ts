@@ -1,5 +1,5 @@
 import { UserRole } from '../../types';
-import { BarChart3, CalendarDays, ClipboardList, LayoutDashboard, Stethoscope, Users, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardList, LayoutDashboard, Settings, Stethoscope, Users, type LucideIcon } from 'lucide-react';
 
 export interface NavItem {
   to: string;
@@ -22,4 +22,5 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   { to: '/professionals', label: 'Profissionais', icon: Stethoscope },
   { to: '/reports', label: 'Relatórios', icon: BarChart3 },
+  { to: '/settings', label: 'Configurações', icon: Settings, roles: [UserRole.CLINIC_OWNER] },
 ];

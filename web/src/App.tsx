@@ -20,6 +20,7 @@ const ProfessionalsPage = lazy(() => import('./pages/Professionals').then((m) =>
 const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })));
 const EvolutionsPage = lazy(() => import('./pages/Evolutions').then((m) => ({ default: m.EvolutionsPage })));
 const PatientRecordPage = lazy(() => import('./pages/PatientRecord').then((m) => ({ default: m.PatientRecordPage })));
+const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 const ClinicSetupPage = lazy(() => import('./pages/ClinicSetup').then((m) => ({ default: m.ClinicSetupPage })));
 
 function PageFallback() {
@@ -117,6 +118,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <EvolutionsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
                 </ProtectedRoute>
               }
             />
