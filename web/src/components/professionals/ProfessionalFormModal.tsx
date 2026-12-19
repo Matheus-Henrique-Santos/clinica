@@ -172,39 +172,29 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="firstName">Nome</Label>
+          <Field label="Nome" error={errors.firstName?.message}>
             <Input id="firstName" {...register('firstName')} />
-            {errors.firstName && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.firstName.message}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="lastName">Sobrenome</Label>
+          </Field>
+          <Field label="Sobrenome" error={errors.lastName?.message}>
             <Input id="lastName" {...register('lastName')} />
-            {errors.lastName && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.lastName.message}</p>}
-          </div>
+          </Field>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+        <Field label="Email" error={errors.email?.message}>
           <Input id="email" type="email" {...register('email')} />
-          {errors.email && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.email.message}</p>}
-        </div>
+        </Field>
 
-        <div className="space-y-2">
-          <Label htmlFor="specialty">Especialidade</Label>
+        <Field label="Especialidade" error={errors.specialty?.message}>
           <Input id="specialty" placeholder="Fisioterapia Ortopédica" {...register('specialty')} />
-          {errors.specialty && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.specialty.message}</p>}
-        </div>
+        </Field>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="licenseNumber">Registro (CREFITO)</Label>
+          <Field label="Registro (CREFITO)">
             <Input id="licenseNumber" {...register('licenseNumber')} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="phone">Telefone</Label>
+          </Field>
+          <Field label="Telefone">
             <Input id="phone" {...register('phone')} />
-          </div>
+          </Field>
         </div>
 
         <Field
@@ -239,14 +229,12 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
         </div>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="workStartTime">Início do Expediente</Label>
+          <Field label="Início do Expediente">
             <Input id="workStartTime" type="time" {...register('workStartTime')} disabled={customizeSchedule} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="workEndTime">Fim do Expediente</Label>
+          </Field>
+          <Field label="Fim do Expediente">
             <Input id="workEndTime" type="time" {...register('workEndTime')} disabled={customizeSchedule} />
-          </div>
+          </Field>
         </div>
 
         <button

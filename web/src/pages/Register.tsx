@@ -7,7 +7,7 @@ import { Button } from '../components/ui/Button';
 import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { Logo } from '../components/layout/Logo';
 import { Input } from '../components/ui/Input';
-import { Label } from '../components/ui/Label';
+import { Field } from '../components/ui/Field';
 import { authService } from '../services/auth.service';
 import { useAuthStore } from '../store/authStore';
 
@@ -64,64 +64,54 @@ export function RegisterPage() {
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {error && (
-              <div className="rounded-control border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 dark:bg-danger-950 dark:border-danger-800 dark:text-danger-200">
+              <div role="alert" className="rounded-control border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 dark:bg-danger-950 dark:border-danger-800 dark:text-danger-200">
                 {error}
               </div>
             )}
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label htmlFor="firstName">Nome</Label>
+              <Field label="Nome" error={errors.firstName?.message}>
                 <Input
                   id="firstName"
                   placeholder="João"
                   {...register('firstName')}
                 />
-                {errors.firstName && <p className="text-xs text-danger-600 dark:text-danger-400">{errors.firstName.message}</p>}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="lastName">Sobrenome</Label>
+              </Field>
+              <Field label="Sobrenome" error={errors.lastName?.message}>
                 <Input
                   id="lastName"
                   placeholder="Silva"
                   {...register('lastName')}
                 />
-                {errors.lastName && <p className="text-xs text-danger-600 dark:text-danger-400">{errors.lastName.message}</p>}
-              </div>
+              </Field>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+            <Field label="Email" error={errors.email?.message}>
               <Input
                 id="email"
                 placeholder="seu.email@exemplo.com"
                 type="email"
                 {...register('email')}
               />
-              {errors.email && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.email.message}</p>}
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label htmlFor="password">Senha</Label>
+            <Field label="Senha" error={errors.password?.message}>
               <Input
                 id="password"
                 placeholder="••••••••"
                 type="password"
                 {...register('password')}
               />
-              {errors.password && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.password.message}</p>}
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirmar Senha</Label>
+            <Field label="Confirmar Senha" error={errors.confirmPassword?.message}>
               <Input
                 id="confirmPassword"
                 placeholder="••••••••"
                 type="password"
                 {...register('confirmPassword')}
               />
-              {errors.confirmPassword && <p className="text-sm text-danger-600 dark:text-danger-400">{errors.confirmPassword.message}</p>}
-            </div>
+            </Field>
 
             <Button type="submit" size="lg" className="w-full" loading={isLoading}>
               {isLoading ? 'Cadastrando...' : 'Cadastrar'}
