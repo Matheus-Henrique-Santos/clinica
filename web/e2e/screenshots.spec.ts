@@ -16,9 +16,25 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${OUT}/${name}.png` });
 }
 
+/** The demo clinic closes on weekends and holidays: goes to the next day with appointments. */
+async function openBusyDay(page: Page) {
+  const appointments = page.getByRole('list', { name: 'Atendimentos do dia' });
+  const summary = page.getByRole('list', { name: 'Atendimentos nos próximos 7 dias' });
+  await expect(summary).toBeVisible();
+  for (let day = 0; day < 7 && !(await appointments.isVisible()); day++) {
+    const loaded = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/dashboard') && response.ok());
+    await page.getByRole('button', { name: 'Próximo dia' }).click();
+    await loaded;
+    await expect(page.getByText('Nada marcado.').or(appointments).first()).toBeVisible();
+    await page.waitForTimeout(300);
+  }
+  await expect(appointments).toBeVisible();
+  await page.mouse.move(0, 0);
+}
+
 test('dashboard and agenda @screenshots', async ({ page }) => {
   await login(page, DEMO.owner);
-  await expect(page.getByRole('list', { name: 'Atendimentos nos próximos 7 dias' })).toBeVisible();
+  await openBusyDay(page);
   await shot(page, 'painel');
 
   await page.getByRole('link', { name: 'Agenda', exact: true }).first().click();
@@ -39,6 +55,7 @@ test.describe('dark mode', () => {
 
   test('dashboard in dark mode @screenshots', async ({ page }) => {
     await login(page, DEMO.professional);
+    await openBusyDay(page);
     await expect(page.getByRole('heading', { name: 'Evoluções pendentes' })).toBeVisible();
     await shot(page, 'painel-escuro');
   });
