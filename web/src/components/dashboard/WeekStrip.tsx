@@ -22,13 +22,15 @@ export function WeekStrip({ days, selected, onSelect }: WeekStripProps) {
               type="button"
               onClick={() => onSelect(day.date)}
               aria-pressed={isSelected}
-              aria-label={`${weekday} ${dayOfMonth}: ${day.count} ${day.count === 1 ? 'atendimento' : 'atendimentos'}`}
               className={cn(
                 'group flex w-full flex-col items-center gap-1.5 rounded-xl px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
                 isSelected ? 'bg-primary-50 dark:bg-primary-950' : 'hover:bg-surface-muted',
               )}
             >
-              <span className="text-xs font-semibold text-fg">{day.count}</span>
+              <span className="text-xs font-semibold text-fg">
+                {day.count}
+                <span className="sr-only"> {day.count === 1 ? 'atendimento' : 'atendimentos'}, </span>
+              </span>
               <span className="flex h-20 w-full items-end justify-center">
                 <span
                   className={cn(
