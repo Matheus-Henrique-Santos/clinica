@@ -41,6 +41,34 @@ test('the owner gives a reception login, which works until it is removed', async
   await desk.close();
 });
 
+test('the price of an appointment type comes filled in when booking', async ({ page }) => {
+  await loginAsDeveloper(page);
+  const setPrice = async (price: string) => {
+    await page.goto('/settings');
+    await page.getByRole('button', { name: 'Editar Retorno' }).click();
+    const field = page.getByLabel(/^Valor padrão/);
+    const before = await field.inputValue();
+    await field.fill(price);
+    if (price === '1.234,50') await shot(page, 'configuracoes-tipo-de-atendimento');
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.getByText('Tipo de atendimento atualizado')).toBeVisible();
+    return before;
+  };
+
+  const before = await setPrice('1.234,50');
+  try {
+    await expect(page.getByText('30 min · R$ 1.234,50')).toBeVisible();
+    await page.goto('/appointments');
+    await page.getByRole('button', { name: 'Novo agendamento' }).click();
+    await page.getByLabel('Tipo de atendimento').selectOption({ label: 'Retorno' });
+    await expect(page.getByLabel(/^Duração/)).toHaveValue('30');
+    await expect(page.getByLabel(/^Valor da sessão/)).toHaveValue('1.234,50');
+  } finally {
+    // The demo clinic is the developer's own: leave it as it was.
+    await setPrice(before);
+  }
+});
+
 test('reception is taken away from the settings', async ({ page }) => {
   await login(page, DEMO.reception);
   await page.goto('/settings');

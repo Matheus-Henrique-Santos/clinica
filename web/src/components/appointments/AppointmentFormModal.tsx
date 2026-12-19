@@ -112,6 +112,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
     register,
     handleSubmit,
     reset,
+    getValues,
     setValue,
     watch,
     formState: { errors, isSubmitting },
@@ -177,6 +178,11 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
     if (type) {
       setValue('durationMinutes', String(type.durationMinutes), { shouldValidate: true });
     }
+    // Follows the type while it is blank or still the previous suggestion; a typed price stays.
+    const value = getValues('value').trim();
+    if (value === '' || value === moneyText(selectedType?.defaultPrice)) {
+      setValue('value', moneyText(type?.defaultPrice), { shouldValidate: true });
+    }
   };
 
   const onSubmit = async (data: AppointmentFormData) => {
@@ -233,7 +239,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
     }
   };
 
-  const activeTypes = appointmentTypes.filter((t) => t.isActive);
+  const offeredTypes = appointmentTypes.filter((t) => t.isActive || t.id === appointmentTypeId);
 
   return (
     <Modal
@@ -274,7 +280,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
           <Field label="Tipo de atendimento" hint={selectedType ? `Duração padrão: ${selectedType.durationMinutes} minutos` : undefined}>
             <Select id="appointmentTypeId" value={appointmentTypeId} onChange={(e) => onTypeChange(e.target.value)}>
               <option value="">Duração personalizada</option>
-              {activeTypes.map((t) => (
+              {offeredTypes.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
                 </option>
@@ -339,7 +345,8 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
             <FreeSlotPicker
               clinicId={clinicId}
               professionalId={professionalId}
-              appointmentTypeId={appointmentTypeId || undefined}
+              // The API sizes slots only by active types.
+              appointmentTypeId={selectedType?.isActive === false ? undefined : appointmentTypeId || undefined}
               durationMinutes={Number(durationMinutes) || undefined}
               from={date && date > today ? date : today}
               selectedStart={selectedStart}

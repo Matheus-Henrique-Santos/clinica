@@ -7,6 +7,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { decimalToNumber } from '../../../shared/database/decimal.transformer';
 
 export const MIN_DURATION_MINUTES = 5;
 export const MAX_DURATION_MINUTES = 480;
@@ -34,6 +35,16 @@ export class AppointmentType {
 
   @Column({ type: 'int' })
   durationMinutes: number;
+
+  /** Suggested price of the session, in reais; each appointment keeps its own. */
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    nullable: true,
+    transformer: decimalToNumber,
+  })
+  defaultPrice: number | null;
 
   @Column({ default: true })
   isActive: boolean;

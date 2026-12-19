@@ -37,8 +37,9 @@ export class AppointmentTypesService {
   ): Promise<AppointmentType> {
     const type = this.types.create({
       clinicId,
-      name: dto.name.trim(),
+      name: dto.name,
       durationMinutes: dto.durationMinutes,
+      defaultPrice: dto.defaultPrice ?? null,
       isActive: dto.isActive ?? true,
     });
     return this.save(type);
@@ -54,9 +55,12 @@ export class AppointmentTypesService {
       throw new NotFoundException('Tipo de atendimento não encontrado');
     }
     Object.assign(type, {
-      ...(dto.name !== undefined && { name: dto.name.trim() }),
+      ...(dto.name !== undefined && { name: dto.name }),
       ...(dto.durationMinutes !== undefined && {
         durationMinutes: dto.durationMinutes,
+      }),
+      ...(dto.defaultPrice !== undefined && {
+        defaultPrice: dto.defaultPrice,
       }),
       ...(dto.isActive !== undefined && { isActive: dto.isActive }),
     });

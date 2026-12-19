@@ -18,8 +18,12 @@ export interface AppointmentType {
   clinicId: string;
   name: string;
   durationMinutes: number;
+  /** Suggested price of the session, in reais. */
+  defaultPrice: number | null;
   isActive: boolean;
 }
+
+export type AppointmentTypePayload = Pick<AppointmentType, 'name' | 'durationMinutes' | 'defaultPrice'>;
 
 export const scheduleService = {
   /** Holidays and closures day by day, `from` and `to` inclusive (YYYY-MM-DD). */
@@ -30,8 +34,25 @@ export const scheduleService = {
     return response.data;
   },
 
+  /** Deactivated types included: past and booked appointments still point at them. */
   async appointmentTypes(clinicId: string) {
-    const response = await api.get<AppointmentType[]>(`/clinics/${clinicId}/appointment-types`);
+    const response = await api.get<AppointmentType[]>(`/clinics/${clinicId}/appointment-types`, {
+      params: { includeInactive: true },
+    });
+    return response.data;
+  },
+
+  async createAppointmentType(clinicId: string, payload: AppointmentTypePayload) {
+    const response = await api.post<AppointmentType>(`/clinics/${clinicId}/appointment-types`, payload);
+    return response.data;
+  },
+
+  async updateAppointmentType(
+    clinicId: string,
+    id: string,
+    payload: Partial<AppointmentTypePayload & Pick<AppointmentType, 'isActive'>>,
+  ) {
+    const response = await api.put<AppointmentType>(`/clinics/${clinicId}/appointment-types/${id}`, payload);
     return response.data;
   },
 };

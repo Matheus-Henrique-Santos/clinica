@@ -78,6 +78,35 @@ describe('Removing a professional (e2e)', () => {
     await openPatients(owner).expect(200);
   });
 
+  it('keeps what they had booked editable, without taking new bookings', async () => {
+    const { id } = await hire({
+      firstName: 'Nina',
+      email: 'nina@example.test',
+    });
+    const start = '2027-03-01T13:00:00.000Z';
+    const times = { startTime: start, endTime: '2027-03-01T13:50:00.000Z' };
+    const booked = await t
+      .http()
+      .post(`/clinics/${clinic}/appointments`)
+      .set(owner)
+      .send({ professionalId: id, ...times })
+      .expect(201);
+    await remove(id);
+
+    const edit = (body: object, status: number) =>
+      t
+        .http()
+        .put(
+          `/clinics/${clinic}/appointments/${(booked.body as { id: string }).id}`,
+        )
+        .set(owner)
+        .send({ professionalId: id, ...times, ...body })
+        .expect(status);
+    const edited = await edit({ notes: 'Avisar a paciente' }, 200);
+    expect(edited.body).toMatchObject({ notes: 'Avisar a paciente' });
+    await edit({ endTime: '2027-03-01T14:00:00.000Z' }, 422);
+  });
+
   it('unlinks who had been removed before the fix', async () => {
     const dataSource = t.app.get(DataSource);
     const email = 'lia.antiga@example.test';
