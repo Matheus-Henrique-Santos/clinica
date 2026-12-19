@@ -60,16 +60,19 @@ describe('a handed out password', () => {
     expect(screen.getByRole('navigation', { name: 'Principal' })).toBeInTheDocument();
   });
 
-  it('ignores a profile asked with the previous token', async () => {
+  it('asks again when the profile answers about the previous token', async () => {
     let late: (user: User) => void = () => {};
-    vi.spyOn(authService, 'getProfile').mockReturnValue(new Promise((resolve) => (late = resolve)));
-    useAuthStore.setState({ user: { ...ana, mustChangePassword: false }, isAuthenticated: true, isLoading: false });
+    const old = new Promise<User>((resolve) => (late = resolve));
+    vi.spyOn(authService, 'getProfile').mockImplementation(() =>
+      localStorage.getItem('access_token') === 'temporary' ? old : Promise.resolve({ ...ana, mustChangePassword: false }),
+    );
     window.history.pushState({}, '', '/dashboard');
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument();
+    expect(screen.getByText('Carregando...')).toBeInTheDocument();
+    // Changed in another tab while this one was still loading.
     localStorage.setItem('access_token', 'own');
     await act(async () => late(ana));
-    expect(screen.getByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument();
   });
 
   it('may be left for later by signing out', async () => {

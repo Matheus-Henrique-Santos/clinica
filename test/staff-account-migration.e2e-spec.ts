@@ -128,6 +128,12 @@ describe('Staff account migration (e2e)', () => {
       `INSERT INTO "professionals" ("userId", "clinicId", "firstName", "lastName", "specialty", "isActive") VALUES ($1, 'antiga', 'P', 'P', 'x', false)`,
       [longGone],
     );
+    // Registered as a patient when that still opened an account.
+    const treated = await account('Tratada', { role: 'clinic_owner' });
+    await db.query(
+      `INSERT INTO "patients" ("userId", "clinicId", "firstName") VALUES ($1, 'antiga', 'T')`,
+      [treated],
+    );
     const owner = await account('Propria', { role: 'clinic_owner' });
     const patient = await account('Cadastro', {});
 
@@ -145,8 +151,8 @@ describe('Staff account migration (e2e)', () => {
     >(`SELECT "id", "mustChangePassword" FROM "users"`);
     const asked = (id: string) =>
       rows.find((row) => row.id === id)?.mustChangePassword;
-    expect([desk, physio, left, opened, longGone].map(asked)).toEqual(
-      Array(5).fill(true),
+    expect([desk, physio, left, opened, longGone, treated].map(asked)).toEqual(
+      Array(6).fill(true),
     );
     expect([owner, patient].map(asked)).toEqual([false, false]);
   });

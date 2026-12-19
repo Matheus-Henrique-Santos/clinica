@@ -6,7 +6,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * - the staff;
  * - who left it, maybe to open a clinic, with the password the former owner
  *   knows. `passwordChangedAt` is only set, so far, by handing one out; who left
- *   before it existed is found by the inactive professional profile.
+ *   before it existed is found by the inactive professional profile;
+ * - patients, whose registration used to open an account the same way.
  * Anyone else signed up alone and chose theirs.
  */
 export class MustChangePassword1797710400000 implements MigrationInterface {
@@ -23,6 +24,9 @@ export class MustChangePassword1797710400000 implements MigrationInterface {
          OR EXISTS (
            SELECT 1 FROM "professionals" p
            WHERE p."userId" = u."id"::text AND NOT p."isActive"
+         )
+         OR EXISTS (
+           SELECT 1 FROM "patients" p WHERE p."userId" = u."id"::text
          )`,
     );
   }
