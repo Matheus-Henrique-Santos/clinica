@@ -44,7 +44,7 @@ export function WeekStrip({ days, selected, onSelect }: WeekStripProps) {
                   style={{ height: `${Math.max(8, (day.count / max) * 100)}%` }}
                 />
               </span>
-              <span className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{weekday}</span>
+              <span className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{weekday}</span>{' '}
               <span className={cn('text-sm font-semibold', isSelected ? 'text-primary-700 dark:text-primary-300' : 'text-fg-muted')}>
                 {dayOfMonth}
               </span>

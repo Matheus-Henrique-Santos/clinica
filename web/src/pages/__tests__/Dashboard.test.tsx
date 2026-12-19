@@ -123,9 +123,9 @@ describe('DashboardPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Próximo dia' }));
     expect(spy).toHaveBeenLastCalledWith('c', '2027-03-03');
 
-    await user.click(screen.getByRole('button', { name: /^sex 5:/ }));
+    await user.click(screen.getByRole('button', { name: /^\d+ atendimentos?, sex 5$/ }));
     expect(spy).toHaveBeenLastCalledWith('c', '2027-03-05');
-    expect(await screen.findByRole('button', { name: /^sex 5:/, pressed: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^\d+ atendimentos?, sex 5$/, pressed: true })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Dia anterior' }));
     expect(spy).toHaveBeenLastCalledWith('c', '2027-03-04');
