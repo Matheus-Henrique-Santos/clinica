@@ -139,11 +139,12 @@ export async function seedDemoData(
 
     await manager.save(
       AppointmentType,
-      APPOINTMENT_TYPES.map(([name, durationMinutes]) =>
+      APPOINTMENT_TYPES.map(([name, durationMinutes, defaultPrice]) =>
         manager.create(AppointmentType, {
           clinicId: clinic.id,
           name,
           durationMinutes,
+          defaultPrice,
         }),
       ),
     );
@@ -154,12 +155,12 @@ export async function seedDemoData(
   });
 }
 
-/** Session kinds offered by the demo clinic (name, minutes). */
-const APPOINTMENT_TYPES: ReadonlyArray<[string, number]> = [
-  ['Avaliação inicial', 60],
-  ['Sessão de fisioterapia', 50],
-  ['Pilates em grupo', 60],
-  ['Retorno', 30],
+/** Session kinds offered by the demo clinic (name, minutes, price). */
+const APPOINTMENT_TYPES: ReadonlyArray<[string, number, number]> = [
+  ['Avaliação inicial', 60, 180],
+  ['Sessão de fisioterapia', 50, 150],
+  ['Pilates em grupo', 60, 90],
+  ['Retorno', 30, 80],
 ];
 
 async function createProfessionals(

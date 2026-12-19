@@ -331,6 +331,85 @@ describe('Availability (e2e)', () => {
       );
     });
 
+    it('suggests a price, which can be changed and cleared', async () => {
+      const path = `/clinics/${clinic}/appointment-types/${evaluation}`;
+      const put = (body: object, status = 200) =>
+        t.http().put(path).set(auth(owner)).send(body).expect(status);
+
+      expect((await put({ defaultPrice: 180.5 })).body).toMatchObject({
+        name: 'Avaliação',
+        defaultPrice: 180.5,
+      });
+      await put({ defaultPrice: -1 }, 400);
+      await put({ defaultPrice: 10.999 }, 400);
+      await put({ name: '   ' }, 400);
+      const listed = await t
+        .http()
+        .get(`/clinics/${clinic}/appointment-types`)
+        .set(auth(owner))
+        .expect(200);
+      expect(listed.body).toEqual([
+        expect.objectContaining({ id: evaluation, defaultPrice: 180.5 }),
+      ]);
+      expect((await put({ defaultPrice: null })).body).toMatchObject({
+        defaultPrice: null,
+      });
+    });
+
+    it('keeps a booked appointment editable after its type is deactivated', async () => {
+      const type = (
+        await t
+          .http()
+          .post(`/clinics/${clinic}/appointment-types`)
+          .set(auth(owner))
+          .send({ name: 'Antigo', durationMinutes: 30 })
+          .expect(201)
+      ).body as { id: string };
+      const times = {
+        startTime: '2027-03-11T12:00:00.000Z',
+        endTime: '2027-03-11T12:30:00.000Z',
+      };
+      const book = (body: object, status: number) =>
+        t
+          .http()
+          .post(`/clinics/${clinic}/appointments`)
+          .set(auth(owner))
+          .send({ professionalId: solo.id, ...times, ...body })
+          .expect(status);
+      const booked = (await book({ appointmentTypeId: type.id }, 201)).body as {
+        id: string;
+      };
+      const other = (
+        await book(
+          {
+            startTime: '2027-03-11T13:00:00.000Z',
+            endTime: '2027-03-11T13:30:00.000Z',
+          },
+          201,
+        )
+      ).body as { id: string };
+      await t
+        .http()
+        .put(`/clinics/${clinic}/appointment-types/${type.id}`)
+        .set(auth(owner))
+        .send({ isActive: false })
+        .expect(200);
+
+      const edit = (id: string, status: number) =>
+        t
+          .http()
+          .put(`/clinics/${clinic}/appointments/${id}`)
+          .set(auth(owner))
+          .send({ appointmentTypeId: type.id, notes: 'Trazer exames' })
+          .expect(status);
+      expect((await edit(booked.id, 200)).body).toMatchObject({
+        appointmentTypeId: type.id,
+        notes: 'Trazer exames',
+      });
+      // Whoever did not have it cannot start using it.
+      await edit(other.id, 422);
+    });
+
     it('cannot be used by another clinic', async () => {
       const foreign = await t
         .http()

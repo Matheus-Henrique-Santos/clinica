@@ -205,10 +205,11 @@ export class AppointmentsService {
   async update(id: string, dto: UpdateAppointmentDto, clinicId: string) {
     const current = await this.findById(id, clinicId);
 
-    if (dto.professionalId) {
+    // The form resends who was already there, even if removed since then.
+    if (dto.professionalId && dto.professionalId !== current.professionalId) {
       await this.references.professional(clinicId, dto.professionalId);
     }
-    if (dto.patientId) {
+    if (dto.patientId && dto.patientId !== current.patientId) {
       await this.references.patient(clinicId, dto.patientId);
     }
 
@@ -217,7 +218,12 @@ export class AppointmentsService {
       : current.startTime;
     const endTime =
       dto.endTime || dto.appointmentTypeId
-        ? await this.resolveEnd(clinicId, dto, startTime)
+        ? await this.resolveEnd(
+            clinicId,
+            dto,
+            startTime,
+            current.appointmentTypeId,
+          )
         : new Date(
             startTime.getTime() +
               (current.endTime.getTime() - current.startTime.getTime()),
@@ -407,15 +413,21 @@ export class AppointmentsService {
 
   /**
    * End from `endTime`, or start + the appointment type's duration. A type
-   * sent along with `endTime` is still checked against the clinic.
+   * sent along with `endTime` is still checked against the clinic. An
+   * appointment may keep a type that was deactivated after it was booked.
    */
   private async resolveEnd(
     clinicId: string,
     dto: { endTime?: string; appointmentTypeId?: string },
     startTime: Date,
+    currentTypeId?: string | null,
   ): Promise<Date> {
     const type = dto.appointmentTypeId
-      ? await this.appointmentType(clinicId, dto.appointmentTypeId)
+      ? await this.appointmentType(
+          clinicId,
+          dto.appointmentTypeId,
+          dto.appointmentTypeId === currentTypeId,
+        )
       : null;
 
     let endTime: Date;
@@ -440,9 +452,10 @@ export class AppointmentsService {
   private async appointmentType(
     clinicId: string,
     id: string,
+    evenInactive = false,
   ): Promise<AppointmentType> {
     const type = await this.typesRepository.findOne({
-      where: { id, clinicId, isActive: true },
+      where: { id, clinicId, ...(evenInactive ? {} : { isActive: true }) },
     });
     if (!type) {
       throw new UnprocessableEntityException(
