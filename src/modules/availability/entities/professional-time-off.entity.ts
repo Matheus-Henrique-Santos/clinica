@@ -37,6 +37,6 @@ export class ProfessionalTimeOff {
   @Column()
   createdByUserId: string;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }

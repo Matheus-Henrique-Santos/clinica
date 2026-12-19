@@ -59,6 +59,6 @@ export class AppointmentSeries {
   @Column({ type: 'varchar', nullable: true })
   createdBy: string | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }

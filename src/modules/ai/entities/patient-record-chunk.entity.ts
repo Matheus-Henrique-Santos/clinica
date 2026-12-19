@@ -54,6 +54,6 @@ export class PatientRecordChunk {
   @Column({ type: 'vector', length: 256 })
   embedding: number[];
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 }

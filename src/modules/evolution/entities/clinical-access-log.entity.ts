@@ -44,6 +44,6 @@ export class ClinicalAccessLog {
   @Column({ type: 'uuid', nullable: true })
   recordId: string | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }
