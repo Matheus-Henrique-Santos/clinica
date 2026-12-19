@@ -47,10 +47,10 @@ export function ProfessionalsPage() {
 
   const renew = useMutation({
     mutationFn: (professional: Professional) => professionalsService.resetPassword(clinicId, professional.id),
-    onSuccess: ({ tempPassword }, professional) =>
+    onSuccess: ({ email, tempPassword }, professional) =>
       setCredentials({
         name: `${professional.firstName} ${professional.lastName}`,
-        email: professional.email ?? '',
+        email,
         tempPassword,
       }),
     onError: (err: any) => toast.error('Erro ao gerar senha', err.response?.data?.message?.toString()),

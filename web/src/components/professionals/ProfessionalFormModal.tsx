@@ -189,7 +189,11 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
           </Field>
         </div>
 
-        <Field label="Email" error={errors.email?.message}>
+        <Field
+          label="Email"
+          hint={isEditing ? 'Muda só o contato. O acesso continua com o email do primeiro cadastro.' : undefined}
+          error={errors.email?.message}
+        >
           <Input id="email" type="email" {...register('email')} />
         </Field>
 

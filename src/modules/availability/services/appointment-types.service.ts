@@ -4,14 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import { isUniqueViolation } from '../../../shared/database/unique-violation';
 import { AppointmentType } from '../entities/appointment-type.entity';
 import {
   CreateAppointmentTypeDto,
   UpdateAppointmentTypeDto,
 } from '../dto/appointment-type.dto';
-
-const UNIQUE_VIOLATION = '23505';
 
 /**
  * Types are deactivated, never deleted: past appointments keep pointing at
@@ -71,10 +70,7 @@ export class AppointmentTypesService {
     try {
       return await this.types.save(type);
     } catch (error) {
-      if (
-        error instanceof QueryFailedError &&
-        (error.driverError as { code?: string }).code === UNIQUE_VIOLATION
-      ) {
+      if (isUniqueViolation(error)) {
         throw new ConflictException(
           `Já existe um tipo de atendimento chamado "${type.name}"`,
         );

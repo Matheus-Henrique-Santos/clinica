@@ -7,7 +7,7 @@ let origin: HTMLElement | null = null;
  * Radix gives the focus back only to a `Dialog.Trigger`. Ours open from state,
  * so without this, closing one would drop keyboard and screen reader users at
  * the top of the page. When the origin is gone (a removed item), the focus
- * goes to the main content.
+ * goes to the main content, as after a click on the agenda, which focuses nothing.
  */
 export function useReturnFocus(initialFocus?: RefObject<HTMLElement | null>) {
   const target = useRef<HTMLElement | null>(null);
@@ -28,7 +28,9 @@ export function useReturnFocus(initialFocus?: RefObject<HTMLElement | null>) {
       // Another dialog took over and already holds the focus.
       if (document.querySelector('[role="dialog"]')) return;
       const back = target.current?.isConnected ? target.current : document.getElementById('conteudo');
-      back?.focus();
+      origin = null;
+      // Back where the person was, without moving the page under a mouse user.
+      back?.focus({ preventScroll: true });
     },
   };
 }

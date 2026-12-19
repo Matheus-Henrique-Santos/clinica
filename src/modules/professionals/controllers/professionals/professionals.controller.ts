@@ -71,7 +71,10 @@ export class ProfessionalsController {
   }
 
   @Get(':id')
-  async findOne(@Param('clinicId') clinicId: string, @Param('id') id: string) {
+  async findOne(
+    @Param('clinicId') clinicId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.professionalsService.findById(id, clinicId);
   }
 
@@ -79,7 +82,7 @@ export class ProfessionalsController {
   @Roles(UserRole.CLINIC_OWNER)
   async update(
     @Param('clinicId') clinicId: string,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProfessionalDto,
   ) {
     return this.professionalsService.update(id, dto, clinicId);
@@ -98,7 +101,10 @@ export class ProfessionalsController {
 
   @Delete(':id')
   @Roles(UserRole.CLINIC_OWNER)
-  async delete(@Param('clinicId') clinicId: string, @Param('id') id: string) {
+  async delete(
+    @Param('clinicId') clinicId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.professionalsService.delete(id, clinicId);
   }
 }

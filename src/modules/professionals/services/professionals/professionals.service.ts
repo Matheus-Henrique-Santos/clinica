@@ -82,7 +82,7 @@ export class ProfessionalsService {
   /** The owner's own login is not touched: they know their password. */
   async resetPassword(id: string, clinicId: string) {
     const professional = await this.findById(id, clinicId);
-    const tempPassword =
+    const access =
       professional.isActive && professional.userId
         ? await this.accounts.resetPassword(
             this.professionalsRepository.manager,
@@ -93,12 +93,12 @@ export class ProfessionalsService {
             },
           )
         : null;
-    if (!tempPassword) {
+    if (!access) {
       throw new ConflictException(
         'Este profissional não tem um acesso próprio para gerar senha',
       );
     }
-    return { tempPassword };
+    return access;
   }
 
   /** Active professionals, newest first, one page at a time. */

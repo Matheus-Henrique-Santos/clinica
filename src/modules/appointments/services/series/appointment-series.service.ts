@@ -1,3 +1,4 @@
+import { UserRole } from '../../../auth/entities/user.entity';
 import {
   ConflictException,
   Inject,
@@ -195,10 +196,21 @@ export class AppointmentSeriesService {
     clinicId: string,
     id: string,
     dto: SeriesFollowingDto,
+    role?: UserRole,
     now = new Date(),
   ) {
     const { following } = await this.dataSource.transaction(async (manager) => {
       const found = await this.following(manager, clinicId, id, dto, now);
+      if (
+        role === UserRole.PROFESSIONAL &&
+        found.following.some(
+          (a) => a.professionalId !== found.series.professionalId,
+        )
+      ) {
+        throw new UnprocessableEntityException(
+          'Há sessões deste pacote com outro profissional. Cancele as suas uma a uma ou peça à recepção.',
+        );
+      }
       if (found.following.length > 0) {
         await manager.update(
           Appointment,

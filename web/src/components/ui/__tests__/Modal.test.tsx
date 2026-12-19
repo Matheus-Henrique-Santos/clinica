@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Modal } from '../Modal';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Drawer } from '../Drawer';
+import { FormError } from '../FormError';
 import { Button } from '../Button';
 import { TempPasswordModal } from '../TempPasswordModal';
 import { Toaster } from '../Toaster';
@@ -22,6 +23,18 @@ function Chain() {
       </Modal>
       <Modal open={step === 'password'} onClose={() => setStep(null)} title="Senha">
         abc
+      </Modal>
+    </>
+  );
+}
+
+function EventLikeOpener() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <span onClick={() => setOpen(true)}>Consulta</span>
+      <Modal open={open} onClose={() => setOpen(false)} title="Detalhes">
+        texto
       </Modal>
     </>
   );
@@ -112,6 +125,35 @@ describe('Modal', () => {
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
     await waitFor(() => expect(opener).toHaveFocus());
     unmount();
+  });
+
+  it('does not send a mouse user back to the button of an earlier dialog', async () => {
+    const user = userEvent.setup();
+    render(
+      <main id="conteudo" tabIndex={-1}>
+        <Chain />
+        <EventLikeOpener />
+      </main>,
+    );
+    const earlier = screen.getByRole('button', { name: 'Novo acesso' });
+    await user.click(earlier);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(earlier).toHaveFocus());
+    earlier.blur();
+
+    // Like an appointment on the agenda, clicking it focuses nothing.
+    fireEvent.click(screen.getByText('Consulta'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
+  it('brings the reason of a refusal into view', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { rerender } = render(<FormError message={null} />);
+    expect(scroll).not.toHaveBeenCalled();
+    rerender(<FormError message="Não há vaga neste horário" />);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   });
 
   it('moves the focus to the content when what opened it is gone', async () => {

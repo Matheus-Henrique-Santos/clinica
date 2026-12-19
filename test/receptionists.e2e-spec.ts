@@ -256,6 +256,19 @@ describe('Reception logins (e2e)', () => {
       .expect(409);
   });
 
+  it('answers 409 to who signs up twice at the same time', async () => {
+    const body = {
+      email: 'dupla@example.test',
+      password: 'senha-forte-123',
+      firstName: 'Dupla',
+      lastName: 'Teste',
+    };
+    const results = await Promise.all(
+      [1, 2, 3].map(() => t.http().post('/auth/register').send(body)),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+  });
+
   it('treats every owner of the clinic alike, except for closing it', async () => {
     const partner = await signUp(t, 'Socia');
     const auth = { Authorization: `Bearer ${partner.token}` };

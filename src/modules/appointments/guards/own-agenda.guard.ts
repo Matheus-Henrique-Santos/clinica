@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   CanActivate,
   ExecutionContext,
   ForbiddenException,
@@ -48,7 +49,10 @@ abstract class OwnAgendaGuard implements CanActivate {
     if (body.professionalId !== undefined && body.professionalId !== own.id) {
       throw new ForbiddenException(OTHERS);
     }
-    if (!id || !isUUID(id)) return true;
+    if (!id) return true;
+    // PostgreSQL also reads an id without hyphens. Guards run before the pipe
+    // that refuses it, so letting it through would skip the check below.
+    if (!isUUID(id)) throw new BadRequestException('Identificador inválido');
 
     const booking = await manager.findOne(this.target, {
       where: { id, clinicId },

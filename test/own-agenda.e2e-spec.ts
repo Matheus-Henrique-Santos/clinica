@@ -103,14 +103,14 @@ describe('A professional writes only to their own agenda (e2e)', () => {
       403,
     );
     expect(message).toMatch(/próprios atendimentos/);
-    const { id } = await send(
+    const { id: other } = await send(
       'post',
       '/appointments',
       owner,
       slot(ana.id, '10'),
       201,
     );
-    const path = `/appointments/${id}`;
+    const path = `/appointments/${other}`;
     await t.http().get(`${base}${path}`).set(beto.auth).expect(200);
     await send('put', path, beto.auth, { value: 1 }, 403);
     await send(
@@ -121,6 +121,13 @@ describe('A professional writes only to their own agenda (e2e)', () => {
       403,
     );
     await send('delete', path, beto.auth, {}, 403);
+    // Other spellings the database also reads as the same id.
+    for (const id of [other.replaceAll('-', ''), `{${other}}`]) {
+      const alias = `/appointments/${encodeURIComponent(id)}`;
+      await send('put', alias, beto.auth, { value: 1 }, 400);
+      await send('delete', alias, beto.auth, {}, 400);
+      await send('put', alias, owner, { value: 1 }, 400);
+    }
     // Nor hands one of their own over to somebody else.
     await send('put', path, ana.auth, { professionalId: beto.id }, 403);
     const missing = '/appointments/00000000-0000-4000-8000-000000000000';
@@ -152,6 +159,11 @@ describe('A professional writes only to their own agenda (e2e)', () => {
     const path = `/appointment-series/${created.series.id}/cancel`;
     const body = { fromAppointmentId: created.appointments[0].id };
     await send('post', path, beto.auth, body, 403);
+    // The second session goes to Beto: Ana no longer cancels it, not even in bulk.
+    const second = `/appointments/${created.appointments[1].id}`;
+    await send('put', second, owner, { professionalId: beto.id }, 200);
+    await send('post', path, ana.auth, body, 422);
+    await send('put', second, owner, { professionalId: ana.id }, 200);
     await send('post', path, ana.auth, body, 200);
   });
 
