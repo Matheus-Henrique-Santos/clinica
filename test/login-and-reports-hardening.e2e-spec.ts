@@ -1,3 +1,4 @@
+import * as ExcelJS from 'exceljs';
 import { DataSource } from 'typeorm';
 import { DEMO_PASSWORD, seedDemoData } from '../src/database/seeds/demo.seed';
 import { ReportService } from '../src/modules/reports/services/report.service';
@@ -101,6 +102,45 @@ describe('Sign-in throttling and owner-only revenue reports (e2e)', () => {
     );
     for (const row of byProfessional.data) {
       expect(row.Profissional).not.toMatch(uuid);
+    }
+  });
+
+  it('downloads files with the rows filled in, not only the headers', async () => {
+    const { clinicId } = await seedDemoData(t.app.get(DataSource));
+    const login = await signIn('dona@controlador-agendas.local', DEMO_PASSWORD);
+    const owner = {
+      Authorization: `Bearer ${(login.body as { access_token: string }).access_token}`,
+    };
+    const day = (offset: number) =>
+      new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const download = async (path: string) => {
+      const response = await t
+        .http()
+        .get(
+          `/clinics/${clinicId}/reports/${path}?startDate=${day(-30)}&endDate=${day(0)}`,
+        )
+        .set(owner)
+        .responseType('blob')
+        .expect(200);
+      return response.body as Buffer;
+    };
+
+    for (const report of ['appointments', 'financial', 'professionals']) {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(
+        (await download(`${report}/excel`)) as unknown as ArrayBuffer,
+      );
+      const sheet = workbook.worksheets[0];
+      expect(sheet.rowCount).toBeGreaterThan(1);
+      sheet.eachRow((row) => {
+        expect(row.actualCellCount).toBe(sheet.columnCount);
+      });
+
+      const pdf = await download(`${report}/pdf`);
+      expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+      // One page object per page: 40 sessions once took more than a hundred.
+      const pages = pdf.toString('latin1').match(/\/Type \/Page\b(?!s)/g);
+      expect(pages?.length).toBeLessThan(6);
     }
   });
 

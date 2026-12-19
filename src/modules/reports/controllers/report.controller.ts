@@ -42,8 +42,7 @@ export class ReportController {
       period.status,
     );
 
-    const buffer =
-      await this.excelExportService.generateAppointmentsReport(report);
+    const buffer = await this.excelExportService.generate(report);
 
     res!.set({
       'Content-Type':
@@ -71,8 +70,7 @@ export class ReportController {
       period.status,
     );
 
-    const buffer =
-      await this.pdfExportService.generateAppointmentsReport(report);
+    const buffer = await this.pdfExportService.generate(report);
 
     res!.set({
       'Content-Type': 'application/pdf',
@@ -99,8 +97,7 @@ export class ReportController {
       range.end,
     );
 
-    const buffer =
-      await this.excelExportService.generateFinancialReport(report);
+    const buffer = await this.excelExportService.generate(report);
 
     res!.set({
       'Content-Type':
@@ -128,7 +125,7 @@ export class ReportController {
       range.end,
     );
 
-    const buffer = await this.pdfExportService.generateFinancialReport(report);
+    const buffer = await this.pdfExportService.generate(report);
 
     res!.set({
       'Content-Type': 'application/pdf',
@@ -155,8 +152,7 @@ export class ReportController {
       range.end,
     );
 
-    const buffer =
-      await this.excelExportService.generateAppointmentsReport(report);
+    const buffer = await this.excelExportService.generate(report);
 
     res!.set({
       'Content-Type':
@@ -184,8 +180,7 @@ export class ReportController {
       range.end,
     );
 
-    const buffer =
-      await this.pdfExportService.generateAppointmentsReport(report);
+    const buffer = await this.pdfExportService.generate(report);
 
     res!.set({
       'Content-Type': 'application/pdf',
