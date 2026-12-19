@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { Users, Plus, Search, Trash2 } from 'lucide-react';
+import { Users, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/Card';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
@@ -29,6 +29,7 @@ export function PatientsPage() {
   const queryClient = useQueryClient();
 
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [removed, setRemoved] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
   const [deletingPatient, setDeletingPatient] = useState<Patient | null>(null);
@@ -38,8 +39,8 @@ export function PatientsPage() {
   // Without a search the list is paged: 50 at a time, "Carregar mais" for the
   // next ones. A search asks the server and shows its best 20 matches.
   const browse = useInfiniteQuery({
-    queryKey: ['patients', clinicId, 'pages'],
-    queryFn: ({ pageParam }) => patientsService.page(clinicId, pageParam, PAGE_SIZE),
+    queryKey: ['patients', clinicId, 'pages', removed],
+    queryFn: ({ pageParam }) => patientsService.page(clinicId, pageParam, PAGE_SIZE, removed),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.items.length, 0);
@@ -48,8 +49,8 @@ export function PatientsPage() {
     enabled: !!clinicId && !search,
   });
   const found = useQuery({
-    queryKey: ['patients', clinicId, 'search', search],
-    queryFn: () => patientsService.search(clinicId, search),
+    queryKey: ['patients', clinicId, 'search', search, removed],
+    queryFn: () => patientsService.search(clinicId, search, removed),
     enabled: !!clinicId && !!search,
   });
 
@@ -61,13 +62,22 @@ export function PatientsPage() {
   const deleteMutation = useMutation({
     mutationFn: (patientId: string) => patientsService.delete(clinicId, patientId),
     onSuccess: () => {
-      toast.success('Paciente removido');
+      toast.success('Paciente excluído', 'Para trazer de volta, marque "Mostrar excluídos".');
       queryClient.invalidateQueries({ queryKey: ['patients', clinicId] });
-      setDeletingPatient(null);
     },
     onError: (err: any) => {
-      toast.error('Erro ao remover paciente', err.response?.data?.message?.toString());
+      toast.error('Paciente não excluído', err.response?.data?.message?.toString());
     },
+    onSettled: () => setDeletingPatient(null),
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (patientId: string) => patientsService.restore(clinicId, patientId),
+    onSuccess: (patient) => {
+      toast.success(`${patient.firstName} voltou à lista de pacientes`);
+      queryClient.invalidateQueries({ queryKey: ['patients', clinicId] });
+    },
+    onError: (err: any) => toast.error('Erro ao restaurar paciente', err.response?.data?.message?.toString()),
   });
 
   const openCreate = () => {
@@ -105,6 +115,15 @@ export function PatientsPage() {
               className="pl-10"
             />
           </div>
+          <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-sm text-fg-muted">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary-700"
+              checked={removed}
+              onChange={(e) => setRemoved(e.target.checked)}
+            />
+            Mostrar excluídos
+          </label>
         </CardContent>
       </Card>
 
@@ -118,7 +137,7 @@ export function PatientsPage() {
             </CardContent>
           </Card>
         ) : patients?.length === 0 ? (
-          <EmptyState icon={Users} title="Nenhum paciente encontrado" description={search ? 'Confira a busca ou cadastre um novo paciente.' : 'Cadastre o primeiro paciente da clínica.'} className="md:col-span-2 lg:col-span-3" />
+          <EmptyState icon={Users} title={removed ? 'Nenhum paciente excluído' : 'Nenhum paciente encontrado'} description={removed ? 'Quem for excluído aparece aqui, com o prontuário guardado.' : search ? 'Confira a busca ou cadastre um novo paciente.' : 'Cadastre o primeiro paciente da clínica.'} className="md:col-span-2 lg:col-span-3" />
         ) : (
           patients?.map((patient) => (
             <Card key={patient.id} className="transition-shadow hover:shadow-lg">
@@ -127,7 +146,7 @@ export function PatientsPage() {
                   <h3 className="min-w-0 break-words font-semibold text-fg">
                     {patient.firstName} {patient.lastName}
                   </h3>
-                  {(!patient.cpf || !patient.dateOfBirth) && (
+                  {!removed && (!patient.cpf || !patient.dateOfBirth) && (
                     <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-warning-100 text-warning-800 dark:bg-warning-900 dark:text-warning-200">
                       Cadastro incompleto
                     </span>
@@ -145,15 +164,30 @@ export function PatientsPage() {
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(patient)}>
-                    Ver Detalhes
-                  </Button>
+                  {!removed && (
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(patient)}>
+                      Ver Detalhes
+                    </Button>
+                  )}
+                  {removed && canDelete && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => restoreMutation.mutate(patient.id)}
+                      disabled={restoreMutation.isPending}
+                      aria-label={`Restaurar ${patient.firstName} ${patient.lastName ?? ''}`.trim()}
+                    >
+                      <RotateCcw aria-hidden="true" />
+                      Restaurar
+                    </Button>
+                  )}
                   {canOpenRecord && (
                     <Link to={`/patients/${patient.id}/record`} className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'flex-1')}>
                       Prontuário
                     </Link>
                   )}
-                  {canDelete && (
+                  {!removed && canDelete && (
                     <Button
                       variant="outline"
                       size="icon"
@@ -202,7 +236,7 @@ export function PatientsPage() {
         onClose={() => setDeletingPatient(null)}
         onConfirm={() => deletingPatient && deleteMutation.mutate(deletingPatient.id)}
         title="Excluir paciente"
-        description={`Tem certeza que deseja excluir ${deletingPatient?.firstName} ${deletingPatient?.lastName}?`}
+        description={`${deletingPatient?.firstName} ${deletingPatient?.lastName ?? ''} sai das listas e da agenda. O prontuário e o histórico continuam guardados, e dá para restaurar depois.`}
         confirmLabel="Excluir"
         isLoading={deleteMutation.isPending}
       />

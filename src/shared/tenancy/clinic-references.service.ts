@@ -1,5 +1,5 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, FindOptionsWhere } from 'typeorm';
 import { Appointment } from '../../modules/appointments/entities/appointment.entity';
 import { Patient } from '../../modules/patients/entities/patient.entity';
 import { Professional } from '../../modules/professionals/entities/professional.entity';
@@ -14,10 +14,22 @@ import { Professional } from '../../modules/professionals/entities/professional.
 export class ClinicReferences {
   constructor(private readonly dataSource: DataSource) {}
 
-  async patient(clinicId: string, id: string): Promise<Patient> {
+  /** An active patient: what new bookings and records may point at. */
+  patient(clinicId: string, id: string): Promise<Patient> {
+    return this.findPatient({ id, clinicId, isActive: true });
+  }
+
+  /** For reading the past: the record outlives the patient's registration. */
+  patientEvenRemoved(clinicId: string, id: string): Promise<Patient> {
+    return this.findPatient({ id, clinicId });
+  }
+
+  private async findPatient(
+    where: FindOptionsWhere<Patient>,
+  ): Promise<Patient> {
     const patient = await this.dataSource
       .getRepository(Patient)
-      .findOne({ where: { id, clinicId, isActive: true } });
+      .findOne({ where });
 
     if (!patient) {
       throw new UnprocessableEntityException(

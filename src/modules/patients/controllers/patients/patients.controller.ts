@@ -6,6 +6,7 @@ import {
   Get,
   Put,
   Delete,
+  HttpCode,
   Body,
   Param,
   Query,
@@ -20,10 +21,8 @@ import { ClinicMembershipGuard } from '../../../../shared/guards/clinic-membersh
 import { RolesGuard } from '../../../../shared/guards/roles.guard';
 import { Roles } from '../../../../shared/decorators/roles.decorator';
 import { UserRole } from '../../../auth/entities/user.entity';
-import {
-  PageQuery,
-  TOTAL_COUNT_HEADER,
-} from '../../../../shared/pagination/page.query';
+import { PatientListQuery } from '../../dto/patient-list.query';
+import { TOTAL_COUNT_HEADER } from '../../../../shared/pagination/page.query';
 import { PatientSearchQuery } from '../../dto/patient-search.query';
 
 @ApiTags('Pacientes')
@@ -42,17 +41,18 @@ export class PatientsController {
 
   @Get()
   @ApiOkResponse({
-    description: 'Uma página de pacientes ativos, em ordem de nome.',
+    description:
+      'Uma página de pacientes, em ordem de nome: os ativos ou, com removed=true, os excluídos.',
     headers: {
       [TOTAL_COUNT_HEADER]: {
-        description: 'Total de pacientes ativos da clínica',
+        description: 'Total de pacientes da lista pedida',
         schema: { type: 'integer' },
       },
     },
   })
   async findAll(
     @Param('clinicId') clinicId: string,
-    @Query() page: PageQuery,
+    @Query() page: PatientListQuery,
     @Res({ passthrough: true }) res: Response,
   ) {
     const { items, total } = await this.patientsService.findAllByClinic(
@@ -68,7 +68,7 @@ export class PatientsController {
     @Param('clinicId') clinicId: string,
     @Query() query: PatientSearchQuery,
   ) {
-    return this.patientsService.search(clinicId, query.q);
+    return this.patientsService.search(clinicId, query.q, query.removed);
   }
 
   @Get(':id')
@@ -83,6 +83,13 @@ export class PatientsController {
     @Body() dto: UpdatePatientDto,
   ) {
     return this.patientsService.update(id, dto, clinicId);
+  }
+
+  @Post(':id/restore')
+  @HttpCode(200)
+  @Roles(UserRole.CLINIC_OWNER, UserRole.RECEPTIONIST)
+  restore(@Param('clinicId') clinicId: string, @Param('id') id: string) {
+    return this.patientsService.restore(id, clinicId);
   }
 
   @Delete(':id')

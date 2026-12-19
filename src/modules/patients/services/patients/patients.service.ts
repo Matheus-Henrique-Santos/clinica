@@ -1,12 +1,18 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, MoreThan, Repository } from 'typeorm';
 import { Patient } from '../../entities/patient.entity';
 import { CreatePatientDto } from '../../dto/create-patient.dto';
 import { UpdatePatientDto } from '../../dto/update-patient.dto';
+import { Appointment } from '../../../appointments/entities/appointment.entity';
+import { ACTIVE_STATUSES } from '../../../availability/services/availability.service';
+import { PatientListQuery } from '../../dto/patient-list.query';
 import {
   Page,
-  PageQuery,
   likePattern,
   pageOptions,
 } from '../../../../shared/pagination/page.query';
@@ -37,13 +43,13 @@ export class PatientsService {
     );
   }
 
-  /** Active patients in name order, one page at a time. */
+  /** Active (or removed) patients in name order, one page at a time. */
   async findAllByClinic(
     clinicId: string,
-    page: PageQuery = {},
+    page: PatientListQuery = {},
   ): Promise<Page<Patient>> {
     const [items, total] = await this.patientsRepository.findAndCount({
-      where: { clinicId, isActive: true },
+      where: { clinicId, isActive: !page.removed },
       order: { firstName: 'ASC', lastName: 'ASC', id: 'ASC' },
       ...pageOptions(page),
     });
@@ -74,19 +80,46 @@ export class PatientsService {
     return this.patientsRepository.save(patient);
   }
 
+  /**
+   * Takes the patient off the lists; the record and the history stay. With
+   * appointments ahead it is refused: they would go on holding the agenda,
+   * and the patient would neither be told nor reminded.
+   */
   async delete(id: string, clinicId: string) {
     const patient = await this.findById(id, clinicId);
+    const ahead = await this.patientsRepository.manager.count(Appointment, {
+      where: {
+        clinicId,
+        patientId: id,
+        status: In(ACTIVE_STATUSES),
+        endTime: MoreThan(new Date()),
+      },
+    });
+    if (ahead > 0) {
+      throw new ConflictException(
+        ahead === 1
+          ? 'Este paciente tem 1 consulta marcada. Cancele antes de excluir.'
+          : `Este paciente tem ${ahead} consultas marcadas. Cancele antes de excluir.`,
+      );
+    }
 
     patient.isActive = false;
     return this.patientsRepository.save(patient);
   }
 
+  /** Back to the lists, with the same record. */
+  async restore(id: string, clinicId: string) {
+    const patient = await this.findById(id, clinicId);
+    patient.isActive = true;
+    return this.patientsRepository.save(patient);
+  }
+
   /**
-   * Up to 20 active patients whose full name, CPF or phone contains the text
+   * Up to 20 active (or removed) patients whose full name, CPF or phone contains the text
    * (wildcards in it are taken literally). CPF and phone also match by digits,
    * so "123.456" finds "12345678900".
    */
-  async search(clinicId: string, query = '') {
+  async search(clinicId: string, query = '', removed = false) {
     const text = query.trim();
     if (!text) return [];
 
@@ -94,7 +127,7 @@ export class PatientsService {
     const qb = this.patientsRepository
       .createQueryBuilder('patient')
       .where('patient.clinicId = :clinicId', { clinicId })
-      .andWhere('patient.isActive = true');
+      .andWhere('patient.isActive = :isActive', { isActive: !removed });
 
     // Accent- and case-insensitive name match without the unaccent extension:
     // accents (either case) are folded first, so lower() only ever sees ASCII
