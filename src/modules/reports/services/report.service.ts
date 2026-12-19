@@ -9,6 +9,29 @@ import { Clinic } from '../../clinics/entities/clinic.entity';
 import { Patient } from '../../patients/entities/patient.entity';
 import { Professional } from '../../professionals/entities/professional.entity';
 import { formatLocal } from '../../../shared/time/local-format';
+import { ReportData, sumMoney } from '../report-data';
+
+const STATUS_LABELS: Record<AppointmentStatus, string> = {
+  [AppointmentStatus.PENDING]: 'Pendente',
+  [AppointmentStatus.CONFIRMED]: 'Confirmado',
+  [AppointmentStatus.COMPLETED]: 'Realizado',
+  [AppointmentStatus.CANCELLED]: 'Cancelado',
+  [AppointmentStatus.NO_SHOW]: 'Faltou',
+  [AppointmentStatus.NO_SHOW_WITHOUT_WARNING]: 'Faltou sem aviso',
+  [AppointmentStatus.RESCHEDULED]: 'Reagendado',
+};
+
+type AppointmentsColumn =
+  | 'Data'
+  | 'Hora'
+  | 'Paciente'
+  | 'Profissional'
+  | 'Duração (min)'
+  | 'Status'
+  | 'Valor';
+type FinancialColumn = 'Data' | 'Quantidade' | 'Valor Total' | 'Valor Médio';
+type ProfessionalsColumn =
+  'Profissional' | 'Total de Consultas' | 'Faturamento' | 'Consulta Média';
 
 @Injectable()
 export class ReportService {
@@ -26,7 +49,7 @@ export class ReportService {
     startDate: Date,
     endDate: Date,
     status?: AppointmentStatus,
-  ) {
+  ): Promise<ReportData<AppointmentsColumn>> {
     const timeZone = await this.clinicTimeZone(clinicId);
     const query = this.appointmentsRepository
       .createQueryBuilder('apt')
@@ -57,13 +80,15 @@ export class ReportService {
       'Duração (min)': Math.round(
         (apt.endTime.getTime() - apt.startTime.getTime()) / 60000,
       ),
-      Status: apt.status,
+      Status: STATUS_LABELS[apt.status],
       Valor: apt.value || 0,
     }));
 
     return {
       title: 'Relatório de Agendamentos',
+      sheet: 'Agendamentos',
       date: formatLocal(new Date(), timeZone, 'date'),
+      period: periodLabel(startDate, endDate, timeZone),
       columns: [
         'Data',
         'Hora',
@@ -73,7 +98,10 @@ export class ReportService {
         'Status',
         'Valor',
       ],
+      money: ['Valor'],
       data,
+      // No sum here: the list also has cancelled and missed appointments, which are not revenue.
+      totals: {},
     };
   }
 
@@ -81,7 +109,7 @@ export class ReportService {
     clinicId: string,
     startDate: Date,
     endDate: Date,
-  ) {
+  ): Promise<ReportData<FinancialColumn>> {
     const timeZone = await this.clinicTimeZone(clinicId);
     const appointments = await this.appointmentsRepository.find({
       where: {
@@ -111,29 +139,23 @@ export class ReportService {
     const data = Object.entries(groupedByDate).map(([date, apts]) => ({
       Data: date,
       Quantidade: apts.length,
-      'Valor Total': apts.reduce((sum, apt) => sum + (apt.value || 0), 0),
-      'Valor Médio':
-        apts.length > 0
-          ? apts.reduce((sum, apt) => sum + (apt.value || 0), 0) / apts.length
-          : 0,
+      'Valor Total': revenueOf(apts),
+      'Valor Médio': averageOf(apts),
     }));
-
-    const totalValue = appointments.reduce(
-      (sum, apt) => sum + (apt.value || 0),
-      0,
-    );
-    const totalCount = appointments.length;
 
     return {
       title: 'Relatório Financeiro',
+      sheet: 'Financeiro',
       date: formatLocal(new Date(), timeZone, 'date'),
+      period: periodLabel(startDate, endDate, timeZone),
       columns: ['Data', 'Quantidade', 'Valor Total', 'Valor Médio'],
+      money: ['Valor Total', 'Valor Médio'],
       data,
-      summary: {
-        period: `${formatLocal(startDate, timeZone, 'date')} - ${formatLocal(endDate, timeZone, 'date')}`,
-        totalAppointments: totalCount,
-        totalRevenue: totalValue,
-        averageRevenue: totalCount > 0 ? totalValue / totalCount : 0,
+      totals: {
+        Data: 'Total',
+        Quantidade: appointments.length,
+        'Valor Total': revenueOf(appointments),
+        'Valor Médio': averageOf(appointments),
       },
     };
   }
@@ -142,7 +164,7 @@ export class ReportService {
     clinicId: string,
     startDate: Date,
     endDate: Date,
-  ) {
+  ): Promise<ReportData<ProfessionalsColumn>> {
     const timeZone = await this.clinicTimeZone(clinicId);
     const appointments = await this.appointmentsRepository.find({
       where: {
@@ -168,24 +190,30 @@ export class ReportService {
       ([profId, apts]) => ({
         Profissional: names.professionals.get(profId) ?? '',
         'Total de Consultas': apts.length,
-        Faturamento: apts.reduce((sum, apt) => sum + (apt.value || 0), 0),
-        'Consulta Média':
-          apts.length > 0
-            ? apts.reduce((sum, apt) => sum + (apt.value || 0), 0) / apts.length
-            : 0,
+        Faturamento: revenueOf(apts),
+        'Consulta Média': averageOf(apts),
       }),
     );
 
     return {
       title: 'Relatório por Profissional',
+      sheet: 'Profissionais',
       date: formatLocal(new Date(), timeZone, 'date'),
+      period: periodLabel(startDate, endDate, timeZone),
       columns: [
         'Profissional',
         'Total de Consultas',
         'Faturamento',
         'Consulta Média',
       ],
+      money: ['Faturamento', 'Consulta Média'],
       data,
+      totals: {
+        Profissional: 'Total',
+        'Total de Consultas': appointments.length,
+        Faturamento: revenueOf(appointments),
+        'Consulta Média': averageOf(appointments),
+      },
     };
   }
 
@@ -242,3 +270,14 @@ export class ReportService {
     return { patients: toMap(patients), professionals: toMap(professionals) };
   }
 }
+
+const revenueOf = (appointments: Appointment[]): number =>
+  sumMoney(appointments.map((appointment) => appointment.value));
+
+const averageOf = (appointments: Appointment[]): number =>
+  appointments.length > 0
+    ? Math.round((revenueOf(appointments) / appointments.length) * 100) / 100
+    : 0;
+
+const periodLabel = (start: Date, end: Date, timeZone?: string): string =>
+  `${formatLocal(start, timeZone, 'date')} a ${formatLocal(end, timeZone, 'date')}`;

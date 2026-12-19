@@ -1,85 +1,46 @@
 import { Injectable } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
+import { ReportData } from '../report-data';
 
-export type ReportRow = Record<string, unknown>;
-
-export interface ReportData {
-  title: string;
-  date: string;
-  columns: string[];
-  data: ReportRow[];
-}
+const HEADER_FILL = 'FF0F766E';
+const TOTALS_FILL = 'FFCCFBF1';
 
 @Injectable()
 export class ExcelExportService {
-  async generateAppointmentsReport(reportData: ReportData): Promise<Buffer> {
+  async generate<Column extends string>(
+    report: ReportData<Column>,
+  ): Promise<Buffer> {
     const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Agendamentos');
-
-    worksheet.columns = reportData.columns.map((col) => ({
-      header: col,
-      key: col.toLowerCase().replace(/\s+/g, '_'),
-      width: 20,
-    }));
-
-    worksheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    worksheet.getRow(1).fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF0070C0' },
-    };
-
-    reportData.data.forEach((row) => {
-      worksheet.addRow(row);
+    const sheet = workbook.addWorksheet(report.sheet, {
+      views: [{ state: 'frozen', ySplit: 1 }],
     });
+
+    sheet.columns = report.columns.map((column) => ({
+      header: column,
+      key: column,
+      width: 24,
+      // Amounts stay numbers, so that they can be summed and filtered.
+      style: report.money.includes(column)
+        ? { numFmt: '"R$" #,##0.00' }
+        : undefined,
+    }));
+    this.highlight(sheet.getRow(1), HEADER_FILL, 'FFFFFFFF');
+
+    sheet.addRows(report.data);
+
+    if (Object.keys(report.totals).length > 0) {
+      this.highlight(sheet.addRow(report.totals), TOTALS_FILL);
+    }
 
     return (await workbook.xlsx.writeBuffer()) as unknown as Buffer;
   }
 
-  async generateFinancialReport(reportData: ReportData): Promise<Buffer> {
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Financeiro');
-
-    worksheet.columns = reportData.columns.map((col) => ({
-      header: col,
-      key: col.toLowerCase().replace(/\s+/g, '_'),
-      width: 25,
-    }));
-
-    worksheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    worksheet.getRow(1).fill = {
+  private highlight(row: ExcelJS.Row, background: string, text?: string) {
+    row.font = { bold: true, ...(text && { color: { argb: text } }) };
+    row.fill = {
       type: 'pattern',
       pattern: 'solid',
-      fgColor: { argb: 'FF00B050' },
+      fgColor: { argb: background },
     };
-
-    reportData.data.forEach((row) => {
-      worksheet.addRow(row);
-    });
-
-    const totals = this.calculateTotals(reportData.data);
-    const totalRowObj = worksheet.addRow(['TOTAL', ...Object.values(totals)]);
-    totalRowObj.font = { bold: true };
-    totalRowObj.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FFC5E0B4' },
-    };
-
-    return (await workbook.xlsx.writeBuffer()) as unknown as Buffer;
-  }
-
-  private calculateTotals(data: ReportRow[]): Record<string, number> {
-    const totals: Record<string, number> = {};
-
-    data.forEach((row) => {
-      Object.entries(row).forEach(([key, value]) => {
-        if (typeof value === 'number') {
-          totals[key] = (totals[key] || 0) + value;
-        }
-      });
-    });
-
-    return totals;
   }
 }

@@ -1,127 +1,158 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
+import { formatCell, ReportCell, ReportData } from '../report-data';
 
-export type ReportRow = Record<string, unknown>;
+const MARGIN = 40;
+const PADDING = 4;
+/** Room kept at the bottom of each page for its number. */
+const FOOTER = 24;
+const FONT_SIZE = 9;
 
-export interface ReportData {
-  title: string;
-  date: string;
-  columns: string[];
-  data: ReportRow[];
+interface Cell {
+  text: string;
+  align: 'left' | 'right';
 }
 
 @Injectable()
 export class PdfExportService {
-  async generateAppointmentsReport(reportData: ReportData): Promise<Buffer> {
+  async generate<Column extends string>(
+    report: ReportData<Column>,
+  ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
-      const doc = new PDFDocument();
+      const doc = new PDFDocument({
+        size: 'A4',
+        layout: report.columns.length > 5 ? 'landscape' : 'portrait',
+        margin: MARGIN,
+        // Pages are numbered at the end, when the total is known.
+        bufferPages: true,
+        info: { Title: report.title },
+      });
       const buffers: Buffer[] = [];
-
       doc.on('data', (chunk: Buffer) => buffers.push(chunk));
       doc.on('end', () => resolve(Buffer.concat(buffers)));
       doc.on('error', reject);
 
-      this.addHeader(doc, reportData.title, reportData.date);
-      this.addTable(doc, reportData.columns, reportData.data);
+      this.addHeading(doc, report);
+      this.addTable(doc, report);
+      this.addPageNumbers(doc, report.date);
 
       doc.end();
     });
   }
 
-  async generateFinancialReport(reportData: ReportData): Promise<Buffer> {
-    return new Promise((resolve, reject) => {
-      const doc = new PDFDocument();
-      const buffers: Buffer[] = [];
-
-      doc.on('data', (chunk: Buffer) => buffers.push(chunk));
-      doc.on('end', () => resolve(Buffer.concat(buffers)));
-      doc.on('error', reject);
-
-      this.addHeader(doc, reportData.title, reportData.date);
-      this.addTable(doc, reportData.columns, reportData.data);
-
-      const totals = this.calculateTotals(reportData.data);
-      this.addTotals(doc, totals);
-
-      doc.end();
-    });
-  }
-
-  private addHeader(doc: PDFKit.PDFDocument, title: string, date: string) {
-    doc.fontSize(20).text('controlador_agendas', { align: 'center' });
-    doc.fontSize(16).text(title, { align: 'center' });
-    doc.fontSize(10).text(`Data: ${date}`, { align: 'center' });
-    doc.moveDown();
-  }
-
-  private addTable(
+  private addHeading(
     doc: PDFKit.PDFDocument,
-    columns: string[],
-    data: ReportRow[],
+    report: Pick<ReportData, 'title' | 'period'>,
   ) {
-    const tableTop = doc.y;
-    const columnWidth = 550 / columns.length;
-    const rowHeight = 20;
+    doc.font('Helvetica').fontSize(10).fillColor('#0f766e');
+    doc.text('controlador_agendas');
+    doc.font('Helvetica-Bold').fontSize(16).fillColor('#0f172a');
+    doc.text(report.title);
+    doc.font('Helvetica').fontSize(10).fillColor('#475569');
+    doc.text(`Período: ${report.period}`);
+    doc.fillColor('#0f172a').moveDown();
+  }
 
-    doc.fontSize(9).font('Helvetica-Bold');
+  private addTable<Column extends string>(
+    doc: PDFKit.PDFDocument,
+    report: ReportData<Column>,
+  ) {
+    const isNumeric = (column: Column) =>
+      report.data.some((row) => typeof row[column] === 'number');
+    const cells = (
+      valueOf: (column: Column) => ReportCell | undefined,
+    ): Cell[] =>
+      report.columns.map((column) => ({
+        text: formatCell(valueOf(column) ?? '', report.money.includes(column)),
+        align: isNumeric(column) ? 'right' : 'left',
+      }));
 
-    columns.forEach((col, i) => {
-      doc.text(col, 50 + i * columnWidth, tableTop, {
-        width: columnWidth - 5,
-        align: 'left',
+    const header = cells((column) => column);
+    this.addRow(doc, header, { bold: true, background: '#ccfbf1' });
+
+    for (const row of report.data) {
+      this.addRow(
+        doc,
+        cells((column) => row[column]),
+        { header },
+      );
+    }
+    if (Object.keys(report.totals).length > 0) {
+      this.addRow(
+        doc,
+        cells((column) => report.totals[column]),
+        {
+          header,
+          bold: true,
+          background: '#f1f5f9',
+        },
+      );
+    }
+  }
+
+  /** Long names wrap; a row that does not fit goes to the next page, under a new header. */
+  private addRow(
+    doc: PDFKit.PDFDocument,
+    cells: Cell[],
+    options: { header?: Cell[]; bold?: boolean; background?: string },
+  ) {
+    const font = options.bold ? 'Helvetica-Bold' : 'Helvetica';
+    const tableWidth = doc.page.width - 2 * MARGIN;
+    const columnWidth = tableWidth / cells.length;
+    const textWidth = columnWidth - 2 * PADDING;
+
+    doc.font(font).fontSize(FONT_SIZE);
+    const height =
+      Math.max(
+        ...cells.map(({ text }) =>
+          doc.heightOfString(text || ' ', { width: textWidth }),
+        ),
+      ) +
+      2 * PADDING;
+
+    if (doc.y + height > doc.page.height - MARGIN - FOOTER && options.header) {
+      doc.addPage();
+      this.addRow(doc, options.header, { bold: true, background: '#ccfbf1' });
+      doc.font(font).fontSize(FONT_SIZE);
+    }
+
+    const top = doc.y;
+    if (options.background) {
+      doc
+        .rect(MARGIN, top, tableWidth, height)
+        .fill(options.background)
+        .fillColor('#0f172a');
+    }
+    cells.forEach(({ text, align }, index) => {
+      doc.text(text, MARGIN + index * columnWidth + PADDING, top + PADDING, {
+        width: textWidth,
+        align,
       });
     });
-    doc.font('Helvetica');
-
     doc
-      .moveTo(50, tableTop + 20)
-      .lineTo(600, tableTop + 20)
-      .stroke();
-
-    let y = tableTop + 25;
-    data.forEach((row) => {
-      columns.forEach((col, i) => {
-        const value = row[col.toLowerCase().replace(/\s+/g, '_')] ?? '';
-        doc.text(formatCell(value), 50 + i * columnWidth, y, {
-          width: columnWidth - 5,
-          align: 'left',
-        });
-      });
-      y += rowHeight;
-      doc.moveTo(50, y).lineTo(600, y).stroke();
-    });
+      .moveTo(MARGIN, top + height)
+      .lineTo(MARGIN + tableWidth, top + height)
+      .lineWidth(0.5)
+      .stroke('#cbd5e1');
+    doc.x = MARGIN;
+    doc.y = top + height;
   }
 
-  private addTotals(doc: PDFKit.PDFDocument, totals: Record<string, number>) {
-    doc.moveDown();
-    doc.fontSize(10).font('Helvetica-Bold');
-
-    Object.entries(totals).forEach(([key, value]) => {
-      doc.text(`${key}: ${value.toFixed(2)}`);
-    });
+  private addPageNumbers(doc: PDFKit.PDFDocument, date: string) {
+    const { start, count } = doc.bufferedPageRange();
+    for (let page = start; page < start + count; page++) {
+      doc.switchToPage(page);
+      doc.font('Helvetica').fontSize(8).fillColor('#475569');
+      doc.text(
+        `Emitido em ${date} · Página ${page - start + 1} de ${count}`,
+        MARGIN,
+        doc.page.height - MARGIN - 10,
+        {
+          width: doc.page.width - 2 * MARGIN,
+          align: 'right',
+          lineBreak: false,
+        },
+      );
+    }
   }
-
-  private calculateTotals(data: ReportRow[]): Record<string, number> {
-    const totals: Record<string, number> = {};
-
-    data.forEach((row) => {
-      Object.entries(row).forEach(([key, value]) => {
-        if (typeof value === 'number') {
-          totals[key] = (totals[key] || 0) + value;
-        }
-      });
-    });
-
-    return totals;
-  }
-}
-
-function formatCell(value: unknown): string {
-  if (value instanceof Date) {
-    return value.toLocaleString('pt-BR');
-  }
-  if (typeof value === 'number' || typeof value === 'boolean') {
-    return String(value);
-  }
-  return typeof value === 'string' ? value : '';
 }

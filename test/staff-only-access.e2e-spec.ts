@@ -73,11 +73,10 @@ describe('Clinic routes are for staff only; reports add money (e2e)', () => {
         new Date(now + 86_400_000),
       );
 
-    expect(report.summary.totalAppointments).toBeGreaterThan(0);
-    expect(report.summary.totalRevenue).toBe(
-      150 * report.summary.totalAppointments,
-    );
-    expect(report.summary.averageRevenue).toBe(150);
+    const { Quantidade: count, ...totals } = report.totals;
+    expect(count).toBeGreaterThan(0);
+    expect(totals['Valor Total']).toBe(150 * Number(count));
+    expect(totals['Valor Médio']).toBe(150);
     for (const row of report.data) {
       expect(typeof row['Valor Total']).toBe('number');
     }
