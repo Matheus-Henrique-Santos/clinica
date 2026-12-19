@@ -14,6 +14,9 @@ import {
 } from '../entities/appointment-type.entity';
 import { MAX_SEARCH_DAYS } from '../services/availability.service';
 
+/** A whole week, day and night, of half-hour slots: what the week view of the agenda asks for. */
+export const MAX_SLOTS = 7 * 48;
+
 export class AvailabilityQueryDto {
   @IsUUID()
   professionalId: string;
@@ -55,6 +58,6 @@ export class AvailabilityQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
+  @Max(MAX_SLOTS)
   limit?: number;
 }
