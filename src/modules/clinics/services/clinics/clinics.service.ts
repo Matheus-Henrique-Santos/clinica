@@ -4,8 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { In, MoreThan, Not, Repository } from 'typeorm';
 import { Clinic } from '../../entities/clinic.entity';
+import { Appointment } from '../../../appointments/entities/appointment.entity';
+import { ACTIVE_STATUSES } from '../../../availability/services/availability.service';
 import { Professional } from '../../../professionals/entities/professional.entity';
 import { User, UserRole } from '../../../auth/entities/user.entity';
 import { CreateClinicDto } from '../../dto/create-clinic.dto';
@@ -80,8 +82,11 @@ export class ClinicsService {
   async update(id: string, dto: UpdateClinicDto, user: ClinicUser) {
     const clinic = await this.findById(id, user);
 
-    Object.assign(clinic, dto);
-    return this.clinicsRepository.save(clinic);
+    // Only what came: a whole entity would reopen a clinic closed meanwhile.
+    return Object.assign(
+      clinic,
+      await this.clinicsRepository.save({ ...dto, id: clinic.id }),
+    );
   }
 
   /**
@@ -97,6 +102,22 @@ export class ClinicsService {
       });
       if (!clinic) {
         throw new NotFoundException('Clínica não encontrada');
+      }
+
+      const ahead = await manager.count(Appointment, {
+        where: {
+          clinicId: id,
+          status: In(ACTIVE_STATUSES),
+          endTime: MoreThan(new Date()),
+        },
+      });
+      if (ahead > 0) {
+        // Nobody would be left to cancel them or to tell the patients.
+        throw new ConflictException(
+          ahead === 1
+            ? 'A clínica tem 1 consulta marcada. Cancele antes de fechar.'
+            : `A clínica tem ${ahead} consultas marcadas. Cancele antes de fechar.`,
+        );
       }
 
       await manager.update(

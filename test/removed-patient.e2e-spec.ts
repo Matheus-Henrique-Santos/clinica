@@ -106,6 +106,17 @@ describe('Removing a patient (e2e)', () => {
     }
   });
 
+  it('does not go back to the agenda by moving an old booking', async () => {
+    const { id } = await call('post', '/patients', 201, {
+      firstName: 'Antigo',
+    });
+    const old = await book(id, new Date('2026-03-02T13:00:00Z'));
+    await call('delete', `/patients/${id}`, 200);
+    await call('put', `/appointments/${old.id}`, 422, {
+      startTime: '2027-03-03T13:00:00Z',
+    });
+  });
+
   it('keeps the record readable and brings the patient back with it', async () => {
     const email = 'carla@example.test';
     const { id } = await call('post', '/patients', 201, {

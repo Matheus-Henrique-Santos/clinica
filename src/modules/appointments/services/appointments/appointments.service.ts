@@ -268,8 +268,11 @@ export class AppointmentsService {
     }
 
     return this.dataSource.transaction(async (manager) => {
-      if (newPatientId) {
-        await this.references.holdPatient(manager, clinicId, newPatientId);
+      // An old booking left open does not go back to the agenda without its patient.
+      const expected =
+        newPatientId ?? (endTime > new Date() ? current.patientId : null);
+      if (expected) {
+        await this.references.holdPatient(manager, clinicId, expected);
       }
       await this.availability.assertBookable(manager, clinicId, {
         professionalId,

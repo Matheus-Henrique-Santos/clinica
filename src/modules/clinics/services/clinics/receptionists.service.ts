@@ -33,21 +33,22 @@ export class ReceptionistsService {
     clinicId: string,
     dto: CreateReceptionistDto,
   ): Promise<NewReceptionistDto> {
-    const { manager } = this.dataSource;
-    const account = await this.accounts.findByEmail(manager, dto.email);
-    // Owner and professionals already reach everything the reception does, and
-    // would lose the records with the change of role.
-    if (account?.clinicId === clinicId && account.role !== UserRole.PATIENT) {
-      throw new ConflictException('Esta pessoa já faz parte da equipe');
-    }
-    const { user, tempPassword } = await this.accounts.join(
-      manager,
-      clinicId,
-      UserRole.RECEPTIONIST,
-      dto,
-      account,
-    );
-    return { ...toDto(user), tempPassword };
+    return this.dataSource.transaction(async (manager) => {
+      const account = await this.accounts.findByEmail(manager, dto.email);
+      // Owner and professionals already reach everything the reception does, and
+      // would lose the records with the change of role.
+      if (account?.clinicId === clinicId && account.role !== UserRole.PATIENT) {
+        throw new ConflictException('Esta pessoa já faz parte da equipe');
+      }
+      const { user, tempPassword } = await this.accounts.join(
+        manager,
+        clinicId,
+        UserRole.RECEPTIONIST,
+        dto,
+        account,
+      );
+      return { ...toDto(user), tempPassword };
+    });
   }
 
   async resetPassword(clinicId: string, id: string): Promise<TempPasswordDto> {
