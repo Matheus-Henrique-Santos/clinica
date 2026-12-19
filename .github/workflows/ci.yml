@@ -237,21 +237,21 @@ jobs:
         run: |
           set -o pipefail
           ./dev.sh validate | tee validate-1.txt
-          grep -q 'Validação: 15/15 fluxos ok' validate-1.txt
+          grep -q 'Validação: 16/16 fluxos ok' validate-1.txt
           sleep 60   # a new minute: another validacao/<date> folder and a fresh login limit
       - name: dev.ps1 Validate against the same app and database
         shell: pwsh
         run: |
           ./dev.ps1 Validate | Tee-Object validate-2.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Select-String -Quiet -SimpleMatch 'Validação: 15/15 fluxos ok' validate-2.txt)) { exit 1 }
+          if (-not (Select-String -Quiet -SimpleMatch 'Validação: 16/16 fluxos ok' validate-2.txt)) { exit 1 }
       - name: A failing flow makes the runner exit non-zero and name it
         run: |
           if node web/e2e/validate.mjs --base-url http://127.0.0.1:9 --api-url http://127.0.0.1:9 --out "$RUNNER_TEMP/failed" > failed.txt 2>&1; then
             cat failed.txt; exit 1
           fi
           tail -n 16 failed.txt
-          grep -q 'Validação: 0/15 fluxos ok' failed.txt
+          grep -q 'Validação: 0/16 fluxos ok' failed.txt
           grep -q 'FALHOU' failed.txt
       - name: dev.sh status, then stop the app and down stops the infrastructure
         run: |
@@ -268,7 +268,7 @@ jobs:
           set -o pipefail
           sleep 30
           ./dev.sh validate | tee validate-3.txt
-          grep -q 'Validação: 15/15 fluxos ok' validate-3.txt
+          grep -q 'Validação: 16/16 fluxos ok' validate-3.txt
           sleep 3
           if curl -fsS http://localhost:8040/ > /dev/null 2>&1; then echo 'API still up'; exit 1; fi
           if curl -fsS http://localhost:8041/ > /dev/null 2>&1; then echo 'Web still up'; exit 1; fi
