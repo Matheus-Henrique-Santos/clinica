@@ -19,6 +19,8 @@ As permissões são aplicadas por guards nas rotas (`ClinicMembershipGuard`, `Ro
 5. Quem sai da equipe perde o vínculo e volta a ser `patient`, e as sessões abertas perdem o acesso na requisição seguinte.
 6. Paciente não tem login: o e-mail do cadastro serve para avisos e lembretes, pode se repetir (mãe e filho) e não interfere na conta de quem trabalha em outra clínica.
 
+7. Fechar a clínica (`DELETE /clinics/:id`, só quem a abriu) tira o acesso de toda a equipe na hora, para os lembretes e libera o dono para abrir outra. Os prontuários continuam guardados no banco.
+
 ## Restrição por papel numa rota
 
 Para regras simples de papel, sem condição sobre o registro, use `@Roles(...)` com o `RolesGuard` depois do `ClinicMembershipGuard`. Rotas sem `@Roles` continuam abertas a todo membro da clínica; `admin` sempre passa.

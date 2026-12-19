@@ -78,6 +78,34 @@ describe('Removing a patient (e2e)', () => {
     await call('delete', `/patients/${id}`, 200);
   });
 
+  it('never leaves an appointment ahead for a patient removed meanwhile', async () => {
+    const day = new Date('2027-04-05T11:00:00Z').getTime();
+    for (let round = 0; round < 8; round++) {
+      const { id } = await call('post', '/patients', 201, {
+        firstName: `Corrida ${round}`,
+      });
+      const start = new Date(day + round * 3_600_000);
+      const [booked, removed] = await Promise.all([
+        t
+          .http()
+          .post(`${base}/appointments`)
+          .set(owner)
+          .send({
+            professionalId: professional,
+            patientId: id,
+            startTime: start.toISOString(),
+            endTime: new Date(start.getTime() + 50 * 60_000).toISOString(),
+          }),
+        t.http().delete(`${base}/patients/${id}`).set(owner),
+      ]);
+      // Whoever comes first wins; the other is told.
+      expect([
+        [201, 409],
+        [422, 200],
+      ]).toContainEqual([booked.status, removed.status]);
+    }
+  });
+
   it('keeps the record readable and brings the patient back with it', async () => {
     const email = 'carla@example.test';
     const { id } = await call('post', '/patients', 201, {

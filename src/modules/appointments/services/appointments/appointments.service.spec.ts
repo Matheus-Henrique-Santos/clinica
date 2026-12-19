@@ -26,7 +26,11 @@ describe('AppointmentsService', () => {
   let appointments: RepositoryMock<Appointment>;
   let patients: RepositoryMock<Patient>;
   let notices: { confirmed: jest.Mock; cancelled: jest.Mock };
-  let references: { patient: jest.Mock; professional: jest.Mock };
+  let references: {
+    patient: jest.Mock;
+    professional: jest.Mock;
+    holdPatient: jest.Mock;
+  };
   let types: RepositoryMock<AppointmentType>;
   let availability: { assertBookable: jest.Mock };
   let manager: {
@@ -80,6 +84,7 @@ describe('AppointmentsService', () => {
     notices = { confirmed: jest.fn(), cancelled: jest.fn() };
     references = {
       patient: jest.fn().mockResolvedValue({ id: 'patient-1' }),
+      holdPatient: jest.fn().mockResolvedValue(undefined),
       professional: jest.fn().mockResolvedValue({ id: 'pro-1' }),
     };
     types = createRepositoryMock<AppointmentType>();
@@ -461,7 +466,8 @@ describe('AppointmentsService', () => {
       );
 
       expect(availability.assertBookable).not.toHaveBeenCalled();
-      expect(appointments.update).toHaveBeenCalledWith(
+      expect(manager.update).toHaveBeenCalledWith(
+        Appointment,
         { id: 'apt-1', clinicId: 'clinic-a' },
         expect.objectContaining({ notes: 'Trazer exames' }),
       );
