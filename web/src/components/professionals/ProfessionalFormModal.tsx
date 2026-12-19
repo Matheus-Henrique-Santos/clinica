@@ -9,6 +9,8 @@ import { cn } from '../../utils/cn';
 import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
 import { Field } from '../ui/Field';
+import { FormError } from '../ui/FormError';
+import { apiErrorMessage } from '../agenda/agendaModel';
 import { professionalsService } from '../../services/professionals.service';
 import type { Credentials } from '../ui/TempPasswordModal';
 import { toast } from '../../store/toastStore';
@@ -62,6 +64,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
   const [customizeSchedule, setCustomizeSchedule] = useState(false);
   const [perDaySchedule, setPerDaySchedule] = useState<Record<string, WorkScheduleEntry>>({});
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -77,6 +80,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
 
   useEffect(() => {
     if (open) {
+      setSubmitError(null);
       const days = professional?.workDays?.length ? professional.workDays : DEFAULT_WORK_DAYS;
       setWorkDays(days);
       setCustomizeSchedule(!!professional?.workSchedule && Object.keys(professional.workSchedule).length > 0);
@@ -125,6 +129,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
   };
 
   const onSubmit = async (data: ProfessionalFormData) => {
+    setSubmitError(null);
     const workSchedule = customizeSchedule
       ? Object.fromEntries(
           workDays.map((day) => [
@@ -156,11 +161,8 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
       }
       onSuccess();
       onClose();
-    } catch (err: any) {
-      toast.error(
-        isEditing ? 'Erro ao atualizar profissional' : 'Erro ao criar profissional',
-        err.response?.data?.message?.toString() || 'Tente novamente'
-      );
+    } catch (error) {
+      setSubmitError(apiErrorMessage(error));
     }
   };
 
@@ -177,6 +179,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
       className="max-w-2xl"
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <FormError message={submitError} />
         <div className="grid grid-cols-2 gap-4">
           <Field label="Nome" error={errors.firstName?.message}>
             <Input id="firstName" {...register('firstName')} />
@@ -222,7 +225,7 @@ export function ProfessionalFormModal({ open, onClose, clinicId, professional, o
                 onClick={() => toggleWorkDay(day.value)}
                 aria-pressed={workDays.includes(day.value)}
                 className={cn(
-                  'rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                  'rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                   workDays.includes(day.value)
                     ? 'border-primary-700 bg-primary-700 text-white dark:border-primary-500 dark:bg-primary-500 dark:text-primary-950'
                     : 'border-line bg-surface text-fg-muted hover:bg-surface-muted',

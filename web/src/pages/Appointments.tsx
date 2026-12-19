@@ -308,7 +308,7 @@ export function AppointmentsPage() {
                   aria-pressed={view === v.id}
                   onClick={() => api()?.changeView(v.id)}
                   className={cn(
-                    'rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                    'rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                     view === v.id ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg',
                   )}
                 >
@@ -353,7 +353,7 @@ export function AppointmentsPage() {
                 <li key={p.id}>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1.5 rounded-md hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    className="inline-flex items-center gap-1.5 rounded-md hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                     onClick={() => setProfessionalFilter(p.id)}
                   >
                     <span className="size-2.5 rounded-full" style={{ backgroundColor: lookups.colors.get(p.id) }} aria-hidden="true" />
@@ -418,6 +418,8 @@ export function AppointmentsPage() {
             eventClick={onEventClick}
             eventChange={onEventChange}
             eventContent={renderEvent}
+            // The "+2" link of crowded hours is an <a> without href: it opens a popover, so it is a button.
+            moreLinkDidMount={({ el }) => el.setAttribute('role', 'button')}
             datesSet={onDatesSet}
             dayCellClassNames={(arg: DayCellContentArg) => (closed.has(localDate(arg.date)) ? ['ca-day-closed'] : [])}
             noEventsText="Nenhum agendamento neste período"

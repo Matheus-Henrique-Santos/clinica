@@ -30,7 +30,7 @@ function AnswerText({ message, onOpen }: { message: ChatMessage; onOpen: (c: Cha
             type="button"
             onClick={() => onOpen(citation)}
             aria-label={`Fonte ${citation.n}: ${citation.label}`}
-            className="mx-0.5 rounded bg-primary-100 px-1 text-xs font-semibold text-primary-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:bg-primary-900 dark:text-primary-100"
+            className="mx-0.5 rounded bg-primary-100 px-1 text-xs font-semibold text-primary-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dark:bg-primary-900 dark:text-primary-100"
           >
             {citation.n}
           </button>
@@ -128,7 +128,7 @@ export function PatientChat({ clinicId, patientId, onOpenSource }: PatientChatPr
                         <button
                           type="button"
                           onClick={() => onOpenSource(c)}
-                          className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                          className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         >
                           {c.n}. {c.label}
                         </button>

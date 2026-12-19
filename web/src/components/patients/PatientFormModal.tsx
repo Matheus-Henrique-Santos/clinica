@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -6,6 +6,8 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Field } from '../ui/Field';
+import { FormError } from '../ui/FormError';
+import { apiErrorMessage } from '../agenda/agendaModel';
 import { Textarea } from '../ui/Textarea';
 import { patientsService } from '../../services/patients.service';
 import { toast } from '../../store/toastStore';
@@ -37,6 +39,7 @@ export interface PatientFormModalProps {
 export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }: PatientFormModalProps) {
   const isEditing = !!patient;
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -48,6 +51,7 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
 
   useEffect(() => {
     if (open) {
+      setSubmitError(null);
       reset(
         patient
           ? {
@@ -77,6 +81,7 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
   }, [open, patient, reset]);
 
   const onSubmit = async (form: PatientFormData) => {
+    setSubmitError(null);
     // The API validates "" as a (malformed) email or date. New patients
     // simply omit blank fields; on edit a blank field is sent as null so
     // that clearing a wrong phone or email actually removes it.
@@ -94,11 +99,8 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
       }
       onSuccess();
       onClose();
-    } catch (err: any) {
-      toast.error(
-        isEditing ? 'Erro ao atualizar paciente' : 'Erro ao criar paciente',
-        err.response?.data?.message?.toString() || 'Tente novamente'
-      );
+    } catch (error) {
+      setSubmitError(apiErrorMessage(error));
     }
   };
 
@@ -114,6 +116,7 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <FormError message={submitError} />
         <div className="grid grid-cols-2 gap-4">
           <Field label="Nome" error={errors.firstName?.message}>
             <Input id="firstName" {...register('firstName')} />

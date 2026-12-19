@@ -72,7 +72,7 @@ export function HolidaysSection({ clinicId }: { clinicId: string }) {
             <EmptyState
               icon={CalendarOff}
               title="Nenhum dia fechado cadastrado"
-              description="A clínica fecha só nos feriados nacionais."
+              description="Por enquanto, só o calendário nacional fecha a agenda."
             />
           ) : (
             <ul className="divide-y divide-line">

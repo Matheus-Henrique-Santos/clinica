@@ -92,7 +92,7 @@ export function ProfessionalsPage() {
             </CardContent>
           </Card>
         ) : professionals?.length === 0 ? (
-          <EmptyState icon={Briefcase} title="Nenhum profissional encontrado" description="Ajuste os filtros ou cadastre um novo registro." className="md:col-span-2 lg:col-span-3" />
+          <EmptyState icon={Briefcase} title="Nenhum profissional na equipe" description={isOwner ? 'Cadastre quem atende na clínica para abrir a agenda.' : 'O dono da clínica cadastra quem atende.'} className="md:col-span-2 lg:col-span-3" />
         ) : (
           professionals?.map((professional) => (
             <Card key={professional.id} className="transition-shadow hover:shadow-lg">
@@ -105,7 +105,7 @@ export function ProfessionalsPage() {
                 </p>
                 <div className="space-y-1 text-sm text-fg-muted mb-4">
                   <p>📧 {professional.email}</p>
-                  <p>📱 {professional.phone}</p>
+                  {professional.phone && <p>📱 {professional.phone}</p>}
                   {professional.licenseNumber && <p>🏥 CREFITO: {professional.licenseNumber}</p>}
                   <p>⏰ {professional.workStartTime} - {professional.workEndTime}</p>
                 </div>
@@ -167,7 +167,7 @@ export function ProfessionalsPage() {
         onClose={() => setDeletingProfessional(null)}
         onConfirm={() => deletingProfessional && deleteMutation.mutate(deletingProfessional.id)}
         title="Excluir profissional"
-        description={`Tem certeza que deseja excluir ${deletingProfessional?.firstName} ${deletingProfessional?.lastName}?`}
+        description={`${deletingProfessional?.firstName} ${deletingProfessional?.lastName} sai da equipe e perde o acesso na hora. As sessões e os prontuários continuam guardados.`}
         confirmLabel="Excluir"
         isLoading={deleteMutation.isPending}
       />

@@ -348,7 +348,7 @@ function PendingRecords({
               <li key={item.appointmentId}>
                 <Link
                   to={`/patients/${item.patientId}/record?appointment=${item.appointmentId}`}
-                  className="flex items-center gap-3 rounded-lg px-1 py-2.5 transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                  className="flex items-center gap-3 rounded-lg px-1 py-2.5 transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <FileText className="size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
                   <span className="min-w-0 flex-1">

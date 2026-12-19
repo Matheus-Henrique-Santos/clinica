@@ -25,7 +25,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center px-5">
-        <Link to="/dashboard" onClick={onNavigate} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+        <Link to="/dashboard" onClick={onNavigate} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
           <Logo />
         </Link>
       </div>
@@ -38,7 +38,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             onClick={onNavigate}
             className={({ isActive }) =>
               cn(
-                'group flex items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                'group flex items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                 isActive
                   ? 'bg-primary-50 text-primary-800 dark:bg-primary-950 dark:text-primary-200'
                   : 'text-fg-muted hover:bg-surface-muted hover:text-fg',
@@ -110,7 +110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Dialog.Title className="sr-only">Menu</Dialog.Title>
               <Dialog.Close
-                className="absolute right-3 top-3.5 rounded-lg p-2 text-fg-subtle hover:bg-surface-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                className="absolute right-3 top-3.5 rounded-lg p-2 text-fg-subtle hover:bg-surface-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 aria-label="Fechar menu"
               >
                 <X className="size-5" aria-hidden="true" />
@@ -121,7 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Dialog.Root>
       </header>
 
-      <main id="conteudo" className="lg:pl-64">
+      <main id="conteudo" tabIndex={-1} className="focus:outline-none lg:pl-64">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div>
       </main>
     </div>

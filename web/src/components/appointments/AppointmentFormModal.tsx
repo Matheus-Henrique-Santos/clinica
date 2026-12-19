@@ -3,10 +3,11 @@ import { useController, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, Repeat, Sparkles } from 'lucide-react';
+import { Repeat, Sparkles } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
+import { FormError } from '../ui/FormError';
 import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { Textarea } from '../ui/Textarea';
@@ -256,15 +257,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
       className="max-w-2xl"
     >
       <form id="appointment-form" onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
-        {submitError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-control border border-danger-200 bg-danger-50 px-3.5 py-3 text-sm text-danger-800 dark:border-danger-800 dark:bg-danger-950 dark:text-danger-200"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>{submitError}</span>
-          </div>
-        )}
+        <FormError message={submitError} />
 
         <Field label="Paciente" hint="Deixe em branco para reservar o horário de um contato ainda sem cadastro.">
           <PatientPicker id="patientId" clinicId={clinicId} value={patientField.value} onChange={patientField.onChange} />

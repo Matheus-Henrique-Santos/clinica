@@ -76,6 +76,9 @@
   --color-surface-muted: var(--ca-surface-muted);
   --color-canvas: var(--ca-canvas);
   --color-line: var(--ca-line);
+  /* Edge of form fields and focus ring: 3:1 on the surface (WCAG 1.4.11). */
+  --color-control: var(--ca-control);
+  --color-focus: var(--ca-focus);
   --color-fg: var(--ca-fg);
   --color-fg-muted: var(--ca-fg-muted);
   --color-fg-subtle: var(--ca-fg-subtle);
@@ -112,6 +115,8 @@
     --ca-surface: #ffffff;
     --ca-surface-muted: #f1f5f9;
     --ca-line: #e2e8f0;
+    --ca-control: #8190a5;
+    --ca-focus: #0d9488;
     --ca-fg: #0f172a;
     --ca-fg-muted: #475569;
     --ca-fg-subtle: #5f6e84;
@@ -123,6 +128,8 @@
     --ca-surface: #111827;
     --ca-surface-muted: #1e293b;
     --ca-line: #273449;
+    --ca-control: #64748b;
+    --ca-focus: #14b8a6;
     --ca-fg: #f1f5f9;
     --ca-fg-muted: #cbd5e1;
     --ca-fg-subtle: #94a3b8;
@@ -179,6 +186,16 @@
   font-weight: 600;
   text-decoration: none;
   text-transform: capitalize;
+}
+
+/* Full dates: only the first letter ("Terça-feira", "22 de dezembro de 2026"). */
+.ca-calendar .fc .fc-list-day-text,
+.ca-calendar .fc .fc-list-day-side-text {
+  display: inline-block;
+  text-transform: none;
+}
+.ca-calendar .fc .fc-list-day-text::first-letter {
+  text-transform: uppercase;
 }
 
 .ca-calendar .fc .fc-col-header-cell {

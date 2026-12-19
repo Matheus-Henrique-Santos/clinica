@@ -1,0 +1,34 @@
+import { useRef, type RefObject } from 'react';
+
+/** Where the keyboard was before the first of a chain of dialogs (form → password) opened. */
+let origin: HTMLElement | null = null;
+
+/**
+ * Radix gives the focus back only to a `Dialog.Trigger`. Ours open from state,
+ * so without this, closing one would drop keyboard and screen reader users at
+ * the top of the page. When the origin is gone (a removed item), the focus
+ * goes to the main content.
+ */
+export function useReturnFocus(initialFocus?: RefObject<HTMLElement | null>) {
+  const target = useRef<HTMLElement | null>(null);
+  return {
+    onOpenAutoFocus: (event: Event) => {
+      const current = document.activeElement;
+      if (current instanceof HTMLElement && current !== document.body && !current.closest('[role="dialog"]')) {
+        origin = current;
+      }
+      target.current = origin;
+      if (initialFocus?.current) {
+        event.preventDefault();
+        initialFocus.current.focus();
+      }
+    },
+    onCloseAutoFocus: (event: Event) => {
+      event.preventDefault();
+      // Another dialog took over and already holds the focus.
+      if (document.querySelector('[role="dialog"]')) return;
+      const back = target.current?.isConnected ? target.current : document.getElementById('conteudo');
+      back?.focus();
+    },
+  };
+}

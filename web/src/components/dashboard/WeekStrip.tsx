@@ -23,7 +23,7 @@ export function WeekStrip({ days, selected, onSelect }: WeekStripProps) {
               onClick={() => onSelect(day.date)}
               aria-pressed={isSelected}
               className={cn(
-                'group flex w-full flex-col items-center gap-1.5 rounded-xl px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                'group flex w-full flex-col items-center gap-1.5 rounded-xl px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                 isSelected ? 'bg-primary-50 dark:bg-primary-950' : 'hover:bg-surface-muted',
               )}
             >

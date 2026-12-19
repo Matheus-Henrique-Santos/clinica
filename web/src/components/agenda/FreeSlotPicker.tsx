@@ -105,7 +105,7 @@ export function FreeSlotPicker({
                   onClick={() => onPick(slot)}
                   title={data.capacity > 1 ? `${slot.remaining} de ${data.capacity} vagas` : undefined}
                   className={cn(
-                    'inline-flex h-9 items-center gap-1 rounded-lg border px-3 text-sm font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                    'inline-flex h-9 items-center gap-1 rounded-lg border px-3 text-sm font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                     active
                       ? 'border-primary-700 bg-primary-700 text-white dark:border-primary-400 dark:bg-primary-500 dark:text-primary-950'
                       : 'border-line bg-surface text-fg hover:border-primary-300 hover:bg-primary-50 dark:hover:border-primary-700 dark:hover:bg-primary-950',

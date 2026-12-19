@@ -98,7 +98,8 @@ export function PatientsPage() {
           <div className="relative">
             <Search className="absolute left-3 top-3 h-5 w-5 text-fg-subtle" />
             <Input
-              placeholder="Buscar por nome ou CPF..."
+              aria-label="Buscar paciente por nome, CPF ou telefone"
+              placeholder="Buscar por nome, CPF ou telefone"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-10"
@@ -117,13 +118,13 @@ export function PatientsPage() {
             </CardContent>
           </Card>
         ) : patients?.length === 0 ? (
-          <EmptyState icon={Users} title="Nenhum paciente encontrado" description="Ajuste os filtros ou cadastre um novo registro." className="md:col-span-2 lg:col-span-3" />
+          <EmptyState icon={Users} title="Nenhum paciente encontrado" description={search ? 'Confira a busca ou cadastre um novo paciente.' : 'Cadastre o primeiro paciente da clínica.'} className="md:col-span-2 lg:col-span-3" />
         ) : (
           patients?.map((patient) => (
             <Card key={patient.id} className="transition-shadow hover:shadow-lg">
               <CardContent className="pt-6">
                 <div className="flex items-start justify-between gap-2 mb-2">
-                  <h3 className="font-semibold text-fg">
+                  <h3 className="min-w-0 break-words font-semibold text-fg">
                     {patient.firstName} {patient.lastName}
                   </h3>
                   {(!patient.cpf || !patient.dateOfBirth) && (

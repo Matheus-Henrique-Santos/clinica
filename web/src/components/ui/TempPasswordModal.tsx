@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from './Button';
@@ -15,6 +15,7 @@ export interface Credentials {
  * someone closes it: a toast would disappear before being written down.
  */
 export function TempPasswordModal({ credentials, onClose }: { credentials: Credentials | null; onClose: () => void }) {
+  const copyButton = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
   const copy = async () => {
@@ -36,6 +37,8 @@ export function TempPasswordModal({ credentials, onClose }: { credentials: Crede
       title="Senha de acesso"
       description={`Anote e entregue a ${credentials?.name}. Ela não aparece de novo.`}
       className="max-w-md"
+      persistent
+      initialFocus={copyButton}
       footer={<Button onClick={onClose}>Já anotei</Button>}
     >
       <dl className="space-y-3 text-sm">
@@ -49,7 +52,7 @@ export function TempPasswordModal({ credentials, onClose }: { credentials: Crede
             <code className="flex-1 select-all rounded-control border border-line bg-surface-muted px-3 py-2 font-mono text-base text-fg">
               {credentials?.tempPassword}
             </code>
-            <Button variant="outline" onClick={copy}>
+            <Button ref={copyButton} variant="outline" onClick={copy}>
               {isCopied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               <span aria-live="polite">{isCopied ? 'Copiada' : 'Copiar'}</span>
             </Button>

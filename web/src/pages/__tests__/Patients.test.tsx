@@ -54,7 +54,7 @@ describe('PatientsPage', () => {
     renderPage();
     await screen.findByText('Mostrando 50 de 60 pacientes');
 
-    await userEvent.setup().type(screen.getByPlaceholderText('Buscar por nome ou CPF...'), 'Paciente42');
+    await userEvent.setup().type(screen.getByLabelText('Buscar paciente por nome, CPF ou telefone'), 'Paciente42');
 
     expect(await screen.findByText(/Paciente42\b/)).toBeInTheDocument();
     expect(search).toHaveBeenLastCalledWith('c', 'Paciente42');
