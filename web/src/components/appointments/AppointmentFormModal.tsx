@@ -206,7 +206,7 @@ export function AppointmentFormModal({ open, onClose, clinicId, appointment, dra
       appointmentTypeId: data.appointmentTypeId || empty,
       startTime: start,
       endTime: end,
-      notes: data.notes || undefined,
+      notes: data.notes || empty,
     };
     try {
       if (isEditing && appointment) {

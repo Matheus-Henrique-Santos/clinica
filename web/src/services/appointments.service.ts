@@ -11,7 +11,7 @@ interface CreateAppointmentPayload {
   appointmentTypeId?: string | null;
   startTime: Date;
   endTime: Date;
-  notes?: string;
+  notes?: string | null;
 }
 
 export interface AvailabilityParams {

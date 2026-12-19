@@ -128,6 +128,7 @@ describe('AppointmentFormModal', () => {
         appointmentTypeId: 'type-1',
         startTime: new Date('2027-03-02T08:00:00-03:00'),
         endTime: new Date('2027-03-02T09:20:00-03:00'),
+        notes: 'Trazer exames',
         status: 'confirmed',
         isActive: true,
         createdAt: new Date(),
@@ -141,12 +142,13 @@ describe('AppointmentFormModal', () => {
     await screen.findByRole('option', { name: 'Pilates em grupo' });
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Paciente' })).toHaveValue('João Araújo'));
     await userEvent.click(screen.getByRole('button', { name: 'Limpar' }));
+    await userEvent.clear(screen.getByLabelText('Observações'));
     await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
 
     expect(update).toHaveBeenCalledWith(
       'c',
       'a-1',
-      expect.objectContaining({ patientId: null, appointmentTypeId: 'type-1', endTime: new Date('2027-03-02T09:20:00-03:00') }),
+      expect.objectContaining({ patientId: null, notes: null, appointmentTypeId: 'type-1', endTime: new Date('2027-03-02T09:20:00-03:00') }),
     );
   });
 
