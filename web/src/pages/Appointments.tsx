@@ -81,14 +81,14 @@ function renderEvent(arg: EventContentArg) {
       <div className="flex min-w-0 items-center gap-1.5 overflow-hidden px-0.5">
         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: arg.backgroundColor }} aria-hidden="true" />
         <span className="shrink-0 text-[11px] tabular-nums text-fg-subtle">{arg.timeText}</span>
-        <span className="zf-event__title truncate text-xs font-medium">{props.patientName}</span>
+        <span className="ca-event__title truncate text-xs font-medium">{props.patientName}</span>
       </div>
     );
   }
   return (
     <div className="flex min-w-0 flex-col overflow-hidden leading-tight">
       <span className="truncate text-[11px] font-medium tabular-nums opacity-90">{arg.timeText}</span>
-      <span className="zf-event__title truncate text-xs font-semibold">{props.patientName}</span>
+      <span className="ca-event__title truncate text-xs font-semibold">{props.patientName}</span>
       <span className="truncate text-[11px] opacity-85">{props.professionalName}</span>
     </div>
   );
@@ -331,7 +331,7 @@ export function AppointmentsPage() {
                 onChange={(e) => setShowFree(e.target.checked)}
               />
               <span className="inline-flex items-center gap-1.5">
-                <span className="zf-legend-free size-3 rounded" aria-hidden="true" />
+                <span className="ca-legend-free size-3 rounded" aria-hidden="true" />
                 Horários livres{view === 'dayGridMonth' || view === 'listWeek' ? ' (nas visões Dia e Semana)' : ''}
               </span>
             </label>
@@ -352,7 +352,7 @@ export function AppointmentsPage() {
             </ul>
           )}
           <span className="inline-flex items-center gap-1.5">
-            <span className="zf-legend-closed size-3 rounded" aria-hidden="true" />
+            <span className="ca-legend-closed size-3 rounded" aria-hidden="true" />
             Feriado ou clínica fechada
           </span>
           <label className="ml-auto inline-flex cursor-pointer items-center gap-2">
@@ -372,7 +372,7 @@ export function AppointmentsPage() {
           </p>
         )}
 
-        <div className="zf-calendar p-2 sm:p-4">
+        <div className="ca-calendar p-2 sm:p-4">
           <FullCalendar
             ref={calendarRef}
             plugins={[timeGridPlugin, dayGridPlugin, listPlugin, interactionPlugin, luxonPlugin]}
@@ -407,7 +407,7 @@ export function AppointmentsPage() {
             eventChange={onEventChange}
             eventContent={renderEvent}
             datesSet={onDatesSet}
-            dayCellClassNames={(arg: DayCellContentArg) => (closed.has(localDate(arg.date)) ? ['zf-day-closed'] : [])}
+            dayCellClassNames={(arg: DayCellContentArg) => (closed.has(localDate(arg.date)) ? ['ca-day-closed'] : [])}
             noEventsText="Nenhum agendamento neste período"
           />
         </div>

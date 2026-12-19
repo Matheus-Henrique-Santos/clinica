@@ -96,7 +96,7 @@ export function toAppointmentEvent(appointment: Appointment, lookups: AgendaLook
     end: appointment.endTime,
     color: lookups.colors.get(appointment.professionalId) ?? PROFESSIONAL_COLORS[0],
     editable: isMovable(appointment.status),
-    classNames: ['zf-event', `zf-event--${appointment.status}`],
+    classNames: ['ca-event', `ca-event--${appointment.status}`],
     extendedProps,
   };
 }
@@ -112,7 +112,7 @@ export function toHolidayEvents(holidays: CalendarHoliday[]): EventInput[] {
     start: holiday.date,
     allDay: true,
     display: 'background',
-    classNames: ['zf-holiday', holiday.closed ? 'zf-holiday--closed' : 'zf-holiday--open'],
+    classNames: ['ca-holiday', holiday.closed ? 'ca-holiday--closed' : 'ca-holiday--open'],
   }));
 }
 
@@ -123,7 +123,7 @@ export function toFreeSlotEvents(slots: AvailableSlot[]): EventInput[] {
     start: slot.start,
     end: slot.end,
     display: 'background',
-    classNames: ['zf-free-slot'],
+    classNames: ['ca-free-slot'],
   }));
 }
 
