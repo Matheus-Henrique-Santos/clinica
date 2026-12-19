@@ -89,9 +89,9 @@ export class Appointment {
   @Column({ type: 'timestamp', nullable: true })
   remindedStartTime: Date | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 }

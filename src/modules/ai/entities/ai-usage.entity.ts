@@ -50,6 +50,6 @@ export class AiUsage {
   @Column({ type: 'varchar', length: 120, nullable: true })
   error: string | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }

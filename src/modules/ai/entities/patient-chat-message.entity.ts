@@ -44,6 +44,6 @@ export class PatientChatMessage {
   @Column({ type: 'jsonb', default: () => "'[]'" })
   citations: ChatCitation[];
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }
