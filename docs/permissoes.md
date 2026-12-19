@@ -34,7 +34,7 @@ export class HolidaysController {
 }
 ```
 
-Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é visível a todo membro, mas só dono e recepção cadastram feriados locais e bloqueios.
+Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é visível a todo membro, mas só dono e recepção cadastram feriados locais e bloqueios. Na tela Configurações a recepção vê só os tipos de atendimento e os dias fechados; os dados da clínica e os acessos são do dono.
 
 ## Agenda e disponibilidade
 

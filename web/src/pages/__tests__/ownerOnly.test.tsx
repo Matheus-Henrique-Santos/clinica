@@ -31,6 +31,7 @@ const renderAt = (path: string) =>
 
 describe('what only the clinic owner may change', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.spyOn(receptionistsService, 'list').mockResolvedValue([]);
     vi.spyOn(scheduleService, 'appointmentTypes').mockResolvedValue([]);
     vi.spyOn(scheduleService, 'clinicHolidays').mockResolvedValue([]);
@@ -47,8 +48,21 @@ describe('what only the clinic owner may change', () => {
     expect(await screen.findByText('Ninguém na recepção ainda')).toBeInTheDocument();
   });
 
-  it.each(['receptionist', 'professional'])('takes the %s back to the dashboard', (role) => {
-    session.role = role;
+  it('leaves the reception with the appointment types and the closed days', async () => {
+    session.role = 'receptionist';
+    renderAt('/settings');
+    expect(await screen.findByText('Nenhum dia fechado cadastrado')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Tipos de atendimento',
+      'Feriados locais e dias fechados',
+    ]);
+    // What the API would refuse is not even asked for.
+    expect(receptionistsService.list).not.toHaveBeenCalled();
+    expect(clinicsService.getById).not.toHaveBeenCalled();
+  });
+
+  it('takes the professional back to the dashboard', () => {
+    session.role = 'professional';
     renderAt('/settings');
     expect(screen.getByText('Painel')).toBeInTheDocument();
     expect(receptionistsService.list).not.toHaveBeenCalled();

@@ -45,12 +45,9 @@ test('the owner gives a reception login, which works until it is removed', async
   await desk.getByRole('link', { name: 'Trocar senha' }).click();
   await expect(desk.getByRole('heading', { level: 1, name: 'Trocar senha' })).toBeVisible();
   await shot(desk, 'trocar-senha');
-  await expect(desk.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   await desk.goto('/professionals');
   await expect(desk.getByRole('heading', { level: 1, name: 'Profissionais' })).toBeVisible();
   await expect(desk.getByRole('button', { name: 'Novo Profissional' })).toHaveCount(0);
-  await desk.goto('/settings');
-  await expect(desk).toHaveURL(/\/dashboard$/);
 
   await page.getByRole('button', { name: `Remover acesso de Rita ${lastName}` }).click();
   await page.getByRole('button', { name: 'Remover', exact: true }).click();
@@ -144,8 +141,19 @@ test("the reception registers a professional's absence, which warns about the bo
   }
 });
 
-test('reception is taken away from the settings', async ({ page }) => {
+test('reception keeps types and closed days in the settings; a professional is taken away', async ({ page, browser }) => {
   await login(page, DEMO.reception);
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.getByRole('link', { name: 'Configurações' }).click();
+  await expect(page.getByRole('button', { name: 'Novo dia fechado' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar Retorno' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Novo acesso' })).toHaveCount(0);
+  await expect(page.getByLabel(/^Nome da clínica/)).toHaveCount(0);
+  await shot(page, 'configuracoes-recepcao');
+
+  const physio = await browser.newPage();
+  await login(physio, DEMO.professional);
+  await expect(physio.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
+  await physio.goto('/settings');
+  await expect(physio).toHaveURL(/\/dashboard$/);
+  await physio.close();
 });
