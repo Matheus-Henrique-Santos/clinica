@@ -21,6 +21,35 @@ describe('Redactor', () => {
     expect(redactor.restore(sent)).toBe(text);
   });
 
+  it('keeps positions right after emoji and other astral characters', () => {
+    const redactor = new Redactor({ firstName: 'Maria', lastName: 'Souza' });
+    const text = '👍👍👍👍👍👍 Paciente Maria Souza, CPF 529.982.247-25 𝔁';
+    const sent = redactor.redact(text);
+
+    expect(sent).toBe('👍👍👍👍👍👍 Paciente [PACIENTE_1], CPF [CPF_1] 𝔁');
+    expect(redactor.restore(sent)).toBe(text);
+  });
+
+  it('hides a short first name together with the surname, not alone', () => {
+    const redactor = new Redactor({ firstName: 'Lu', lastName: 'Andrade' });
+    expect(redactor.redact('Lu Andrade relata melhora; lu de lua.')).toBe(
+      '[PACIENTE_1] relata melhora; lu de lua.',
+    );
+  });
+
+  it('hides the birth date in the usual short forms and landlines', () => {
+    const redactor = new Redactor({
+      firstName: 'Ana',
+      dateOfBirth: '1980-03-05',
+    });
+    const sent = redactor.redact(
+      'Nasc. 5/3/1980, 05/03/80, 05.03.1980; tel. 11 3456-7890; 15/3/1980 não; 1200-1500 g.',
+    );
+    expect(sent).toBe(
+      'Nasc. [NASCIMENTO_1], [NASCIMENTO_2], [NASCIMENTO_3]; tel. [TELEFONE_1]; 15/3/1980 não; 1200-1500 g.',
+    );
+  });
+
   it('matches decomposed (NFD) text and names stored without accents', () => {
     const redactor = new Redactor({ firstName: 'Jose', lastName: 'Conceicao' });
     expect(redactor.redact('José Conceição chegou'.normalize('NFD'))).toBe(
