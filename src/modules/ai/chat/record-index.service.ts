@@ -80,8 +80,15 @@ export class RecordIndexService {
   private async embedAll(texts: string[]): Promise<number[][]> {
     const vectors: number[][] = [];
     for (let i = 0; i < texts.length; i += EMBED_BATCH) {
-      const batch = await this.embedder.embed(texts.slice(i, i + EMBED_BATCH));
-      if (batch.some((v) => v.length !== EMBEDDING_DIMENSIONS)) {
+      const slice = texts.slice(i, i + EMBED_BATCH);
+      const batch = await this.embedder.embed(slice);
+      if (
+        !Array.isArray(batch) ||
+        batch.length !== slice.length ||
+        batch.some(
+          (v) => !Array.isArray(v) || v.length !== EMBEDDING_DIMENSIONS,
+        )
+      ) {
         throw new AiProviderError(
           `O modelo de embeddings não devolveu vetores de ${EMBEDDING_DIMENSIONS} dimensões`,
           false,
@@ -93,8 +100,13 @@ export class RecordIndexService {
   }
 
   /**
-   * Serialised per patient (transaction-scoped advisory lock), so a slow
-   * request never writes older text over a newer one.
+   * The embeddings are computed before any lock or transaction (a remote
+   * model may take seconds and must not hold a database connection), then
+   * written in a short transaction serialised per patient
+   * (transaction-scoped advisory lock). Only documents whose text is still
+   * the text that was embedded are written, so a slow request never puts an
+   * older version over a newer one; what changed meanwhile waits for the
+   * next sync, which runs before every question.
    */
   async sync(
     dataSource: DataSource,
@@ -103,19 +115,57 @@ export class RecordIndexService {
     redactor: Redactor,
     now = new Date(),
   ): Promise<void> {
+    const pending = await this.changedDocuments(
+      dataSource.manager,
+      clinicId,
+      patientId,
+      now,
+    );
+    const vectors = await this.embedAll(
+      pending.map((d) => (this.local ? d.content : redactor.redact(d.content))),
+    );
+    const embedded = new Map(
+      pending.map((d, i) => [this.hash(d.content), vectors[i]]),
+    );
     await dataSource.transaction(async (manager) => {
       await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
         `record-index:${patientId}`,
       ]);
-      await this.syncLocked(manager, clinicId, patientId, redactor, now);
+      await this.syncLocked(manager, clinicId, patientId, embedded, now);
     });
+  }
+
+  private hash(content: string): string {
+    return createHash('sha256')
+      .update(`${this.embedder.name}\n${content}`)
+      .digest('hex');
+  }
+
+  private async changedDocuments(
+    manager: EntityManager,
+    clinicId: string,
+    patientId: string,
+    now: Date,
+  ) {
+    const documents = await this.documents(manager, clinicId, patientId, now);
+    const existing = await manager.find(PatientRecordChunk, {
+      where: { clinicId, patientId },
+      select: { sourceType: true, sourceId: true, contentHash: true },
+    });
+    const byKey = new Map(
+      existing.map((c) => [`${c.sourceType}:${c.sourceId}`, c.contentHash]),
+    );
+    return documents.filter(
+      (d) =>
+        byKey.get(`${d.sourceType}:${d.sourceId}`) !== this.hash(d.content),
+    );
   }
 
   private async syncLocked(
     manager: EntityManager,
     clinicId: string,
     patientId: string,
-    redactor: Redactor,
+    embedded: Map<string, number[]>,
     now: Date,
   ): Promise<void> {
     const documents = await this.documents(manager, clinicId, patientId, now);
@@ -126,31 +176,24 @@ export class RecordIndexService {
     const byKey = new Map(
       existing.map((c) => [`${c.sourceType}:${c.sourceId}`, c]),
     );
-    const hash = (content: string) =>
-      createHash('sha256')
-        .update(`${this.embedder.name}\n${content}`)
-        .digest('hex');
 
-    const changed = documents.filter(
-      (d) =>
-        byKey.get(`${d.sourceType}:${d.sourceId}`)?.contentHash !==
-        hash(d.content),
-    );
-    if (changed.length > 0) {
-      const vectors = await this.embedder.embed(
-        changed.map((d) =>
-          this.local ? d.content : redactor.redact(d.content),
-        ),
+    const ready = documents
+      .map((d) => ({ d, hash: this.hash(d.content) }))
+      .filter(
+        ({ d, hash }) =>
+          byKey.get(`${d.sourceType}:${d.sourceId}`)?.contentHash !== hash &&
+          embedded.has(hash),
       );
+    if (ready.length > 0) {
       await manager.upsert(
         PatientRecordChunk,
-        changed.map((d, i) => ({
+        ready.map(({ d, hash }) => ({
           clinicId,
           patientId,
           ...d,
-          contentHash: hash(d.content),
+          contentHash: hash,
           embedder: this.embedder.name,
-          embedding: vectors[i],
+          embedding: embedded.get(hash),
         })),
         ['sourceType', 'sourceId'],
       );

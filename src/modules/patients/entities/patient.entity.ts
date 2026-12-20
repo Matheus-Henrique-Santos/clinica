@@ -65,6 +65,10 @@ export class Patient {
   @Column({ nullable: true })
   emergencyPhone: string;
 
+  /** The patient asked for the record not to go to the AI assistant. */
+  @Column({ default: false })
+  aiOptOut: boolean;
+
   @Column({ default: true })
   isActive: boolean;
 

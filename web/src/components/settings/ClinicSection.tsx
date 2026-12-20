@@ -31,6 +31,7 @@ const schema = z.object({
   address: z.string().trim(),
   timeZone: z.string().min(1),
   observesOptionalHolidays: z.boolean(),
+  aiEnabled: z.boolean(),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -42,6 +43,7 @@ const valuesOf = (clinic: Clinic): FormData => ({
   address: clinic.address ?? '',
   timeZone: clinic.timeZone,
   observesOptionalHolidays: clinic.observesOptionalHolidays,
+  aiEnabled: clinic.aiEnabled ?? false,
 });
 
 export function ClinicSection({ clinicId }: { clinicId: string }) {
@@ -150,6 +152,24 @@ function ClinicForm({ clinic }: { clinic: Clinic }) {
           <span className="font-medium text-fg">Fechar no Carnaval e em Corpus Christi</span>
           <span className="block text-xs text-fg-subtle">
             São pontos facultativos. Os feriados nacionais já fecham a agenda sozinhos.
+          </span>
+        </span>
+      </label>
+      <label className="flex cursor-pointer items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-primary-700"
+          aria-describedby="ai-consent-help"
+          {...register('aiEnabled')}
+        />
+        <span>
+          <span className="font-medium text-fg">Usar o assistente de IA no prontuário</span>
+          <span id="ai-consent-help" className="block text-xs text-fg-subtle">
+            Trechos do prontuário vão ao provedor de IA desta instalação sem nome, CPF, telefone, e-mail ou data de
+            nascimento do paciente. Quem pedir para ficar de fora é marcado na ficha do paciente.
+            {clinic.aiEnabled && clinic.aiEnabledAt
+              ? ` Ligado em ${new Date(clinic.aiEnabledAt).toLocaleDateString('pt-BR', { timeZone: clinic.timeZone })}.`
+              : ''}
           </span>
         </span>
       </label>

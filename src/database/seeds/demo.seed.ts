@@ -120,6 +120,11 @@ export async function seedDemoData(
         phone: '(00) 0000-0000',
         email: 'contato@controlador-agendas.local',
         timeZone: DEMO_TIME_ZONE,
+        // Fictitious records: the assistant is on, as if the owner consented
+        // (a real clinic starts off and the owner decides in Configurações).
+        aiEnabled: true,
+        aiEnabledAt: today,
+        aiEnabledBy: owner.id,
       }),
     );
     await manager.update(

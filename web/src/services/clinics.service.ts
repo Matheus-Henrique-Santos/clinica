@@ -12,7 +12,7 @@ export interface CreateClinicPayload {
 /** A null clears the field. */
 export type UpdateClinicPayload = Pick<
   Clinic,
-  'name' | 'phone' | 'email' | 'address' | 'timeZone' | 'observesOptionalHolidays'
+  'name' | 'phone' | 'email' | 'address' | 'timeZone' | 'observesOptionalHolidays' | 'aiEnabled'
 >;
 
 export const clinicsService = {

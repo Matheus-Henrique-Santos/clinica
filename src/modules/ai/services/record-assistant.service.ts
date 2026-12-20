@@ -54,7 +54,7 @@ export class RecordAssistantService {
     const sent = this.payload(dto, redactor);
     const prompt = PROMPTS[dto.action];
     const response = await this.gateway.complete(
-      { clinicId, userId: user.id, feature: prompt.task },
+      { clinicId, userId: user.id, feature: prompt.task, patient },
       {
         task: prompt.task,
         system: prompt.system,

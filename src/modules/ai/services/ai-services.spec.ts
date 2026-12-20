@@ -35,7 +35,7 @@ function dataSource(count = 0) {
   const manager = {
     count: jest.fn().mockResolvedValue(count),
     insert: jest.fn().mockResolvedValue(undefined),
-    findOne: jest.fn().mockResolvedValue({ id: 'pro-ana' }),
+    findOne: jest.fn().mockResolvedValue({ id: 'pro-ana', aiEnabled: true }),
   };
   const source = { manager } as unknown as DataSource;
   return Object.assign(source, { mock: manager });
@@ -96,6 +96,25 @@ describe('AiGatewayService', () => {
         error: 'Provedor de IA respondeu 503',
       }),
     );
+  });
+
+  it('sends nothing without the clinic consent or when the patient refused', async () => {
+    const complete = jest.fn();
+    const provider: AiProvider = { name: 'test', complete };
+
+    const off = dataSource();
+    off.mock.findOne.mockResolvedValue({ id: 'c', aiEnabled: false });
+    await expect(
+      new AiGatewayService(provider, off).complete(context, request),
+    ).rejects.toEqual(expect.any(ForbiddenException));
+
+    await expect(
+      new AiGatewayService(provider, dataSource()).complete(
+        { ...context, patient: { aiOptOut: true } },
+        request,
+      ),
+    ).rejects.toThrow(/não autorizou/);
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it('is unavailable when no provider is configured', async () => {

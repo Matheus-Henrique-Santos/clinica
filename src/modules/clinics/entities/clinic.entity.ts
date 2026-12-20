@@ -52,6 +52,20 @@ export class Clinic {
   @Column({ length: 64, default: 'America/Sao_Paulo' })
   timeZone: string;
 
+  /**
+   * The owner's consent to send record text (redacted) to the AI provider
+   * configured in this installation. Off until the owner turns it on; when
+   * and by whom is kept for the clinic's data processing records (LGPD).
+   */
+  @Column({ default: false })
+  aiEnabled: boolean;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  aiEnabledAt: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  aiEnabledBy: string | null;
+
   @Column({ default: true })
   isActive: boolean;
 
