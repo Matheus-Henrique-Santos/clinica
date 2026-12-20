@@ -100,6 +100,7 @@ export class AppointmentSeriesService {
     await this.checkReferences(clinicId, dto);
 
     return this.dataSource.transaction(async (manager) => {
+      await this.references.holdClinic(manager, clinicId);
       if (dto.patientId) {
         await this.references.holdPatient(manager, clinicId, dto.patientId);
       }

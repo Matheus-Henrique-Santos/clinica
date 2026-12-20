@@ -30,6 +30,7 @@ describe('AppointmentsService', () => {
     patient: jest.Mock;
     professional: jest.Mock;
     holdPatient: jest.Mock;
+    holdClinic: jest.Mock;
   };
   let types: RepositoryMock<AppointmentType>;
   let availability: { assertBookable: jest.Mock };
@@ -85,6 +86,7 @@ describe('AppointmentsService', () => {
     references = {
       patient: jest.fn().mockResolvedValue({ id: 'patient-1' }),
       holdPatient: jest.fn().mockResolvedValue(undefined),
+      holdClinic: jest.fn().mockResolvedValue(undefined),
       professional: jest.fn().mockResolvedValue({ id: 'pro-1' }),
     };
     types = createRepositoryMock<AppointmentType>();

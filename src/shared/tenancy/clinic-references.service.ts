@@ -1,6 +1,11 @@
-import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { DataSource, EntityManager, FindOptionsWhere } from 'typeorm';
 import { Appointment } from '../../modules/appointments/entities/appointment.entity';
+import { Clinic } from '../../modules/clinics/entities/clinic.entity';
 import { Patient } from '../../modules/patients/entities/patient.entity';
 import { Professional } from '../../modules/professionals/entities/professional.entity';
 
@@ -20,6 +25,20 @@ export class ClinicReferences {
   /** An active patient: what new bookings and records may point at. */
   patient(clinicId: string, id: string): Promise<Patient> {
     return this.findPatient({ id, clinicId, isActive: true });
+  }
+
+  /**
+   * Whoever puts an appointment ahead takes this first, before any other lock:
+   * closing the clinic then waits and counts the appointment, or came before
+   * and nothing is booked. Editing the clinic's data does not wait for it.
+   */
+  async holdClinic(manager: EntityManager, clinicId: string): Promise<void> {
+    const clinic = await manager.findOne(Clinic, {
+      where: { id: clinicId, isActive: true },
+      select: { id: true },
+      lock: { mode: 'for_key_share' },
+    });
+    if (!clinic) throw new ConflictException('Esta clínica foi fechada');
   }
 
   /**

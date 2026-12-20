@@ -58,6 +58,7 @@ export class AppointmentsService {
     const endTime = await this.resolveEnd(clinicId, dto, startTime);
 
     return this.dataSource.transaction(async (manager) => {
+      await this.references.holdClinic(manager, clinicId);
       if (dto.patientId) {
         await this.references.holdPatient(manager, clinicId, dto.patientId);
       }
@@ -268,6 +269,7 @@ export class AppointmentsService {
     }
 
     return this.dataSource.transaction(async (manager) => {
+      await this.references.holdClinic(manager, clinicId);
       // An old booking left open does not go back to the agenda without its patient.
       const expected =
         newPatientId ?? (endTime > new Date() ? current.patientId : null);

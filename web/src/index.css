@@ -314,6 +314,22 @@
   color: var(--color-primary-300);
 }
 
+/*
+ * "+N" of a crowded hour. FullCalendar lays it over the last card; in the
+ * days that have one, the cards leave a strip on the right for it.
+ */
+.ca-calendar .fc .fc-timegrid-col-events:has(.fc-timegrid-more-link) {
+  margin-right: 1.5rem;
+}
+
+.ca-calendar .fc .fc-timegrid-more-link {
+  right: -1.5rem;
+  width: 1.375rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-align: center;
+}
+
 /* Free places of the selected professional. */
 .ca-calendar .fc .ca-free-slot,
 .ca-legend-free {
