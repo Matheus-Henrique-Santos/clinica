@@ -92,6 +92,8 @@ export class RecordIndexService {
         throw new AiProviderError(
           `O modelo de embeddings não devolveu vetores de ${EMBEDDING_DIMENSIONS} dimensões`,
           false,
+          // It answered: another attempt gets the same vectors.
+          200,
         );
       }
       vectors.push(...batch);

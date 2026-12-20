@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { DataSource, Not } from 'typeorm';
+import { DataSource, Not, QueryFailedError } from 'typeorm';
 import {
   Appointment,
   AppointmentStatus,
@@ -111,6 +111,8 @@ export class PatientChatService {
       // Any failure of the embeddings model (a vector of another size, a
       // body that is not what the API documents) is the provider's, not a
       // 500 of ours.
+      // A database failure while indexing stays ours (500), not the provider's.
+      if (error instanceof QueryFailedError) throw error;
       throw providerFailure(error);
     }
     const [nearest, recent, previous] = await Promise.all([
