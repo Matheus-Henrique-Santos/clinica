@@ -85,11 +85,12 @@ function renderEvent(arg: EventContentArg) {
       </div>
     );
   }
+  // No faded text: on most of the colours, white below full opacity is under 4.5:1.
   return (
     <div className="flex min-w-0 flex-col overflow-hidden leading-tight">
-      <span className="truncate text-[11px] font-medium tabular-nums opacity-90">{arg.timeText}</span>
+      <span className="truncate text-[11px] font-medium tabular-nums">{arg.timeText}</span>
       <span className="ca-event__title truncate text-xs font-semibold">{props.patientName}</span>
-      <span className="truncate text-[11px] opacity-85">{props.professionalName}</span>
+      <span className="truncate text-[11px]">{props.professionalName}</span>
     </div>
   );
 }
