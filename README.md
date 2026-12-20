@@ -124,10 +124,10 @@ Um comando percorre o sistema num Chromium de verdade, com os mesmos fluxos de n
 
 Se a API e a web já estiverem no ar, ele usa as duas; se não, sobe tudo (como o `./dev.sh`) e encerra a API e a web no fim. Na primeira vez baixa o Chromium do Playwright (~150 MB); depois a validação leva cerca de um minuto, mais o tempo de subir. No WSL, se o Chromium reclamar de biblioteca do sistema: `cd web && sudo npx playwright install-deps chromium`, uma vez.
 
-São 16 fluxos: login (senha errada e certa, redirecionamento de visitante), todas as telas com **Matheus / 123** no desktop e no celular sem rolagem lateral, cadastro e busca de paciente, agenda no fuso da clínica, evolução escrita e assinada pelo profissional, recepção sem acesso às pendências clínicas nem ao faturamento, acesso da recepção criado e removido pelo dono em Configurações, com a pessoa trocando a senha provisória no primeiro acesso, valor do tipo de atendimento preenchido ao agendar, dia fechado bloqueando a agenda, ausência de um profissional avisando das consultas já marcadas, relatório financeiro baixado em PDF e Excel e a API com e sem token. Ao final:
+São 17 fluxos: login (senha errada e certa, redirecionamento de visitante), todas as telas com **Matheus / 123** no desktop e no celular sem rolagem lateral, cadastro e busca de paciente, agenda no fuso da clínica, horário com mais consultas do que cabem lado a lado, evolução escrita e assinada pelo profissional, recepção sem acesso às pendências clínicas nem ao faturamento, acesso da recepção criado e removido pelo dono em Configurações, com a pessoa trocando a senha provisória no primeiro acesso, valor do tipo de atendimento preenchido ao agendar, dia fechado bloqueando a agenda, ausência de um profissional avisando das consultas já marcadas, relatório financeiro baixado em PDF e Excel e a API com e sem token. Ao final:
 
 ```text
-Validação: 16/16 fluxos ok
+Validação: 17/17 fluxos ok
 Relatório: validacao/2026-12-17_2105/relatorio/index.html
 Prints:    validacao/2026-12-17_2105/screenshots
 ```
