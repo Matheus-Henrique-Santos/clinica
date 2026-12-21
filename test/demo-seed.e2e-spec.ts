@@ -38,6 +38,19 @@ describe('Demo seed (e2e)', () => {
     expect(afterFirst.types).toBe(4);
   });
 
+  it('books nobody on a national holiday', async () => {
+    await dataSource.query(
+      'TRUNCATE "appointments", "clinics", "users" CASCADE',
+    );
+    await seedDemoData(dataSource, new Date('2026-12-22T12:00:00.000Z'));
+    const days = await dataSource.query<Array<{ day: string }>>(
+      `SELECT DISTINCT to_char("startTime", 'YYYY-MM-DD') AS day FROM "appointments" ORDER BY 1`,
+    );
+    const list = days.map(({ day }) => day);
+    expect(list).toContain('2026-12-24');
+    expect(list).not.toContain('2026-12-25');
+  });
+
   it('lets the demo owner log in and read only the demo clinic', async () => {
     const login = await t
       .http()

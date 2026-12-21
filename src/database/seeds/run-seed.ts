@@ -23,7 +23,7 @@ async function main() {
     logger.log(
       result.created
         ? `Clínica de demonstração criada (${result.clinicId}). Login: dona@controlador-agendas.local / ${DEMO_PASSWORD}`
-        : 'Clínica de demonstração já existe; nada foi alterado.',
+        : 'Clínica de demonstração já existe; os dados dela ficam como estão.',
     );
 
     if (shouldSeedDevUser(process.env)) {

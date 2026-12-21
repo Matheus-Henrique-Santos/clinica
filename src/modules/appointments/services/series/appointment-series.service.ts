@@ -1,3 +1,4 @@
+import { UserRole } from '../../../auth/entities/user.entity';
 import {
   ConflictException,
   Inject,
@@ -26,8 +27,7 @@ import {
   lockProfessionalAgenda,
 } from '../../../availability/services/availability.service';
 import { Clinic } from '../../../clinics/entities/clinic.entity';
-import { NotificationService } from '../../../notifications/services/notification.service';
-import { Patient } from '../../../patients/entities/patient.entity';
+import { PatientNotices } from '../../../notifications/services/patient-notices.service';
 import { AppointmentsService } from '../appointments/appointments.service';
 import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
 import {
@@ -72,7 +72,7 @@ export class AppointmentSeriesService {
     private readonly availability: AvailabilityService,
     private readonly references: ClinicReferences,
     private readonly appointments: AppointmentsService,
-    private readonly notifications: NotificationService,
+    private readonly notices: PatientNotices,
     @Inject(SCHEDULING_PORT) private readonly scheduling: SchedulingPort,
   ) {}
 
@@ -100,6 +100,10 @@ export class AppointmentSeriesService {
     await this.checkReferences(clinicId, dto);
 
     return this.dataSource.transaction(async (manager) => {
+      await this.references.holdClinic(manager, clinicId);
+      if (dto.patientId) {
+        await this.references.holdPatient(manager, clinicId, dto.patientId);
+      }
       await lockProfessionalAgenda(manager, dto.professionalId);
       const { plan, durationMinutes } = await this.plan(
         manager,
@@ -196,21 +200,30 @@ export class AppointmentSeriesService {
     clinicId: string,
     id: string,
     dto: SeriesFollowingDto,
+    role?: UserRole,
     now = new Date(),
   ) {
-    const { series, following } = await this.dataSource.transaction(
-      async (manager) => {
-        const found = await this.following(manager, clinicId, id, dto, now);
-        if (found.following.length > 0) {
-          await manager.update(
-            Appointment,
-            { id: In(found.following.map((a) => a.id)), clinicId },
-            { status: AppointmentStatus.CANCELLED },
-          );
-        }
-        return found;
-      },
-    );
+    const { following } = await this.dataSource.transaction(async (manager) => {
+      const found = await this.following(manager, clinicId, id, dto, now);
+      if (
+        role === UserRole.PROFESSIONAL &&
+        found.following.some(
+          (a) => a.professionalId !== found.series.professionalId,
+        )
+      ) {
+        throw new UnprocessableEntityException(
+          'Há sessões deste pacote com outro profissional. Cancele as suas uma a uma ou peça à recepção.',
+        );
+      }
+      if (found.following.length > 0) {
+        await manager.update(
+          Appointment,
+          { id: In(found.following.map((a) => a.id)), clinicId },
+          { status: AppointmentStatus.CANCELLED },
+        );
+      }
+      return found;
+    });
 
     // After the commit, so a failure in a later session never leaves the
     // earlier ones freed in the shared agenda and still booked here.
@@ -222,8 +235,8 @@ export class AppointmentSeriesService {
       );
     }
 
-    if (following.length > 0 && series.patientId) {
-      await this.notifyCancellation(clinicId, series.patientId, following[0]);
+    if (following.length > 0) {
+      await this.notices.cancelled(following[0], following.length);
     }
     return { cancelled: following.length };
   }
@@ -404,29 +417,6 @@ export class AppointmentSeriesService {
       lock: { mode: 'pessimistic_write' },
     });
     return { series, following };
-  }
-
-  private async notifyCancellation(
-    clinicId: string,
-    patientId: string,
-    first: Appointment,
-  ) {
-    const patient = await this.dataSource.manager.findOne(Patient, {
-      where: { id: patientId, clinicId },
-    });
-    if (!patient?.email) {
-      return;
-    }
-    try {
-      await this.notifications.scheduleCancellation(
-        first.id,
-        patient.firstName,
-        patient.email,
-      );
-    } catch (error) {
-      // Like single cancellations: a mail failure never undoes the change.
-      console.error('Erro ao agendar notificação de cancelamento:', error);
-    }
   }
 
   private async checkReferences(clinicId: string, dto: SeriesRuleDto) {

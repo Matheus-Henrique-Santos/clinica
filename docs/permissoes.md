@@ -15,9 +15,11 @@ As permissões são aplicadas por guards nas rotas (`ClinicMembershipGuard`, `Ro
 1. `POST /auth/register` sempre cria `patient` — o corpo da requisição não aceita `role` (o `ValidationPipe` recusa campos extras com 400).
 2. Quem cria uma clínica (`POST /clinics`) passa a ser `clinic_owner` dela.
 3. Profissional ou recepção cadastrado pelo dono recebe uma conta vinculada à clínica, com senha nova, entregue pessoalmente. Isso vale também quando o e-mail já tem conta: ninguém confirma o e-mail ao se cadastrar, então a conta pode ser de outra pessoa ou ter uma senha que outra clínica conhece. As sessões abertas com a senha anterior caem. Só quem já é da equipe continua com a senha que tem (o dono que também atende, a recepcionista que vira profissional).
-4. O dono gera nova senha em Profissionais e em Configurações; a própria senha dele não muda por aí.
+4. O dono gera nova senha em Profissionais e em Configurações; a própria senha dele não muda por aí. A senha que ele entrega é provisória: só abre `GET /auth/profile` e `POST /auth/password` (`JwtAuthGuard` com `@AllowTemporaryPassword()`), e o resto responde 403 `password_change_required` até a pessoa criar a dela. Assim a senha que o dono conhece não abre prontuário nenhum. Se ele mesmo fizer o primeiro acesso no lugar da pessoa, ela percebe, porque a senha entregue deixa de funcionar.
 5. Quem sai da equipe perde o vínculo e volta a ser `patient`, e as sessões abertas perdem o acesso na requisição seguinte.
 6. Paciente não tem login: o e-mail do cadastro serve para avisos e lembretes, pode se repetir (mãe e filho) e não interfere na conta de quem trabalha em outra clínica.
+
+7. Fechar a clínica (`DELETE /clinics/:id`, só quem a abriu, e só sem consultas marcadas pela frente) tira o acesso de toda a equipe na hora, para os lembretes e libera o dono para abrir outra. Os prontuários continuam guardados no banco.
 
 ## Restrição por papel numa rota
 
@@ -32,7 +34,7 @@ export class HolidaysController {
 }
 ```
 
-Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é visível a todo membro, mas só dono e recepção cadastram feriados locais e bloqueios.
+Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é visível a todo membro, mas só dono e recepção cadastram feriados locais e bloqueios. Na tela Configurações a recepção vê só os tipos de atendimento e os dias fechados; os dados da clínica e os acessos são do dono.
 
 ## Agenda e disponibilidade
 
@@ -40,6 +42,7 @@ Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | Buscar horários livres, ver tipos de atendimento e ausências | Todo membro da clínica                                                                              |
 | Criar ou editar tipos de atendimento                         | Dono e recepção (`@Roles`)                                                                          |
+| Baixar o recibo de uma sessão realizada                      | Dono e recepção (`@Roles`)                                                                          |
 | Registrar ou remover ausência de um profissional             | Dono, recepção e o **próprio** profissional (regra no `TimeOffService`, porque depende do registro) |
 
 ## Prontuário

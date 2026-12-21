@@ -47,6 +47,32 @@ describe('validateEnvironment', () => {
     ).toThrow(/NOTIFY_DRIVER/);
   });
 
+  it('draws PDFs here by default and requires URL and key for doc-forge', () => {
+    expect(validateEnvironment(base).PDF_DRIVER).toBe('local');
+    expect(() =>
+      validateEnvironment({ ...base, PDF_DRIVER: 'doc-forge' }),
+    ).toThrow(/DOC_FORGE_URL\/DOC_FORGE_KEY/);
+    expect(
+      validateEnvironment({
+        ...base,
+        PDF_DRIVER: 'doc-forge',
+        DOC_FORGE_URL: 'http://forge:8100',
+        DOC_FORGE_KEY: 'df_live_123',
+        DOC_FORGE_TIMEOUT_MS: '2000',
+      }).DOC_FORGE_TIMEOUT_MS,
+    ).toBe(2000);
+    for (const url of ['forge:8100', 'ftp://forge', 'http://u:s@forge:8100']) {
+      expect(() =>
+        validateEnvironment({
+          ...base,
+          PDF_DRIVER: 'doc-forge',
+          DOC_FORGE_URL: url,
+          DOC_FORGE_KEY: 'df_live_123',
+        }),
+      ).toThrow(/DOC_FORGE_URL/);
+    }
+  });
+
   it('lists every missing or invalid variable at once', () => {
     expect(() =>
       validateEnvironment({ PORT: 'abc', NODE_ENV: 'staging' }),

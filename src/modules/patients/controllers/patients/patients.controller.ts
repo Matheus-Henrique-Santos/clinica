@@ -9,6 +9,7 @@ import {
   HttpCode,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   Res,
   UseGuards,
@@ -72,14 +73,17 @@ export class PatientsController {
   }
 
   @Get(':id')
-  async findOne(@Param('clinicId') clinicId: string, @Param('id') id: string) {
+  async findOne(
+    @Param('clinicId') clinicId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.patientsService.findById(id, clinicId);
   }
 
   @Put(':id')
   async update(
     @Param('clinicId') clinicId: string,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdatePatientDto,
   ) {
     return this.patientsService.update(id, dto, clinicId);
@@ -88,13 +92,19 @@ export class PatientsController {
   @Post(':id/restore')
   @HttpCode(200)
   @Roles(UserRole.CLINIC_OWNER, UserRole.RECEPTIONIST)
-  restore(@Param('clinicId') clinicId: string, @Param('id') id: string) {
+  restore(
+    @Param('clinicId') clinicId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.patientsService.restore(id, clinicId);
   }
 
   @Delete(':id')
   @Roles(UserRole.CLINIC_OWNER, UserRole.RECEPTIONIST)
-  async delete(@Param('clinicId') clinicId: string, @Param('id') id: string) {
+  async delete(
+    @Param('clinicId') clinicId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.patientsService.delete(id, clinicId);
   }
 }

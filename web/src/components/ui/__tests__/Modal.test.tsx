@@ -1,15 +1,43 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Modal } from '../Modal';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Drawer } from '../Drawer';
+import { FormError } from '../FormError';
 import { Button } from '../Button';
 import { TempPasswordModal } from '../TempPasswordModal';
 import { Toaster } from '../Toaster';
 import { toast, useToastStore } from '../../../store/toastStore';
 import { expectNoAxeViolations } from '../../../test/axe';
+
+/** A list that stays open under the confirmation of each item. */
+function Stack() {
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [items, setItems] = useState(['Férias']);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Ausências</button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Lista">
+        {items.map((item) => (
+          <button key={item} onClick={() => setConfirming(true)}>{`Remover ${item}`}</button>
+        ))}
+      </Modal>
+      <ConfirmDialog
+        open={confirming}
+        title="Confirmar"
+        confirmLabel="Remover"
+        onClose={() => setConfirming(false)}
+        onConfirm={() => {
+          setItems([]);
+          setConfirming(false);
+        }}
+      />
+    </>
+  );
+}
 
 /** A form that, once saved, opens a second dialog. */
 function Chain() {
@@ -22,6 +50,18 @@ function Chain() {
       </Modal>
       <Modal open={step === 'password'} onClose={() => setStep(null)} title="Senha">
         abc
+      </Modal>
+    </>
+  );
+}
+
+function EventLikeOpener() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <span onClick={() => setOpen(true)}>Consulta</span>
+      <Modal open={open} onClose={() => setOpen(false)} title="Detalhes">
+        texto
       </Modal>
     </>
   );
@@ -112,6 +152,35 @@ describe('Modal', () => {
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
     await waitFor(() => expect(opener).toHaveFocus());
     unmount();
+  });
+
+  it('does not send a mouse user back to the button of an earlier dialog', async () => {
+    const user = userEvent.setup();
+    render(
+      <main id="conteudo" tabIndex={-1}>
+        <Chain />
+        <EventLikeOpener />
+      </main>,
+    );
+    const earlier = screen.getByRole('button', { name: 'Novo acesso' });
+    await user.click(earlier);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(earlier).toHaveFocus());
+    earlier.blur();
+
+    // Like an appointment on the agenda, clicking it focuses nothing.
+    fireEvent.click(screen.getByText('Consulta'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
+  it('brings the reason of a refusal into view', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { rerender } = render(<FormError message={null} />);
+    expect(scroll).not.toHaveBeenCalled();
+    rerender(<FormError message="Não há vaga neste horário" />);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   });
 
   it('moves the focus to the content when what opened it is gone', async () => {
@@ -217,5 +286,24 @@ describe('Drawer', () => {
     expect(screen.getByRole('dialog', { name: 'Resumo do paciente' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('stacked dialogs', () => {
+  it('give the focus back to the dialog below, then to the page', async () => {
+    const user = userEvent.setup();
+    render(<Stack />);
+    await user.click(screen.getByRole('button', { name: 'Ausências' }));
+    await user.click(screen.getByRole('button', { name: 'Remover Férias' }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remover Férias' })).toHaveFocus());
+
+    // The item is gone with its button: the focus stays inside the list.
+    await user.keyboard('{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Remover' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Lista' })).toHaveFocus());
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ausências' })).toHaveFocus());
   });
 });

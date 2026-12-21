@@ -20,9 +20,8 @@ import {
   ListAppointmentsQuery,
   MAX_LIST_RANGE_DAYS,
 } from '../../dto/list-appointments.query';
-import { NotificationService } from '../../../notifications/services/notification.service';
+import { PatientNotices } from '../../../notifications/services/patient-notices.service';
 import { Patient } from '../../../patients/entities/patient.entity';
-import { Clinic } from '../../../clinics/entities/clinic.entity';
 import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
 import { AppointmentType } from '../../../availability/entities/appointment-type.entity';
 import {
@@ -43,7 +42,7 @@ export class AppointmentsService {
     private patientsRepository: Repository<Patient>,
     @InjectRepository(AppointmentType)
     private typesRepository: Repository<AppointmentType>,
-    private notificationService: NotificationService,
+    private notices: PatientNotices,
     private references: ClinicReferences,
     private availability: AvailabilityService,
     private dataSource: DataSource,
@@ -59,6 +58,10 @@ export class AppointmentsService {
     const endTime = await this.resolveEnd(clinicId, dto, startTime);
 
     return this.dataSource.transaction(async (manager) => {
+      await this.references.holdClinic(manager, clinicId);
+      if (dto.patientId) {
+        await this.references.holdPatient(manager, clinicId, dto.patientId);
+      }
       await this.availability.assertBookable(manager, clinicId, {
         professionalId: dto.professionalId,
         start: startTime,
@@ -209,8 +212,12 @@ export class AppointmentsService {
     if (dto.professionalId && dto.professionalId !== current.professionalId) {
       await this.references.professional(clinicId, dto.professionalId);
     }
-    if (dto.patientId && dto.patientId !== current.patientId) {
-      await this.references.patient(clinicId, dto.patientId);
+    const newPatientId =
+      dto.patientId && dto.patientId !== current.patientId
+        ? dto.patientId
+        : null;
+    if (newPatientId) {
+      await this.references.patient(clinicId, newPatientId);
     }
 
     const startTime = dto.startTime
@@ -246,7 +253,12 @@ export class AppointmentsService {
     };
 
     if (!moved) {
-      await this.appointmentsRepository.update({ id, clinicId }, changes);
+      await this.dataSource.transaction(async (manager) => {
+        if (newPatientId) {
+          await this.references.holdPatient(manager, clinicId, newPatientId);
+        }
+        await manager.update(Appointment, { id, clinicId }, changes);
+      });
       return this.findById(id, clinicId);
     }
 
@@ -257,6 +269,13 @@ export class AppointmentsService {
     }
 
     return this.dataSource.transaction(async (manager) => {
+      await this.references.holdClinic(manager, clinicId);
+      // An old booking left open does not go back to the agenda without its patient.
+      const expected =
+        newPatientId ?? (endTime > new Date() ? current.patientId : null);
+      if (expected) {
+        await this.references.holdPatient(manager, clinicId, expected);
+      }
       await this.availability.assertBookable(manager, clinicId, {
         professionalId,
         start: startTime,
@@ -322,38 +341,12 @@ export class AppointmentsService {
         }
       },
     );
-    const saved = appointment;
-
-    // Enviar notificações baseadas no status
-    const patient = appointment.patientId
-      ? await this.patientsRepository.findOne({
-          where: { id: appointment.patientId },
-        })
-      : null;
-
-    if (patient && patient.email) {
-      try {
-        if (dto.status === AppointmentStatus.CONFIRMED) {
-          await this.notificationService.scheduleConfirmation({
-            appointmentId: appointment.id,
-            patientName: patient.firstName,
-            patientEmail: patient.email,
-            appointmentDate: appointment.startTime.toISOString(),
-            timeZone: await this.clinicTimeZone(clinicId),
-          });
-        } else if (dto.status === AppointmentStatus.CANCELLED) {
-          await this.notificationService.scheduleCancellation(
-            appointment.id,
-            patient.firstName,
-            patient.email,
-          );
-        }
-      } catch (error) {
-        console.error('Erro ao agendar notificação:', error);
-      }
+    if (dto.status === AppointmentStatus.CONFIRMED) {
+      await this.notices.confirmed(appointment);
+    } else if (dto.status === AppointmentStatus.CANCELLED) {
+      await this.notices.cancelled(appointment);
     }
-
-    return saved;
+    return appointment;
   }
 
   /**
@@ -361,7 +354,7 @@ export class AppointmentsService {
    * appointment (completed, no-show) keeps its history and is a 409.
    */
   async delete(id: string, clinicId: string) {
-    const { appointment } = await this.transitionStatus(
+    const { appointment, changed } = await this.transitionStatus(
       id,
       clinicId,
       AppointmentStatus.CANCELLED,
@@ -374,6 +367,7 @@ export class AppointmentsService {
         }
       },
     );
+    if (changed) await this.notices.cancelled(appointment);
     return appointment;
   }
 
@@ -388,7 +382,7 @@ export class AppointmentsService {
     clinicId: string,
     next: AppointmentStatus,
     check: (current: AppointmentStatus) => 'unchanged' | void,
-  ): Promise<{ appointment: Appointment }> {
+  ): Promise<{ appointment: Appointment; changed: boolean }> {
     const result = await this.dataSource.transaction(async (manager) => {
       const current = await manager.findOne(Appointment, {
         where: { id, clinicId },
@@ -408,7 +402,7 @@ export class AppointmentsService {
     if (result.changed && next === AppointmentStatus.CANCELLED) {
       await this.scheduling.release(this.dataSource.manager, clinicId, [id]);
     }
-    return { appointment: result.appointment };
+    return result;
   }
 
   /**
@@ -503,13 +497,5 @@ export class AppointmentsService {
     if (await query.getOne()) {
       throw new ConflictException('Horário indisponível: sala já está ocupada');
     }
-  }
-
-  private async clinicTimeZone(clinicId: string): Promise<string | undefined> {
-    const clinic = await this.dataSource.getRepository(Clinic).findOne({
-      where: { id: clinicId },
-      select: { id: true, timeZone: true },
-    });
-    return clinic?.timeZone;
   }
 }

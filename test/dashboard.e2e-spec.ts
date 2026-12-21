@@ -1,6 +1,11 @@
 import { DataSource } from 'typeorm';
 import { DASHBOARD_CLOCK } from '../src/modules/dashboard/services/dashboard.service';
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 interface Dashboard {
   date: string;
@@ -62,14 +67,10 @@ describe('Dashboard (e2e)', () => {
       })
       .expect(201);
     const body = created.body as { id: string; tempPassword: string };
-    const login = await t
-      .http()
-      .post('/auth/login')
-      .send({ email, password: body.tempPassword })
-      .expect(201);
+    const accessToken = await firstAccess(t, email, body.tempPassword);
     return {
       id: body.id,
-      token: (login.body as { access_token: string }).access_token,
+      token: accessToken,
     };
   };
 

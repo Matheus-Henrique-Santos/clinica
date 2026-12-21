@@ -20,6 +20,18 @@ describe('PatientFormModal', () => {
     expect(create).toHaveBeenCalledWith('c', { firstName: 'Helena', phone: '(11) 98888-7777' });
     expect(onSuccess).toHaveBeenCalled();
   });
+
+  it('records that the patient refused the AI assistant', async () => {
+    const create = vi.spyOn(patientsService, 'create').mockResolvedValue({ id: 'p1' } as Patient);
+    const user = userEvent.setup();
+    render(<PatientFormModal open clinicId="c" onClose={() => {}} onSuccess={() => {}} />);
+
+    await user.type(screen.getByLabelText('Nome'), 'Helena');
+    await user.click(screen.getByRole('checkbox', { name: /Não usar o assistente de IA/ }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(create).toHaveBeenCalledWith('c', { firstName: 'Helena', aiOptOut: true });
+  });
 });
 
 describe('PatientFormModal (edit)', () => {

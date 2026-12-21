@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { appConfig } from '../../config';
 import { SchedulingDriverName } from '../../config/env.validation';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { AgendaApiAdapter } from './agenda-api.adapter';
 import { AgendaReleaseSweeper } from './agenda-release.sweeper';
 import { AgendaWebhookController } from './agenda-webhook.controller';
@@ -21,6 +22,7 @@ export function createSchedulingPort(): SchedulingPort {
 }
 
 @Module({
+  imports: [NotificationsModule],
   controllers: [AgendaWebhookController],
   providers: [
     { provide: SCHEDULING_PORT, useFactory: createSchedulingPort },

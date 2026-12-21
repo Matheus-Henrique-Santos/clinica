@@ -1,3 +1,4 @@
+import { PatientNotices } from '../src/modules/notifications/services/patient-notices.service';
 import { createServer, IncomingMessage, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DataSource } from 'typeorm';
@@ -217,8 +218,14 @@ describe('Agenda service driver (e2e)', () => {
         .send(body)
         .expect(204);
 
+    const told = jest.spyOn(t.app.get(PatientNotices), 'cancelled');
     await deliver();
     await deliver();
+    // Once, although the service delivers the event twice.
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(told).toHaveBeenCalledWith(
+      expect.objectContaining({ id: appointmentId }),
+    );
 
     const appointment = await t
       .http()

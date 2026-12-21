@@ -8,17 +8,21 @@ import { ReceptionSection } from '../components/settings/ReceptionSection';
 import { useAuth } from '../hooks/useAuth';
 import { UserRole } from '../types';
 
-/** Clinic settings. The API refuses these routes to everyone but the owner. */
+/**
+ * Clinic settings. As in the API, reception keeps the appointment types and the closed days;
+ * the data of the clinic and the logins are for the owner.
+ */
 export function SettingsPage() {
   const { user } = useAuth();
-  if (user?.role !== UserRole.CLINIC_OWNER) return <Navigate to="/dashboard" replace />;
+  const isOwner = user?.role === UserRole.CLINIC_OWNER;
+  if (!isOwner && user?.role !== UserRole.RECEPTIONIST) return <Navigate to="/dashboard" replace />;
 
   return (
     <div>
       <PageHeader title="Configurações" icon={Settings} />
       <div className="space-y-6">
-        <ClinicSection clinicId={user.clinicId ?? ''} />
-        <ReceptionSection clinicId={user.clinicId ?? ''} />
+        {isOwner && <ClinicSection clinicId={user.clinicId ?? ''} />}
+        {isOwner && <ReceptionSection clinicId={user.clinicId ?? ''} />}
         <AppointmentTypesSection clinicId={user.clinicId ?? ''} />
         <HolidaysSection clinicId={user.clinicId ?? ''} />
       </div>

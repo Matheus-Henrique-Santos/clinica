@@ -38,7 +38,39 @@ export interface AppointmentType {
 
 export type AppointmentTypePayload = Pick<AppointmentType, 'name' | 'durationMinutes' | 'defaultPrice'>;
 
+/** A period in which a professional takes no appointments. */
+export interface TimeOff {
+  id: string;
+  /** Instants; a whole day runs from midnight to midnight on the clinic's clock. */
+  startsAt: string;
+  endsAt: string;
+  reason: string;
+}
+
+export type TimeOffPayload = Omit<TimeOff, 'id'>;
+
 export const scheduleService = {
+  /** Absences that end on or after `from` (YYYY-MM-DD), the next one first. */
+  async timeOff(clinicId: string, professionalId: string, from: string) {
+    const response = await api.get<TimeOff[]>(`/clinics/${clinicId}/professionals/${professionalId}/time-off`, {
+      params: { from },
+    });
+    return response.data;
+  },
+
+  /** Also answers how many booked appointments the absence overlaps; none is cancelled. */
+  async createTimeOff(clinicId: string, professionalId: string, payload: TimeOffPayload) {
+    const response = await api.post<TimeOff & { conflictingAppointments: number }>(
+      `/clinics/${clinicId}/professionals/${professionalId}/time-off`,
+      payload,
+    );
+    return response.data;
+  },
+
+  async removeTimeOff(clinicId: string, professionalId: string, id: string) {
+    await api.delete(`/clinics/${clinicId}/professionals/${professionalId}/time-off/${id}`);
+  },
+
   async clinicHolidays(clinicId: string) {
     const response = await api.get<ClinicHoliday[]>(`/clinics/${clinicId}/holidays/custom`);
     return response.data;

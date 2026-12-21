@@ -19,6 +19,7 @@ const account = (
   role: UserRole.PATIENT,
   clinicId: null,
   isActive: true,
+  mustChangePassword: false,
   ...overrides,
 });
 
@@ -80,7 +81,7 @@ describe('ClinicsService', () => {
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(clinics.findOne).toHaveBeenCalledWith({
-      where: { id: 'clinic-a', ownerUserId: 'intruder' },
+      where: { id: 'clinic-a', isActive: true, ownerUserId: 'intruder' },
     });
   });
 });

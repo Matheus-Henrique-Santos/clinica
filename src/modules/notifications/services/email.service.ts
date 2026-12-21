@@ -39,7 +39,7 @@ export class EmailService {
 
     const html = `
       <h2>Lembrete de Consulta</h2>
-      <p>Olá ${patientName},</p>
+      <p>Olá ${escapeHtml(patientName)},</p>
       <p>Você tem uma consulta marcada para <strong>${formattedDate}</strong>.</p>
       <p>Por favor, chegue 10 minutos mais cedo.</p>
       <hr />
@@ -63,7 +63,7 @@ export class EmailService {
 
     const html = `
       <h2>Consulta Confirmada</h2>
-      <p>Olá ${patientName},</p>
+      <p>Olá ${escapeHtml(patientName)},</p>
       <p>Sua consulta foi confirmada para <strong>${formattedDate}</strong>.</p>
       <p>Em caso de dúvidas, entre em contato com a clínica.</p>
       <hr />
@@ -77,11 +77,26 @@ export class EmailService {
     });
   }
 
-  async sendAppointmentCancellation(to: string, patientName: string) {
+  /** The date is missing only in jobs queued by older versions. */
+  async sendAppointmentCancellation(
+    to: string,
+    patientName: string,
+    appointmentDate?: Date,
+    timeZone: string = DEFAULT_TIME_ZONE,
+    sessions = 1,
+  ) {
+    const when = appointmentDate
+      ? `<strong>${formatLocal(appointmentDate, timeZone, 'long')}</strong>`
+      : null;
+    const what =
+      sessions > 1
+        ? `Suas ${sessions} consultas${when ? ` a partir de ${when}` : ''} foram canceladas.`
+        : `Sua consulta${when ? ` de ${when}` : ''} foi cancelada.`;
+
     const html = `
       <h2>Consulta Cancelada</h2>
-      <p>Olá ${patientName},</p>
-      <p>Sua consulta foi cancelada.</p>
+      <p>Olá ${escapeHtml(patientName)},</p>
+      <p>${what}</p>
       <p>Para agendar um novo horário, entre em contato com a clínica.</p>
       <hr />
       <p>controlador_agendas - Gerenciador de Clínicas</p>
@@ -121,3 +136,7 @@ export class EmailService {
     }
   }
 }
+
+/** The name is typed by people; in the HTML it can only be text. */
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);

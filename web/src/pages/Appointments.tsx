@@ -43,6 +43,7 @@ import { useAuth } from '../hooks/useAuth';
 import { appointmentsService } from '../services/appointments.service';
 import { professionalsService } from '../services/professionals.service';
 import { scheduleService } from '../services/schedule.service';
+import { downloadFile } from '../services/reports.service';
 import { seriesService } from '../services/series.service';
 import { toast } from '../store/toastStore';
 import { AppointmentStatus, UserRole } from '../types';
@@ -63,6 +64,8 @@ const SLOT_MINUTES = 30;
 
 /** Roles that open the patient's record (reception does not). */
 const CLINICAL_ROLES: readonly UserRole[] = [UserRole.CLINIC_OWNER, UserRole.PROFESSIONAL];
+/** Who the API lets issue receipts. */
+const RECEIPT_ROLES: readonly UserRole[] = [UserRole.CLINIC_OWNER, UserRole.RECEPTIONIST];
 
 const HIDDEN_BY_DEFAULT: ReadonlySet<AppointmentStatus> = new Set([AppointmentStatus.CANCELLED]);
 
@@ -85,11 +88,12 @@ function renderEvent(arg: EventContentArg) {
       </div>
     );
   }
+  // No faded text: on most of the colours, white below full opacity is under 4.5:1.
   return (
     <div className="flex min-w-0 flex-col overflow-hidden leading-tight">
-      <span className="truncate text-[11px] font-medium tabular-nums opacity-90">{arg.timeText}</span>
+      <span className="truncate text-[11px] font-medium tabular-nums">{arg.timeText}</span>
       <span className="ca-event__title truncate text-xs font-semibold">{props.patientName}</span>
-      <span className="truncate text-[11px] opacity-85">{props.professionalName}</span>
+      <span className="truncate text-[11px]">{props.professionalName}</span>
     </div>
   );
 }
@@ -428,6 +432,8 @@ export function AppointmentsPage() {
       </Card>
 
       <AppointmentDetailsModal
+        // One per appointment: a slow download must not lock, or show its error on, the next one.
+        key={details?.id}
         appointment={details}
         patientName={detailProps?.patientName ?? ''}
         professionalName={detailProps?.professionalName ?? ''}
@@ -443,6 +449,14 @@ export function AppointmentsPage() {
         recordLink={
           details?.patientId && user && CLINICAL_ROLES.includes(user.role)
             ? `/patients/${details.patientId}/record?appointment=${details.id}`
+            : undefined
+        }
+        onDownloadReceipt={
+          user && RECEIPT_ROLES.includes(user.role)
+            ? async (appointment) => {
+                const { blob, filename } = await appointmentsService.receipt(clinicId, appointment.id);
+                downloadFile(blob, filename);
+              }
             : undefined
         }
         onCancelFollowing={async (appointment) => {

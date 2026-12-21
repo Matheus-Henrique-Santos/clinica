@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { Plus, Briefcase, KeyRound, Trash2 } from 'lucide-react';
+import { Plus, Briefcase, CalendarOff, KeyRound, Trash2 } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { TempPasswordModal, type Credentials } from '../components/ui/TempPasswordModal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { ProfessionalFormModal } from '../components/professionals/ProfessionalFormModal';
+import { TimeOffModal } from '../components/professionals/TimeOffModal';
 import { useAuth } from '../hooks/useAuth';
 import { professionalsService } from '../services/professionals.service';
 import { toast } from '../store/toastStore';
@@ -19,12 +20,16 @@ export function ProfessionalsPage() {
   const clinicId = user?.clinicId || '';
   // Only the owner may change the team; the API answers 403 to the others.
   const isOwner = user?.role === UserRole.CLINIC_OWNER;
+  // Absences: owner and reception manage everyone's, a professional their own. The rest only reads.
+  const mayManageTimeOff = (professional: Professional) =>
+    isOwner || user?.role === UserRole.RECEPTIONIST || (!!professional.userId && professional.userId === user?.id);
   const queryClient = useQueryClient();
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingProfessional, setEditingProfessional] = useState<Professional | null>(null);
   const [renewing, setRenewing] = useState<Professional | null>(null);
   const [credentials, setCredentials] = useState<Credentials | null>(null);
+  const [timeOffOf, setTimeOffOf] = useState<Professional | null>(null);
   const [deletingProfessional, setDeletingProfessional] = useState<Professional | null>(null);
 
   const { data: professionals, isLoading, isError } = useQuery({
@@ -47,10 +52,10 @@ export function ProfessionalsPage() {
 
   const renew = useMutation({
     mutationFn: (professional: Professional) => professionalsService.resetPassword(clinicId, professional.id),
-    onSuccess: ({ tempPassword }, professional) =>
+    onSuccess: ({ email, tempPassword }, professional) =>
       setCredentials({
         name: `${professional.firstName} ${professional.lastName}`,
-        email: professional.email ?? '',
+        email,
         tempPassword,
       }),
     onError: (err: any) => toast.error('Erro ao gerar senha', err.response?.data?.message?.toString()),
@@ -109,8 +114,18 @@ export function ProfessionalsPage() {
                   {professional.licenseNumber && <p>🏥 CREFITO: {professional.licenseNumber}</p>}
                   <p>⏰ {professional.workStartTime} - {professional.workEndTime}</p>
                 </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setTimeOffOf(professional)}
+                  aria-label={`Ausências de ${professional.firstName} ${professional.lastName}`}
+                >
+                  <CalendarOff aria-hidden="true" />
+                  Ausências
+                </Button>
                 {isOwner && (
-                  <div className="flex gap-2">
+                  <div className="mt-2 flex gap-2">
                     <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(professional)}>
                       Ver Detalhes
                     </Button>
@@ -149,6 +164,13 @@ export function ProfessionalsPage() {
         professional={editingProfessional}
         onSuccess={() => queryClient.invalidateQueries({ queryKey: ['professionals', clinicId] })}
         onPassword={setCredentials}
+      />
+
+      <TimeOffModal
+        clinicId={clinicId}
+        professional={timeOffOf}
+        mayManage={!!timeOffOf && mayManageTimeOff(timeOffOf)}
+        onClose={() => setTimeOffOf(null)}
       />
 
       <TempPasswordModal credentials={credentials} onClose={() => setCredentials(null)} />

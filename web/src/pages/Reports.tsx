@@ -4,7 +4,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card'
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { useAuth } from '../hooks/useAuth';
-import { reportsService, downloadFile } from '../services/reports.service';
+import { downloadErrorMessage, downloadFile, reportsService } from '../services/reports.service';
 import { PageHeader } from '../components/layout/PageHeader';
 import { UserRole } from '../types';
 
@@ -43,7 +43,7 @@ export function ReportsPage() {
       const filename = `relatorio_${reportType}_${new Date().getTime()}.${format === 'excel' ? 'xlsx' : 'pdf'}`;
       downloadFile(blob, filename);
     } catch (caught) {
-      setError(await reportErrorMessage(caught));
+      setError(await downloadErrorMessage(caught, 'Não foi possível gerar o relatório. Tente novamente.'));
     } finally {
       setLoadingReport(null);
     }
@@ -161,25 +161,4 @@ export function ReportsPage() {
       </div>
     </div>
   );
-}
-
-/**
- * Reports are downloaded as blobs, so an API error arrives as a Blob too:
- * read it back as JSON to show Nest's message (e.g. "Nenhum agendamento
- * encontrado para este período").
- */
-async function reportErrorMessage(error: unknown): Promise<string> {
-  const data = (error as { response?: { data?: unknown } })?.response?.data;
-  let body: unknown = data;
-  if (data instanceof Blob) {
-    try {
-      body = JSON.parse(await data.text());
-    } catch {
-      body = undefined;
-    }
-  }
-  const message = (body as { message?: unknown } | undefined)?.message;
-  if (Array.isArray(message)) return message.join('. ');
-  if (typeof message === 'string' && message !== '') return message;
-  return 'Não foi possível gerar o relatório. Tente novamente.';
 }

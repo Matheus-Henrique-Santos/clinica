@@ -1,6 +1,11 @@
 import { DataSource } from 'typeorm';
 import { User, UserRole } from '../src/modules/auth/entities/user.entity';
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 type Auth = { Authorization: string };
 interface Created {
@@ -38,14 +43,7 @@ describe('Reception logins (e2e)', () => {
     ).body as Created & { message: string };
 
   const signIn = async (login: string, password = ''): Promise<Auth> => {
-    const response = await t
-      .http()
-      .post('/auth/login')
-      .send({ login, password })
-      .expect(201);
-    return {
-      Authorization: `Bearer ${(response.body as { access_token: string }).access_token}`,
-    };
+    return { Authorization: `Bearer ${await firstAccess(t, login, password)}` };
   };
 
   const hireProfessional = async (email: string) =>
@@ -254,6 +252,19 @@ describe('Reception logins (e2e)', () => {
         email: 'nossa@example.test',
       })
       .expect(409);
+  });
+
+  it('answers 409 to who signs up twice at the same time', async () => {
+    const body = {
+      email: 'dupla@example.test',
+      password: 'senha-forte-123',
+      firstName: 'Dupla',
+      lastName: 'Teste',
+    };
+    const results = await Promise.all(
+      [1, 2, 3].map(() => t.http().post('/auth/register').send(body)),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
   });
 
   it('treats every owner of the clinic alike, except for closing it', async () => {

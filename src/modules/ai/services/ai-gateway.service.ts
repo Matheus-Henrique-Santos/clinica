@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Inject,
@@ -15,11 +16,15 @@ import {
   AiResponse,
 } from '../providers/ai-provider';
 import { AiUsage } from '../entities/ai-usage.entity';
+import { Clinic } from '../../clinics/entities/clinic.entity';
+import { providerFailure } from '../domain/provider-errors';
 
 export interface AiCallContext {
   clinicId: string;
   userId: string;
   feature: string;
+  /** The patient whose record goes in the request, when there is one. */
+  patient?: { aiOptOut: boolean };
 }
 
 /** Cost in micro-dollars from token counts and per-million prices. */
@@ -47,11 +52,46 @@ export class AiGatewayService {
     return this.provider !== null;
   }
 
-  /** Refuses (503/429) when the AI is off or the clinic used its quota. */
-  async assertAvailable(clinicId: string, now = new Date()): Promise<void> {
+  async status(clinicId: string) {
+    const clinic = await this.dataSource.manager.findOne(Clinic, {
+      where: { id: clinicId },
+      select: { id: true, aiEnabled: true },
+    });
+    const clinicConsent = clinic?.aiEnabled ?? false;
+    return {
+      enabled: this.enabled && clinicConsent,
+      installed: this.enabled,
+      clinicConsent,
+    };
+  }
+
+  /**
+   * Refuses when the AI is off in this installation (503), the clinic owner
+   * has not consented or the patient refused (403), or the clinic used its
+   * quota (429). Nothing leaves the server before this passes.
+   */
+  async assertAvailable(
+    clinicId: string,
+    now = new Date(),
+    patient?: { aiOptOut: boolean },
+  ): Promise<void> {
     if (!this.provider) {
       throw new ServiceUnavailableException(
         'Assistente de IA desativado nesta instalação',
+      );
+    }
+    const clinic = await this.dataSource.manager.findOne(Clinic, {
+      where: { id: clinicId },
+      select: { id: true, aiEnabled: true },
+    });
+    if (!clinic?.aiEnabled) {
+      throw new ForbiddenException(
+        'O assistente de IA está desligado nesta clínica. O dono da clínica pode ligá-lo em Configurações.',
+      );
+    }
+    if (patient?.aiOptOut) {
+      throw new ForbiddenException(
+        'Este paciente não autorizou o uso do assistente de IA no prontuário',
       );
     }
     const { ai } = appConfig();
@@ -73,7 +113,7 @@ export class AiGatewayService {
     request: AiRequest,
     now = new Date(),
   ): Promise<AiResponse> {
-    await this.assertAvailable(context.clinicId, now);
+    await this.assertAvailable(context.clinicId, now, context.patient);
     const { ai } = appConfig();
     if (!this.provider) {
       throw new ServiceUnavailableException(
@@ -99,9 +139,7 @@ export class AiGatewayService {
         success: false,
         error: message.slice(0, 120),
       });
-      throw new ServiceUnavailableException(
-        `${message}. Tente de novo em instantes.`,
-      );
+      throw providerFailure(error);
     }
     await this.record(context, {
       model: response.model,

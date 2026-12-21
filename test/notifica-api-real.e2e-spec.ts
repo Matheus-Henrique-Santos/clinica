@@ -116,9 +116,12 @@ const getJson = async <T>(url: string, headers: Record<string, string> = {}) =>
           appointmentDate: '2026-12-16T14:00:00.000Z',
         }),
       ).toMatchObject({ sent: true });
-      expect(await notifier.send('cancellation', base)).toMatchObject({
-        sent: true,
-      });
+      expect(
+        await notifier.send('cancellation', {
+          ...base,
+          appointmentDate: '2026-12-17T14:00:00.000Z',
+        }),
+      ).toMatchObject({ sent: true });
 
       const inbox = await waitFor(
         () =>

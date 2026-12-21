@@ -1,4 +1,9 @@
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 interface Slot {
   start: string;
@@ -53,14 +58,10 @@ describe('Availability (e2e)', () => {
       })
       .expect(201);
     const body = created.body as { id: string; tempPassword: string };
-    const login = await t
-      .http()
-      .post('/auth/login')
-      .send({ email, password: body.tempPassword })
-      .expect(201);
+    const accessToken = await firstAccess(t, email, body.tempPassword);
     return {
       id: body.id,
-      token: (login.body as { access_token: string }).access_token,
+      token: accessToken,
     };
   };
 
@@ -496,6 +497,59 @@ describe('Availability (e2e)', () => {
         '2027-03-10T12:00:00.000Z',
         '2027-03-10T13:00:00.000Z',
       ).expect(201);
+    });
+  });
+
+  describe('time off managed by the reception', () => {
+    const base = () =>
+      `/clinics/${clinic}/professionals/${pilates.id}/time-off`;
+
+    it("registers and removes anyone's absence, and the list drops what is over", async () => {
+      const email = `recepcao.ausencias.${clinic}@example.test`;
+      const desk = await t
+        .http()
+        .post(`/clinics/${clinic}/receptionists`)
+        .set(auth(owner))
+        .send({ firstName: 'Rita', lastName: 'Teste', email })
+        .expect(201);
+      const accessToken = await firstAccess(
+        t,
+        email,
+        (desk.body as { tempPassword: string }).tempPassword,
+      );
+      const token = accessToken;
+
+      const created = await t
+        .http()
+        .post(base())
+        .set(auth(token))
+        .send({
+          startsAt: '2027-05-10T03:00:00.000Z',
+          endsAt: '2027-05-12T03:00:00.000Z',
+          reason: 'Férias',
+        })
+        .expect(201);
+      const { id } = created.body as { id: string };
+
+      // The screen asks from today on: 11 May is the last day away, 12 May is work.
+      const from = async (day: string) =>
+        (
+          await t
+            .http()
+            .get(base())
+            .query({ from: day })
+            .set(auth(solo.token))
+            .expect(200)
+        ).body as { id: string }[];
+      expect((await from('2027-05-11')).map((e) => e.id)).toEqual([id]);
+      expect(await from('2027-05-12')).toEqual([]);
+
+      await t
+        .http()
+        .delete(`${base()}/${id}`)
+        .set(auth(solo.token))
+        .expect(403);
+      await t.http().delete(`${base()}/${id}`).set(auth(token)).expect(204);
     });
   });
 

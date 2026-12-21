@@ -75,6 +75,8 @@ export function PatientsPage() {
     mutationFn: (patientId: string) => patientsService.restore(clinicId, patientId),
     onSuccess: (patient) => {
       toast.success(`${patient.firstName} voltou à lista de pacientes`);
+      // The card, and the button in it, is about to leave this list.
+      document.getElementById('conteudo')?.focus({ preventScroll: true });
       queryClient.invalidateQueries({ queryKey: ['patients', clinicId] });
     },
     onError: (err: any) => toast.error('Erro ao restaurar paciente', err.response?.data?.message?.toString()),
@@ -137,7 +139,7 @@ export function PatientsPage() {
             </CardContent>
           </Card>
         ) : patients?.length === 0 ? (
-          <EmptyState icon={Users} title={removed ? 'Nenhum paciente excluído' : 'Nenhum paciente encontrado'} description={removed ? 'Quem for excluído aparece aqui, com o prontuário guardado.' : search ? 'Confira a busca ou cadastre um novo paciente.' : 'Cadastre o primeiro paciente da clínica.'} className="md:col-span-2 lg:col-span-3" />
+          <EmptyState icon={Users} title={removed && !search ? 'Nenhum paciente excluído' : 'Nenhum paciente encontrado'} description={removed ? (search ? 'Confira a busca entre os excluídos.' : 'Quem for excluído aparece aqui, com o prontuário guardado.') : search ? 'Confira a busca ou cadastre um novo paciente.' : 'Cadastre o primeiro paciente da clínica.'} className="md:col-span-2 lg:col-span-3" />
         ) : (
           patients?.map((patient) => (
             <Card key={patient.id} className="transition-shadow hover:shadow-lg">

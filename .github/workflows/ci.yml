@@ -83,19 +83,31 @@ jobs:
           }
           put controlador_agendas_reminder '{"subject":"Lembrete de consulta - controlador_agendas","text":"Olá {{.patient_name}}, você tem uma consulta marcada para {{.appointment_at}}. Por favor, chegue 10 minutos mais cedo.","html":"<h2>Lembrete de Consulta</h2><p>Olá {{.patient_name}},</p><p>Você tem uma consulta marcada para <strong>{{.appointment_at}}</strong>.</p><p>Por favor, chegue 10 minutos mais cedo.</p>"}'
           put controlador_agendas_confirmation '{"subject":"Consulta confirmada - controlador_agendas","text":"Olá {{.patient_name}}, sua consulta foi confirmada para {{.appointment_at}}.","html":"<h2>Consulta Confirmada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta foi confirmada para <strong>{{.appointment_at}}</strong>.</p>"}'
-          put controlador_agendas_cancellation '{"subject":"Consulta cancelada - controlador_agendas","text":"Olá {{.patient_name}}, sua consulta foi cancelada. Para agendar um novo horário, entre em contato com a clínica.","html":"<h2>Consulta Cancelada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta foi cancelada.</p><p>Para agendar um novo horário, entre em contato com a clínica.</p>"}'
+          put controlador_agendas_cancellation '{"subject":"Consulta cancelada - controlador_agendas","text":"Olá {{.patient_name}}, sua consulta de {{.appointment_at}} foi cancelada. Para agendar um novo horário, entre em contato com a clínica.","html":"<h2>Consulta Cancelada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta de <strong>{{.appointment_at}}</strong> foi cancelada.</p><p>Para agendar um novo horário, entre em contato com a clínica.</p>"}'
+      - name: Shared PDF service (doc-forge, built from its source)
+        uses: actions/checkout@v4
+        with:
+          repository: Matheus-Henrique-Santos/doc-forge
+          path: .doc-forge
+      - name: Start doc-forge (127.0.0.1:8100, dev key)
+        run: docker compose -f .doc-forge/compose.yaml up -d --build --wait --wait-timeout 300
       - run: npm run test:e2e -- --ci
         env:
           AGENDA_REAL_URL: http://127.0.0.1:8110
           AGENDA_REAL_KEY: ag_dev_matheus_123
           NOTIFICA_REAL_URL: http://127.0.0.1:8090
           NOTIFICA_REAL_KEY: nt_dev_matheus_123
+          DOC_FORGE_REAL_URL: http://127.0.0.1:8100
+          DOC_FORGE_REAL_KEY: df_dev_matheus_123
       - name: agenda-api logs
         if: failure()
         run: docker compose -f .agenda-api/compose.yaml logs --tail 200
       - name: notifica-api logs
         if: failure()
         run: docker compose -f .notifica-api/compose.yaml logs --tail 200
+      - name: doc-forge logs
+        if: failure()
+        run: docker compose -f .doc-forge/compose.yaml logs --tail 200
       - name: Entities and migrations are in sync
         run: npm run migration:check
 
@@ -237,21 +249,21 @@ jobs:
         run: |
           set -o pipefail
           ./dev.sh validate | tee validate-1.txt
-          grep -q 'Validação: 15/15 fluxos ok' validate-1.txt
+          grep -q 'Validação: 17/17 fluxos ok' validate-1.txt
           sleep 60   # a new minute: another validacao/<date> folder and a fresh login limit
       - name: dev.ps1 Validate against the same app and database
         shell: pwsh
         run: |
           ./dev.ps1 Validate | Tee-Object validate-2.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Select-String -Quiet -SimpleMatch 'Validação: 15/15 fluxos ok' validate-2.txt)) { exit 1 }
+          if (-not (Select-String -Quiet -SimpleMatch 'Validação: 17/17 fluxos ok' validate-2.txt)) { exit 1 }
       - name: A failing flow makes the runner exit non-zero and name it
         run: |
           if node web/e2e/validate.mjs --base-url http://127.0.0.1:9 --api-url http://127.0.0.1:9 --out "$RUNNER_TEMP/failed" > failed.txt 2>&1; then
             cat failed.txt; exit 1
           fi
           tail -n 16 failed.txt
-          grep -q 'Validação: 0/15 fluxos ok' failed.txt
+          grep -q 'Validação: 0/17 fluxos ok' failed.txt
           grep -q 'FALHOU' failed.txt
       - name: dev.sh status, then stop the app and down stops the infrastructure
         run: |
@@ -268,7 +280,7 @@ jobs:
           set -o pipefail
           sleep 30
           ./dev.sh validate | tee validate-3.txt
-          grep -q 'Validação: 15/15 fluxos ok' validate-3.txt
+          grep -q 'Validação: 17/17 fluxos ok' validate-3.txt
           sleep 3
           if curl -fsS http://localhost:8040/ > /dev/null 2>&1; then echo 'API still up'; exit 1; fi
           if curl -fsS http://localhost:8041/ > /dev/null 2>&1; then echo 'Web still up'; exit 1; fi

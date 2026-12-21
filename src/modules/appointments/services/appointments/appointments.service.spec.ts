@@ -11,7 +11,7 @@ import {
   AppointmentStatus,
 } from '../../entities/appointment.entity';
 import { Patient } from '../../../patients/entities/patient.entity';
-import { NotificationService } from '../../../notifications/services/notification.service';
+import { PatientNotices } from '../../../notifications/services/patient-notices.service';
 import { ClinicReferences } from '../../../../shared/tenancy/clinic-references.service';
 import { AppointmentType } from '../../../availability/entities/appointment-type.entity';
 import { AvailabilityService } from '../../../availability/services/availability.service';
@@ -25,11 +25,13 @@ import {
 describe('AppointmentsService', () => {
   let appointments: RepositoryMock<Appointment>;
   let patients: RepositoryMock<Patient>;
-  let notifications: {
-    scheduleConfirmation: jest.Mock;
-    scheduleCancellation: jest.Mock;
+  let notices: { confirmed: jest.Mock; cancelled: jest.Mock };
+  let references: {
+    patient: jest.Mock;
+    professional: jest.Mock;
+    holdPatient: jest.Mock;
+    holdClinic: jest.Mock;
   };
-  let references: { patient: jest.Mock; professional: jest.Mock };
   let types: RepositoryMock<AppointmentType>;
   let availability: { assertBookable: jest.Mock };
   let manager: {
@@ -80,12 +82,11 @@ describe('AppointmentsService', () => {
   beforeEach(() => {
     appointments = createRepositoryMock<Appointment>();
     patients = createRepositoryMock<Patient>();
-    notifications = {
-      scheduleConfirmation: jest.fn().mockResolvedValue(undefined),
-      scheduleCancellation: jest.fn().mockResolvedValue(undefined),
-    };
+    notices = { confirmed: jest.fn(), cancelled: jest.fn() };
     references = {
       patient: jest.fn().mockResolvedValue({ id: 'patient-1' }),
+      holdPatient: jest.fn().mockResolvedValue(undefined),
+      holdClinic: jest.fn().mockResolvedValue(undefined),
       professional: jest.fn().mockResolvedValue({ id: 'pro-1' }),
     };
     types = createRepositoryMock<AppointmentType>();
@@ -124,7 +125,7 @@ describe('AppointmentsService', () => {
       asRepository(appointments),
       asRepository(patients),
       asRepository(types),
-      notifications as unknown as NotificationService,
+      notices as unknown as PatientNotices,
       references as unknown as ClinicReferences,
       availability as unknown as AvailabilityService,
       dataSource as unknown as DataSource,
@@ -304,48 +305,17 @@ describe('AppointmentsService', () => {
       );
     });
 
-    it('queues a confirmation e-mail when the patient has an address', async () => {
+    it('tells the patient about a confirmation and a cancellation', async () => {
       appointments.findOne.mockResolvedValue(existing());
-      patients.findOne.mockResolvedValue({
-        id: 'patient-1',
-        firstName: 'Bruno',
-        email: 'bruno@example.com',
-      });
-
-      await service.changeStatus(
-        'apt-1',
-        { status: AppointmentStatus.CONFIRMED },
-        'clinic-a',
-      );
-
-      expect(notifications.scheduleConfirmation).toHaveBeenCalledWith(
-        expect.objectContaining({
-          appointmentId: 'apt-1',
-          patientEmail: 'bruno@example.com',
-          timeZone: 'America/Manaus',
-        }),
-      );
-    });
-
-    it('keeps the new status even if queueing the e-mail fails', async () => {
-      appointments.findOne.mockResolvedValue(existing());
-      patients.findOne.mockResolvedValue({
-        id: 'patient-1',
-        firstName: 'Bruno',
-        email: 'bruno@example.com',
-      });
-      notifications.scheduleConfirmation.mockRejectedValue(
-        new Error('redis down'),
-      );
-      jest.spyOn(console, 'error').mockImplementation(() => undefined);
-
-      const saved = await service.changeStatus(
-        'apt-1',
-        { status: AppointmentStatus.CONFIRMED },
-        'clinic-a',
-      );
-
-      expect(saved.status).toBe(AppointmentStatus.CONFIRMED);
+      for (const status of [
+        AppointmentStatus.CONFIRMED,
+        AppointmentStatus.CANCELLED,
+      ]) {
+        await service.changeStatus('apt-1', { status }, 'clinic-a');
+      }
+      const booking: unknown = expect.objectContaining({ id: 'apt-1' });
+      expect(notices.confirmed).toHaveBeenCalledWith(booking);
+      expect(notices.cancelled).toHaveBeenCalledWith(booking);
     });
   });
 
@@ -498,7 +468,8 @@ describe('AppointmentsService', () => {
       );
 
       expect(availability.assertBookable).not.toHaveBeenCalled();
-      expect(appointments.update).toHaveBeenCalledWith(
+      expect(manager.update).toHaveBeenCalledWith(
+        Appointment,
         { id: 'apt-1', clinicId: 'clinic-a' },
         expect.objectContaining({ notes: 'Trazer exames' }),
       );

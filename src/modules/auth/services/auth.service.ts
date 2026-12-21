@@ -2,6 +2,7 @@ import {
   Injectable,
   UnauthorizedException,
   ConflictException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
@@ -10,12 +11,17 @@ import * as bcrypt from 'bcrypt';
 import { User, UserRole } from '../entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
+import { ChangePasswordDto } from '../dto/change-password.dto';
 import type { JwtPayload } from '../../../shared/types/authenticated-user';
 import { Clinic } from '../../clinics/entities/clinic.entity';
+import { isUniqueViolation } from '../../../shared/database/unique-violation';
 import { StaffAccounts } from '../../../shared/tenancy/staff-accounts.service';
 import { DEFAULT_TIME_ZONE } from '../../../shared/time/local-format';
 
 const INVALID_CREDENTIALS = 'Usuário/e-mail ou senha inválidos';
+
+const emailTaken = () =>
+  new ConflictException('Já existe uma conta com este e-mail');
 
 @Injectable()
 export class AuthService {
@@ -29,7 +35,7 @@ export class AuthService {
   async register(dto: RegisterDto) {
     const email = dto.email.trim().toLowerCase();
     if (await this.findByLogin(email)) {
-      throw new ConflictException('Já existe uma conta com este e-mail');
+      throw emailTaken();
     }
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
@@ -41,7 +47,10 @@ export class AuthService {
       role: UserRole.PATIENT,
     });
 
-    await this.usersRepository.save(user);
+    await this.usersRepository.save(user).catch((error: unknown) => {
+      // Signed up twice at the same time.
+      throw isUniqueViolation(error) ? emailTaken() : error;
+    });
 
     const result = withoutPassword(user);
     return {
@@ -73,6 +82,41 @@ export class AuthService {
       access_token: this.generateAccessToken(user),
       // The screens need the clinic's clock before the first date they show.
       timeZone: await this.timeZoneOf(user.clinicId),
+    };
+  }
+
+  /**
+   * 422 rather than 401 for a wrong current password: the session is still good.
+   */
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.usersRepository.findOneByOrFail({ id: userId });
+    if (!(await bcrypt.compare(dto.currentPassword, user.password))) {
+      throw new UnprocessableEntityException('A senha atual não confere');
+    }
+    if (dto.newPassword === dto.currentPassword) {
+      throw new UnprocessableEntityException(
+        'A nova senha deve ser diferente da atual',
+      );
+    }
+
+    const changes = {
+      password: await bcrypt.hash(dto.newPassword, 10),
+      passwordChangedAt: new Date(),
+      mustChangePassword: false,
+    };
+    const { affected } = await this.usersRepository.update(
+      // Unless the owner handed out another one meanwhile.
+      { id: userId, password: user.password },
+      changes,
+    );
+    if (!affected) {
+      throw new ConflictException('Sua senha acabou de mudar. Entre de novo.');
+    }
+
+    const changed = Object.assign(user, changes);
+    return {
+      user: withoutPassword(changed),
+      access_token: this.generateAccessToken(changed),
     };
   }
 

@@ -2,10 +2,8 @@ import {
   BadGatewayException,
   ForbiddenException,
   Injectable,
-  ServiceUnavailableException,
 } from '@nestjs/common';
-import { AiProviderError } from '../providers/ai-provider';
-import { DataSource, Not } from 'typeorm';
+import { DataSource, Not, QueryFailedError } from 'typeorm';
 import {
   Appointment,
   AppointmentStatus,
@@ -18,6 +16,7 @@ import { ClinicReferences } from '../../../shared/tenancy/clinic-references.serv
 import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
 import { extractJson } from '../domain/json-answer';
 import { CHAT_PROMPT } from '../domain/record-prompts';
+import { providerFailure } from '../domain/provider-errors';
 import { Redactor } from '../domain/redaction';
 import {
   ChatCitation,
@@ -87,8 +86,8 @@ export class PatientChatService {
     await this.assertCareRelationship(clinicId, user, patientId);
     // Nothing leaves the server (not even to a remote embedder) when the AI
     // is off or the clinic is over its quota.
-    await this.gateway.assertAvailable(clinicId, now);
     const patient = await this.references.patient(clinicId, patientId);
+    await this.gateway.assertAvailable(clinicId, now, patient);
     const redactor = new Redactor(patient);
     const manager = this.dataSource.manager;
     // Logged before any excerpt is read or sent, so failures are covered.
@@ -109,12 +108,12 @@ export class PatientChatService {
       );
       vector = await this.index.embedQuery(question, redactor);
     } catch (error) {
-      if (error instanceof AiProviderError) {
-        throw new ServiceUnavailableException(
-          `${error.message}. Tente de novo em instantes.`,
-        );
-      }
-      throw error;
+      // Any failure of the embeddings model (a vector of another size, a
+      // body that is not what the API documents) is the provider's, not a
+      // 500 of ours.
+      // A database failure while indexing stays ours (500), not the provider's.
+      if (error instanceof QueryFailedError) throw error;
+      throw providerFailure(error);
     }
     const [nearest, recent, previous] = await Promise.all([
       // A question of only stopwords has no direction to search.

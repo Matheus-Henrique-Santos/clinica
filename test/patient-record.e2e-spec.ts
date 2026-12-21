@@ -1,7 +1,12 @@
 import { DataSource } from 'typeorm';
 import { AI_PROVIDER } from '../src/modules/ai/providers/ai-provider';
 import { FakeAiProvider } from '../src/modules/ai/providers/fake.provider';
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 interface Evolution {
   id: string;
@@ -58,14 +63,10 @@ describe('Patient record (e2e)', () => {
       })
       .expect(201);
     const body = created.body as { id: string; tempPassword: string };
-    const login = await t
-      .http()
-      .post('/auth/login')
-      .send({ email, password: body.tempPassword })
-      .expect(201);
+    const accessToken = await firstAccess(t, email, body.tempPassword);
     return {
       id: body.id,
-      token: (login.body as { access_token: string }).access_token,
+      token: accessToken,
     };
   };
 
@@ -360,6 +361,50 @@ describe('Patient record (e2e)', () => {
     expect((await timeline()).evolutions[0].integrity).toBe('altered');
   });
 
+  it('sends nothing to the AI until the clinic owner turns it on', async () => {
+    const fake = t.app.get<FakeAiProvider>(AI_PROVIDER);
+    fake.lastRequest = undefined;
+    const refused = await t
+      .http()
+      .post(`/clinics/${clinic}/ai/record-assist`)
+      .set(auth(ana.token))
+      .send({ action: 'correct', patientId: patient, fields: { plan: 'x' } })
+      .expect(403);
+    expect((refused.body as { message: string }).message).toMatch(
+      /Configurações/,
+    );
+    await t
+      .http()
+      .post(`/clinics/${clinic}/patients/${patient}/chat`)
+      .set(auth(ana.token))
+      .send({ question: 'Como está?' })
+      .expect(403);
+    expect(fake.lastRequest).toBeUndefined();
+    const [{ n }]: Array<{ n: number }> = await db.query(
+      `SELECT count(*)::int AS n FROM "patient_record_chunks" WHERE "patientId" = $1`,
+      [patient],
+    );
+    expect(n).toBe(0);
+
+    // A professional cannot give the consent; the owner can.
+    await t
+      .http()
+      .put(`/clinics/${clinic}`)
+      .set(auth(ana.token))
+      .send({ aiEnabled: true })
+      .expect((res) => expect([403, 404]).toContain(res.status));
+    const on = await t
+      .http()
+      .put(`/clinics/${clinic}`)
+      .set(auth(owner))
+      .send({ aiEnabled: true })
+      .expect(200);
+    expect(on.body).toMatchObject({ aiEnabled: true });
+    expect((on.body as { aiEnabledAt: string }).aiEnabledAt).toEqual(
+      expect.any(String),
+    );
+  });
+
   it('proposes corrections through the AI assistant and logs usage, not text', async () => {
     const res = await t
       .http()
@@ -481,6 +526,42 @@ describe('Patient record (e2e)', () => {
     await ask(beto.token, 'E a dor?').expect(403);
     await ask(owner, 'E a dor?').expect(403);
     await ask(ana.token, '').expect(400);
+    await ask(ana.token, '   ').expect(400);
+
+    // Emoji before the name used to shift the redaction and send the name.
+    await ask(ana.token, '👍👍👍👍👍👍 Carla melhorou?').expect(201);
+    const withEmoji = JSON.stringify(
+      t.app.get<FakeAiProvider>(AI_PROVIDER).lastRequest,
+    );
+    expect(withEmoji).toContain('👍👍👍👍👍👍 [PACIENTE_');
+    expect(withEmoji).not.toMatch(/Carla|arla/);
+
+    // A patient who refused the assistant: nothing goes out, for anyone.
+    await t
+      .http()
+      .put(`/clinics/${clinic}/patients/${patient}`)
+      .set(auth(owner))
+      .send({ aiOptOut: true })
+      .expect(200);
+    const fake = t.app.get<FakeAiProvider>(AI_PROVIDER);
+    fake.lastRequest = undefined;
+    const optedOut = await ask(ana.token, 'E a dor?').expect(403);
+    expect((optedOut.body as { message: string }).message).toMatch(
+      /não autorizou/,
+    );
+    await t
+      .http()
+      .post(`/clinics/${clinic}/ai/record-assist`)
+      .set(auth(ana.token))
+      .send({ action: 'correct', patientId: patient, fields: { plan: 'x' } })
+      .expect(403);
+    expect(fake.lastRequest).toBeUndefined();
+    await t
+      .http()
+      .put(`/clinics/${clinic}/patients/${patient}`)
+      .set(auth(owner))
+      .send({ aiOptOut: false })
+      .expect(200);
 
     const chunks: Array<{ sourceType: string }> = await db.query(
       `SELECT "sourceType", count(*)::int AS n FROM "patient_record_chunks" WHERE "patientId" = $1 GROUP BY 1 ORDER BY 1`,

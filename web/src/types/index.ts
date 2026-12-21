@@ -16,6 +16,8 @@ export interface User {
   role: UserRole;
   clinicId?: string;
   isActive: boolean;
+  /** Signed in with the password the owner handed out: the API only lets them change it. */
+  mustChangePassword?: boolean;
 }
 
 export interface Clinic {
@@ -29,6 +31,9 @@ export interface Clinic {
   timeZone: string;
   /** Closed on Carnaval and Corpus Christi. */
   observesOptionalHolidays: boolean;
+  /** The owner's consent to use the AI assistant on the records. */
+  aiEnabled: boolean;
+  aiEnabledAt?: string | null;
   numberOfRooms: number;
   numberOfProfessionals: number;
   numberOfPatients: number;
@@ -75,6 +80,8 @@ export interface Patient {
   healthInsuranceNumber?: string;
   emergencyContact?: string;
   emergencyPhone?: string;
+  /** The patient refused the AI assistant on their record. */
+  aiOptOut?: boolean;
   diagnosis?: string;
   isActive: boolean;
 }

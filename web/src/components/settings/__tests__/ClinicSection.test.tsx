@@ -58,6 +58,7 @@ describe('ClinicSection', () => {
       address: null,
       timeZone: 'America/Sao_Paulo',
       observesOptionalHolidays: false,
+      aiEnabled: false,
     });
     expect(refreshUser).not.toHaveBeenCalled();
     await waitFor(() => expect(save).toBeDisabled());

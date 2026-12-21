@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, login, loginAsDeveloper, shot } from './support.ts';
+import { DEMO, login, loginAsDeveloper, shot, upcomingAppointment } from './support.ts';
 
 test('the owner gives a reception login, which works until it is removed', async ({ page, browser }) => {
   const lastName = `E2E ${Date.now()}`;
@@ -23,14 +23,31 @@ test('the owner gives a reception login, which works until it is removed', async
   await shot(page, 'configuracoes-senha');
   await dialog.getByRole('button', { name: 'Já anotei' }).click();
 
-  const desk = await browser.newPage();
-  await login(desk, email, password);
-  await expect(desk.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
+  const deskContext = await browser.newContext();
+  const desk = await deskContext.newPage();
+  const enter = async (secret: string) => {
+    await desk.goto('/login');
+    await desk.getByLabel('Usuário ou e-mail').fill(email);
+    await desk.getByLabel('Senha').fill(secret);
+    await desk.getByRole('button', { name: 'Entrar' }).click();
+  };
+  // The owner knows this password: it opens nothing until Rita creates her own.
+  await enter(password);
+  await expect(desk.getByRole('heading', { level: 1, name: 'Crie a sua senha' })).toBeVisible();
+  await desk.goto('/patients');
+  await expect(desk).toHaveURL(/\/password$/);
+  await desk.getByLabel(/^Senha provisória/).fill(password);
+  await desk.getByLabel(/^Nova senha/).fill('senha-da-rita');
+  await desk.getByLabel(/^Repita a nova senha/).fill('senha-da-rita');
+  await shot(desk, 'primeiro-acesso');
+  await desk.getByRole('button', { name: 'Salvar e entrar' }).click();
+  await expect(desk).toHaveURL(/\/dashboard$/);
+  await desk.getByRole('link', { name: 'Trocar senha' }).click();
+  await expect(desk.getByRole('heading', { level: 1, name: 'Trocar senha' })).toBeVisible();
+  await shot(desk, 'trocar-senha');
   await desk.goto('/professionals');
   await expect(desk.getByRole('heading', { level: 1, name: 'Profissionais' })).toBeVisible();
   await expect(desk.getByRole('button', { name: 'Novo Profissional' })).toHaveCount(0);
-  await desk.goto('/settings');
-  await expect(desk).toHaveURL(/\/dashboard$/);
 
   await page.getByRole('button', { name: `Remover acesso de Rita ${lastName}` }).click();
   await page.getByRole('button', { name: 'Remover', exact: true }).click();
@@ -38,7 +55,7 @@ test('the owner gives a reception login, which works until it is removed', async
   // The session that was open loses the clinic on its next request.
   await desk.goto('/patients');
   await expect(desk).toHaveURL(/\/clinic\/setup$/);
-  await desk.close();
+  await deskContext.close();
 });
 
 test('the price of an appointment type comes filled in when booking', async ({ page }) => {
@@ -93,8 +110,50 @@ test('a closed day registered by the owner blocks the agenda until it is removed
   await expect(page.getByText(name)).toHaveCount(0);
 });
 
-test('reception is taken away from the settings', async ({ page }) => {
+test("the reception registers a professional's absence, which warns about the booked appointments", async ({ page }) => {
+  // Rafael has an appointment on that day: the absence does not cancel it.
+  const { day, cancel } = await upcomingAppointment();
+  const reason = `Curso E2E ${Date.now()}`;
+  try {
+    await login(page, DEMO.reception);
+    await page.getByRole('link', { name: 'Profissionais' }).click();
+    await page.getByRole('button', { name: /^Ausências de Rafael / }).click();
+    await page.getByRole('button', { name: 'Nova ausência' }).click();
+    const form = page.getByRole('dialog', { name: 'Nova ausência' });
+    await form.getByLabel(/^Primeiro dia/).fill(day);
+    await form.getByLabel(/^Motivo/).fill(reason);
+    await shot(page, 'profissionais-nova-ausencia');
+    await form.getByRole('button', { name: 'Salvar' }).click();
+    const remove = page.getByRole('button', { name: `Remover ${reason}` });
+    try {
+      await expect(page.getByRole('status').getByText(/já marcadas? ca(i|em) na ausência/)).toContainText(reason);
+      await expect(remove).toContainText('Remover');
+      await shot(page, 'profissionais-ausencias');
+    } finally {
+      // Other runs book Rafael in the same database.
+      await remove.click();
+      await page.getByRole('dialog', { name: 'Remover ausência' }).getByRole('button', { name: 'Remover' }).click();
+      await expect(page.getByText('Ausência removida')).toBeVisible();
+    }
+    await expect(remove).toHaveCount(0);
+  } finally {
+    await cancel();
+  }
+});
+
+test('reception keeps types and closed days in the settings; a professional is taken away', async ({ page, browser }) => {
   await login(page, DEMO.reception);
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.getByRole('link', { name: 'Configurações' }).click();
+  await expect(page.getByRole('button', { name: 'Novo dia fechado' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar Retorno' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Novo acesso' })).toHaveCount(0);
+  await expect(page.getByLabel(/^Nome da clínica/)).toHaveCount(0);
+  await shot(page, 'configuracoes-recepcao');
+
+  const physio = await browser.newPage();
+  await login(physio, DEMO.professional);
+  await expect(physio.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
+  await physio.goto('/settings');
+  await expect(physio).toHaveURL(/\/dashboard$/);
+  await physio.close();
 });

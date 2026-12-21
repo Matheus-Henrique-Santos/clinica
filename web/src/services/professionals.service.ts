@@ -58,7 +58,7 @@ export const professionalsService = {
   },
 
   async resetPassword(clinicId: string, professionalId: string) {
-    const response = await api.post<{ tempPassword: string }>(
+    const response = await api.post<{ email: string; tempPassword: string }>(
       `/clinics/${clinicId}/professionals/${professionalId}/password`
     );
     return response.data;

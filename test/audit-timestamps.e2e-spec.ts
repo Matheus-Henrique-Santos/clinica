@@ -1,6 +1,11 @@
 import { DataSource } from 'typeorm';
 import { AuditTimestampsWithTimeZone1797699600000 } from '../src/database/migrations/1797699600000-AuditTimestampsWithTimeZone';
-import { createTestApp, signUp, TestApp } from './support/test-app';
+import {
+  createTestApp,
+  signUp,
+  TestApp,
+  firstAccess,
+} from './support/test-app';
 
 /**
  * The database and the API in different time zones, as on a computer in
@@ -44,12 +49,9 @@ describe('Audit timestamps (e2e)', () => {
       workEndTime: '18:00',
     });
     professional = hired.id;
-    const login = await post(
-      '/auth/login',
-      {},
-      { email, password: hired.tempPassword },
-    );
-    author = { Authorization: `Bearer ${login.access_token}` };
+    author = {
+      Authorization: `Bearer ${await firstAccess(t, email, hired.tempPassword)}`,
+    };
     patient = (
       await post(`/clinics/${clinic}/patients`, owner, {
         firstName: 'Carla',

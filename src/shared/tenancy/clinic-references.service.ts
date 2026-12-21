@@ -1,8 +1,16 @@
-import { Injectable, UnprocessableEntityException } from '@nestjs/common';
-import { DataSource, FindOptionsWhere } from 'typeorm';
+import {
+  ConflictException,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { DataSource, EntityManager, FindOptionsWhere } from 'typeorm';
 import { Appointment } from '../../modules/appointments/entities/appointment.entity';
+import { Clinic } from '../../modules/clinics/entities/clinic.entity';
 import { Patient } from '../../modules/patients/entities/patient.entity';
 import { Professional } from '../../modules/professionals/entities/professional.entity';
+
+const patientNotFound = () =>
+  new UnprocessableEntityException('Paciente não encontrado nesta clínica');
 
 /**
  * Validates ids that arrive in request bodies. The clinic always comes from
@@ -19,6 +27,37 @@ export class ClinicReferences {
     return this.findPatient({ id, clinicId, isActive: true });
   }
 
+  /**
+   * Whoever puts an appointment ahead takes this first, before any other lock:
+   * closing the clinic then waits and counts the appointment, or came before
+   * and nothing is booked. Editing the clinic's data does not wait for it.
+   */
+  async holdClinic(manager: EntityManager, clinicId: string): Promise<void> {
+    const clinic = await manager.findOne(Clinic, {
+      where: { id: clinicId, isActive: true },
+      select: { id: true },
+      lock: { mode: 'for_key_share' },
+    });
+    if (!clinic) throw new ConflictException('Esta clínica foi fechada');
+  }
+
+  /**
+   * Same check inside the transaction that books: until it ends the patient
+   * cannot be removed, nor the removal miss the appointment being written.
+   */
+  async holdPatient(
+    manager: EntityManager,
+    clinicId: string,
+    id: string,
+  ): Promise<void> {
+    const patient = await manager.findOne(Patient, {
+      where: { id, clinicId, isActive: true },
+      select: { id: true },
+      lock: { mode: 'pessimistic_read' },
+    });
+    if (!patient) throw patientNotFound();
+  }
+
   /** For reading the past: the record outlives the patient's registration. */
   patientEvenRemoved(clinicId: string, id: string): Promise<Patient> {
     return this.findPatient({ id, clinicId });
@@ -32,9 +71,7 @@ export class ClinicReferences {
       .findOne({ where });
 
     if (!patient) {
-      throw new UnprocessableEntityException(
-        'Paciente não encontrado nesta clínica',
-      );
+      throw patientNotFound();
     }
 
     return patient;

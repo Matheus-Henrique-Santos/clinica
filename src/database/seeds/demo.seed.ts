@@ -1,5 +1,5 @@
 import * as bcrypt from 'bcrypt';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, Like } from 'typeorm';
 import { User, UserRole } from '../../modules/auth/entities/user.entity';
 import { Clinic } from '../../modules/clinics/entities/clinic.entity';
 import { Professional } from '../../modules/professionals/entities/professional.entity';
@@ -12,6 +12,7 @@ import {
 import { Evolution } from '../../modules/evolution/entities/evolution.entity';
 import { randomUUID } from 'node:crypto';
 import { wallClock } from '../../modules/availability/domain/zoned-time';
+import { nationalHolidaysBetween } from '../../modules/holidays/domain/national-holidays';
 import { parseCalendarDate } from '../../modules/holidays/domain/calendar-date';
 import {
   recordHash,
@@ -21,6 +22,7 @@ import {
 
 export const DEMO_CLINIC_NAME = 'Clínica controlador_agendas (demonstração)';
 export const DEMO_PASSWORD = 'controlador-agendas-demo';
+const DEMO_EMAIL_DOMAIN = 'controlador-agendas.local';
 const DEMO_TIME_ZONE = 'America/Sao_Paulo';
 
 /**
@@ -81,7 +83,7 @@ export interface SeedResult {
 /**
  * Creates one demo clinic with staff, professionals, patients, two weeks of
  * agenda around `today` and evolutions for the sessions already done.
- * Idempotent: if the demo clinic exists, nothing is written.
+ * Idempotent: if the demo clinic exists, its data is left as it is.
  */
 export async function seedDemoData(
   dataSource: DataSource,
@@ -91,7 +93,16 @@ export async function seedDemoData(
     const existing = await manager.findOne(Clinic, {
       where: { name: DEMO_CLINIC_NAME },
     });
-    if (existing) return { created: false, clinicId: existing.id };
+    if (existing) {
+      // Their password is published on purpose: nobody has to change it, even
+      // in a database created before the migration that asks the staff to.
+      await manager.update(
+        User,
+        { clinicId: existing.id, email: Like(`%@${DEMO_EMAIL_DOMAIN}`) },
+        { mustChangePassword: false },
+      );
+      return { created: false, clinicId: existing.id };
+    }
 
     const password = await bcrypt.hash(DEMO_PASSWORD, 10);
     const [owner, ...otherStaff] = await manager.save(
@@ -109,6 +120,11 @@ export async function seedDemoData(
         phone: '(00) 0000-0000',
         email: 'contato@controlador-agendas.local',
         timeZone: DEMO_TIME_ZONE,
+        // Fictitious records: the assistant is on, as if the owner consented
+        // (a real clinic starts off and the owner decides in Configurações).
+        aiEnabled: true,
+        aiEnabledAt: today,
+        aiEnabledBy: owner.id,
       }),
     );
     await manager.update(
@@ -201,7 +217,7 @@ async function createProfessionals(
 }
 
 /**
- * Weekdays from 7 days ago to 7 days ahead, four sessions a day per
+ * Working days from 7 days ago to 7 days ahead, four sessions a day per
  * professional at fixed hours (UTC-3 → 11:00/13:00/17:00/19:00 UTC).
  */
 async function createAgenda(
@@ -225,6 +241,8 @@ async function createAgenda(
   for (let offset = -7; offset <= 7; offset++) {
     const day = new Date(startOfToday + offset * 86_400_000);
     if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+    const date = day.toISOString().slice(0, 10);
+    if (nationalHolidaysBetween(date, date).length > 0) continue;
 
     for (const professional of professionals) {
       for (const hour of hoursUtc) {
