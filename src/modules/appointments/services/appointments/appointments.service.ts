@@ -27,6 +27,7 @@ import { AppointmentType } from '../../../availability/entities/appointment-type
 import {
   ACTIVE_STATUSES,
   AvailabilityService,
+  takesPlace,
 } from '../../../availability/services/availability.service';
 import {
   SCHEDULING_PORT,
@@ -481,9 +482,7 @@ export class AppointmentsService {
       .createQueryBuilder(Appointment, 'appointment')
       .where('appointment.clinicId = :clinicId', { clinicId })
       .andWhere('appointment.roomId = :roomId', { roomId })
-      .andWhere('appointment.status IN (:...statuses)', {
-        statuses: ACTIVE_STATUSES,
-      })
+      .andWhere(takesPlace('appointment'))
       .andWhere(
         'appointment.startTime < :endTime AND appointment.endTime > :startTime',
         { startTime, endTime },

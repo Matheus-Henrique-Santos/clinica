@@ -203,7 +203,10 @@ export function visibleHours(professionals: Professional[] | undefined): { slotM
 
 /** API error message, flattened (class-validator returns a list). */
 export function apiErrorMessage(error: unknown, fallback = 'Tente novamente'): string {
-  const message = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+  const response = (error as { response?: { status?: number; data?: { message?: unknown } } })?.response;
+  // An unexpected failure only says "Internal server error".
+  if (response?.status === 500) return fallback;
+  const message = response?.data?.message;
   if (Array.isArray(message)) {
     return message.join(' · ');
   }

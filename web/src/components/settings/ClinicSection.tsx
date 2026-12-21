@@ -165,8 +165,10 @@ function ClinicForm({ clinic }: { clinic: Clinic }) {
         <span>
           <span className="font-medium text-fg">Usar o assistente de IA no prontuário</span>
           <span id="ai-consent-help" className="block text-xs text-fg-subtle">
-            Trechos do prontuário vão ao provedor de IA desta instalação sem nome, CPF, telefone, e-mail ou data de
-            nascimento do paciente. Quem pedir para ficar de fora é marcado na ficha do paciente.
+            Trechos do prontuário vão ao provedor de IA desta instalação, e os termos tirados deles, ao PubMed quando
+            se busca um artigo. O sistema troca por códigos o nome, o CPF, o telefone, o e-mail e a data de nascimento
+            que reconhece no texto. Sobrenome sozinho, nome de parente ou data por extenso podem passar: evite
+            escrevê-los. Quem pedir para ficar de fora é marcado na ficha do paciente.
             {clinic.aiEnabled && clinic.aiEnabledAt
               ? ` Ligado em ${new Date(clinic.aiEnabledAt).toLocaleDateString('pt-BR', { timeZone: clinic.timeZone })}.`
               : ''}

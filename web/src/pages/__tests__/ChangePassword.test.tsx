@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../../App';
 import { ChangePasswordPage } from '../ChangePassword';
@@ -107,6 +107,10 @@ describe('changing the password at will', () => {
     await fill(user, 'a-senha-atual', 'nova-senha-123', 'nova-senha-124');
     await user.click(screen.getByRole('button', { name: 'Trocar senha' }));
     expect(await screen.findByText('As senhas não conferem')).toBeInTheDocument();
+    // Correcting either of the two settles it.
+    await user.clear(screen.getByLabelText(/^Nova senha/));
+    await user.type(screen.getByLabelText(/^Nova senha/), 'nova-senha-124');
+    await waitFor(() => expect(screen.queryByText('As senhas não conferem')).not.toBeInTheDocument());
     await fill(user, 'a-senha-atual', 'a-senha-atual');
     await user.click(screen.getByRole('button', { name: 'Trocar senha' }));
     expect(await screen.findByText('Escolha uma senha diferente da atual')).toBeInTheDocument();

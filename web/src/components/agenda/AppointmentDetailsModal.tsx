@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Banknote, CalendarClock, ClipboardList, NotebookPen, ReceiptText, Repeat, Stethoscope, UserRound } from 'lucide-react';
 import { buttonVariants } from '../ui/buttonVariants';
@@ -11,7 +11,7 @@ import type { Appointment } from '../../types';
 import { apiErrorMessage, isMovable, statusLabels, statusTones } from './agendaModel';
 import { downloadErrorMessage } from '../../services/reports.service';
 import { formatClock, formatInstant } from '../../utils/datetime';
-import { moneyText } from '../../utils/forms';
+import { moneyText, parseMoney } from '../../utils/forms';
 
 interface StatusAction {
   label: string;
@@ -40,6 +40,8 @@ export interface AppointmentDetailsModalProps {
   onRescheduleFollowing?: (appointment: Appointment, startTime: string) => Promise<void>;
   /** Downloads the receipt of a finished session (owner and reception only). */
   onDownloadReceipt?: (appointment: Appointment) => Promise<void>;
+  /** Fills in the price a finished session was left without, which the receipt needs. */
+  onSetValue?: (appointment: Appointment, value: number) => Promise<void>;
   /** Someone else's appointment, for who may only change their own. */
   readOnly?: boolean;
   /** Link to the patient's record (clinical roles only). */
@@ -61,6 +63,7 @@ export function AppointmentDetailsModal({
   onCancelFollowing,
   onRescheduleFollowing,
   onDownloadReceipt,
+  onSetValue,
   readOnly = false,
   recordLink,
 }: AppointmentDetailsModalProps) {
@@ -187,6 +190,9 @@ export function AppointmentDetailsModal({
                 Sem recibo: a sessão não tem {appointment.patientId ? 'valor informado' : 'paciente cadastrado'}.
               </p>
             )}
+            {appointment.patientId && !appointment.value && onSetValue && (
+              <SessionValueForm onSave={(value) => onSetValue(appointment, value)} />
+            )}
             {receiptError && (
               <p role="alert" className="text-sm text-danger-700 dark:text-danger-300">
                 {receiptError}
@@ -298,5 +304,68 @@ export function AppointmentDetailsModal({
         )}
       </div>
     </Modal>
+  );
+}
+
+/** One field, saved on its own: a finished session is not edited any further. */
+function SessionValueForm({ onSave }: { onSave: (value: number) => Promise<void> }) {
+  const id = useId();
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    const value = parseMoney(text);
+    if (!value || value > 99_999_999.99) {
+      setError('Informe um valor como 150,00');
+      document.getElementById(id)?.focus();
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave(value);
+    } catch (failure) {
+      setError(apiErrorMessage(failure));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-fg-muted">
+        Valor da sessão (R$)
+      </label>
+      <div className="flex items-center gap-2">
+        <div className="w-32">
+          <Input
+            id={id}
+            inputMode="decimal"
+            placeholder="150,00"
+            value={text}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
+            onChange={(event) => {
+              setText(event.target.value);
+              setError(null);
+            }}
+          />
+        </div>
+        <Button type="submit" variant="outline" size="sm" loading={saving}>
+          Salvar valor
+        </Button>
+      </div>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-sm text-danger-700 dark:text-danger-300">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }

@@ -107,7 +107,7 @@ export function HolidayFormModal({ open, clinicId, holiday, onClose, onSaved }: 
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={recurs ? 'Dia' : 'Primeiro dia'} error={errors.startDate?.message} required>
-            <Input type="date" {...register('startDate')} />
+            <Input type="date" {...register('startDate', { deps: ['endDate'] })} />
           </Field>
           {!recurs && (
             <Field label="Último dia" hint="Em branco, fecha só no primeiro dia." error={errors.endDate?.message}>
