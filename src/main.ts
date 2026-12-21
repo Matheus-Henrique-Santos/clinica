@@ -16,7 +16,7 @@ async function bootstrap() {
   configureApp(app);
   app.enableCors({
     origin: config.corsOrigins,
-    exposedHeaders: [TOTAL_COUNT_HEADER],
+    exposedHeaders: [TOTAL_COUNT_HEADER, 'Content-Disposition'],
   });
   app.enableShutdownHooks();
   if (config.apiDocs) setupApiDocs(app);

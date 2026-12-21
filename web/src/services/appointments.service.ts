@@ -102,6 +102,13 @@ export const appointmentsService = {
     return response.data;
   },
 
+  /** PDF receipt of a finished session, with the file name the API gives it. */
+  async receipt(clinicId: string, appointmentId: string): Promise<{ blob: Blob; filename: string }> {
+    const response = await api.get<Blob>(`/clinics/${clinicId}/appointments/${appointmentId}/receipt`, { responseType: 'blob' });
+    const disposition = String(response.headers['content-disposition'] ?? '');
+    return { blob: response.data, filename: /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'recibo.pdf' };
+  },
+
   async delete(clinicId: string, appointmentId: string) {
     await api.delete(`/clinics/${clinicId}/appointments/${appointmentId}`);
   },

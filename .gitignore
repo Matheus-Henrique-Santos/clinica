@@ -25,6 +25,8 @@ dump.rdb
 
 # agenda-api checked out by CI for the real-service e2e
 .agenda-api/
+.notifica-api/
+.doc-forge/
 
 # Local validation results (dev.sh validate / dev.ps1 Validate)
 /validacao/

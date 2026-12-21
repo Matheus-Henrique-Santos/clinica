@@ -84,18 +84,30 @@ jobs:
           put controlador_agendas_reminder '{"subject":"Lembrete de consulta - controlador_agendas","text":"Olá {{.patient_name}}, você tem uma consulta marcada para {{.appointment_at}}. Por favor, chegue 10 minutos mais cedo.","html":"<h2>Lembrete de Consulta</h2><p>Olá {{.patient_name}},</p><p>Você tem uma consulta marcada para <strong>{{.appointment_at}}</strong>.</p><p>Por favor, chegue 10 minutos mais cedo.</p>"}'
           put controlador_agendas_confirmation '{"subject":"Consulta confirmada - controlador_agendas","text":"Olá {{.patient_name}}, sua consulta foi confirmada para {{.appointment_at}}.","html":"<h2>Consulta Confirmada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta foi confirmada para <strong>{{.appointment_at}}</strong>.</p>"}'
           put controlador_agendas_cancellation '{"subject":"Consulta cancelada - controlador_agendas","text":"Olá {{.patient_name}}, sua consulta de {{.appointment_at}} foi cancelada. Para agendar um novo horário, entre em contato com a clínica.","html":"<h2>Consulta Cancelada</h2><p>Olá {{.patient_name}},</p><p>Sua consulta de <strong>{{.appointment_at}}</strong> foi cancelada.</p><p>Para agendar um novo horário, entre em contato com a clínica.</p>"}'
+      - name: Shared PDF service (doc-forge, built from its source)
+        uses: actions/checkout@v4
+        with:
+          repository: Matheus-Henrique-Santos/doc-forge
+          path: .doc-forge
+      - name: Start doc-forge (127.0.0.1:8100, dev key)
+        run: docker compose -f .doc-forge/compose.yaml up -d --build --wait --wait-timeout 300
       - run: npm run test:e2e -- --ci
         env:
           AGENDA_REAL_URL: http://127.0.0.1:8110
           AGENDA_REAL_KEY: ag_dev_matheus_123
           NOTIFICA_REAL_URL: http://127.0.0.1:8090
           NOTIFICA_REAL_KEY: nt_dev_matheus_123
+          DOC_FORGE_REAL_URL: http://127.0.0.1:8100
+          DOC_FORGE_REAL_KEY: df_dev_matheus_123
       - name: agenda-api logs
         if: failure()
         run: docker compose -f .agenda-api/compose.yaml logs --tail 200
       - name: notifica-api logs
         if: failure()
         run: docker compose -f .notifica-api/compose.yaml logs --tail 200
+      - name: doc-forge logs
+        if: failure()
+        run: docker compose -f .doc-forge/compose.yaml logs --tail 200
       - name: Entities and migrations are in sync
         run: npm run migration:check
 

@@ -64,4 +64,49 @@ describe('AppointmentDetailsModal', () => {
     expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancelar' })).not.toBeInTheDocument();
   });
+
+  describe('receipt', () => {
+    const finished = { ...appointment(AppointmentStatus.COMPLETED), value: 120.5 };
+    const open = (props: Partial<Parameters<typeof AppointmentDetailsModal>[0]> = {}) =>
+      render(
+        <AppointmentDetailsModal
+          appointment={finished}
+          patientName="João Araújo"
+          professionalName="Ana Souza"
+          onClose={() => {}}
+          onEdit={() => {}}
+          onChangeStatus={vi.fn()}
+          {...props}
+        />,
+      );
+
+    it('is offered only on a finished session, to who may issue it', () => {
+      const { unmount } = open();
+      expect(screen.queryByRole('button', { name: 'Baixar recibo' })).not.toBeInTheDocument();
+      unmount();
+      open({ onDownloadReceipt: vi.fn(), appointment: { ...finished, status: AppointmentStatus.CONFIRMED } });
+      expect(screen.queryByRole('button', { name: 'Baixar recibo' })).not.toBeInTheDocument();
+    });
+
+    it('says why there is none', () => {
+      const { unmount } = open({ onDownloadReceipt: vi.fn(), appointment: { ...finished, value: null } });
+      expect(screen.getByText('Sem recibo: a sessão não tem valor informado.')).toBeInTheDocument();
+      unmount();
+      open({ onDownloadReceipt: vi.fn(), appointment: { ...finished, patientId: undefined } });
+      expect(screen.getByText('Sem recibo: a sessão não tem paciente cadastrado.')).toBeInTheDocument();
+    });
+
+    it("downloads it and shows the API's reason when it fails, inside the dialog", async () => {
+      const refusal = { response: { data: new Blob([JSON.stringify({ message: 'Informe o valor da sessão.' })]) } };
+      const onDownloadReceipt = vi.fn().mockRejectedValueOnce(refusal).mockResolvedValueOnce(undefined);
+      open({ onDownloadReceipt });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Baixar recibo' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Informe o valor da sessão.');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Baixar recibo' }));
+      expect(onDownloadReceipt).toHaveBeenLastCalledWith(finished);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
 });

@@ -6,6 +6,7 @@ import {
   EvidenceSourceName,
   SchedulingDriverName,
   NotifyDriverName,
+  PdfDriverName,
   validateEnvironment,
 } from './env.validation';
 
@@ -66,6 +67,12 @@ export interface AppConfig {
     notificaApiKey?: string;
     timeoutMs: number;
     reminderSweepIntervalMs: number;
+  };
+  pdf: {
+    driver: PdfDriverName;
+    docForgeUrl?: string;
+    docForgeKey?: string;
+    timeoutMs: number;
   };
   evidence: {
     source: EvidenceSourceName;
@@ -166,6 +173,12 @@ export function appConfig(): AppConfig {
       notificaApiKey: env.NOTIFICA_API_KEY,
       timeoutMs: env.NOTIFICA_API_TIMEOUT_MS,
       reminderSweepIntervalMs: env.REMINDER_SWEEP_INTERVAL_MS,
+    },
+    pdf: {
+      driver: env.PDF_DRIVER,
+      docForgeUrl: env.DOC_FORGE_URL,
+      docForgeKey: env.DOC_FORGE_KEY,
+      timeoutMs: env.DOC_FORGE_TIMEOUT_MS,
     },
   };
 
