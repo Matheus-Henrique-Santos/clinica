@@ -257,6 +257,20 @@ jobs:
           ./dev.ps1 Validate | Tee-Object validate-2.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Select-String -Quiet -SimpleMatch 'Validação: 17/17 fluxos ok' validate-2.txt)) { exit 1 }
+      - name: Videos on demand, one flow (./dev.sh validate video records them all)
+        run: |
+          set -o pipefail
+          out="$RUNNER_TEMP/video"
+          node web/e2e/validate.mjs --base-url http://localhost:8041 --api-url http://localhost:8040 --video --only 'main screens (celular)' --out "$out" | tee video.txt
+          grep -q 'Validação: 1/1 fluxos ok' video.txt
+          test "$(ls "$out/videos")" = "$(printf '01-todas-as-telas-no-celular.webm\nindex.html')"
+          test "$(stat -c %s "$out/videos/01-todas-as-telas-no-celular.webm")" -gt 10000
+          grep -q '01-todas-as-telas-no-celular.webm' "$out/videos/index.html"
+          test ! -e "$out/falhas"
+          test ! -e "$out/screenshots"
+          if ./dev.sh validate filme; then exit 1; fi
+          # Without the option nothing is recorded.
+          test -z "$(find validacao -name videos)"
       - name: A failing flow makes the runner exit non-zero and name it
         run: |
           if node web/e2e/validate.mjs --base-url http://127.0.0.1:9 --api-url http://127.0.0.1:9 --out "$RUNNER_TEMP/failed" > failed.txt 2>&1; then

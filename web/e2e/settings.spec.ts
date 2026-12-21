@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, login, loginAsDeveloper, shot, upcomingAppointment } from './support.ts';
+import { DEMO, login, loginAsDeveloper, openAnother, shot, upcomingAppointment, video } from './support.ts';
 
-test('the owner gives a reception login, which works until it is removed', async ({ page, browser }) => {
+test('the owner gives a reception login, which works until it is removed', video('acesso-da-recepcao'), async ({ page, browser }, info) => {
   const lastName = `E2E ${Date.now()}`;
   const email = `recepcao.${Date.now()}@example.test`;
   await loginAsDeveloper(page);
@@ -23,8 +23,7 @@ test('the owner gives a reception login, which works until it is removed', async
   await shot(page, 'configuracoes-senha');
   await dialog.getByRole('button', { name: 'Já anotei' }).click();
 
-  const deskContext = await browser.newContext();
-  const desk = await deskContext.newPage();
+  const { page: desk, close: closeDesk } = await openAnother(browser, info, 'recepcao');
   const enter = async (secret: string) => {
     await desk.goto('/login');
     await desk.getByLabel('Usuário ou e-mail').fill(email);
@@ -55,10 +54,10 @@ test('the owner gives a reception login, which works until it is removed', async
   // The session that was open loses the clinic on its next request.
   await desk.goto('/patients');
   await expect(desk).toHaveURL(/\/clinic\/setup$/);
-  await deskContext.close();
+  await closeDesk();
 });
 
-test('the price of an appointment type comes filled in when booking', async ({ page }) => {
+test('the price of an appointment type comes filled in when booking', video('valor-do-tipo-de-atendimento'), async ({ page }) => {
   await loginAsDeveloper(page);
   const setPrice = async (price: string) => {
     await page.goto('/settings');
@@ -86,7 +85,7 @@ test('the price of an appointment type comes filled in when booking', async ({ p
   }
 });
 
-test('a closed day registered by the owner blocks the agenda until it is removed', async ({ page }) => {
+test('a closed day registered by the owner blocks the agenda until it is removed', video('dia-fechado'), async ({ page }) => {
   await loginAsDeveloper(page);
   const name = `Reforma E2E ${Date.now()}`;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
@@ -110,7 +109,7 @@ test('a closed day registered by the owner blocks the agenda until it is removed
   await expect(page.getByText(name)).toHaveCount(0);
 });
 
-test("the reception registers a professional's absence, which warns about the booked appointments", async ({ page }) => {
+test("the reception registers a professional's absence, which warns about the booked appointments", video('ausencia-do-profissional'), async ({ page }) => {
   // Rafael has an appointment on that day: the absence does not cancel it.
   const { day, cancel } = await upcomingAppointment();
   const reason = `Curso E2E ${Date.now()}`;
@@ -141,7 +140,7 @@ test("the reception registers a professional's absence, which warns about the bo
   }
 });
 
-test('reception keeps types and closed days in the settings; a professional is taken away', async ({ page, browser }) => {
+test('reception keeps types and closed days in the settings; a professional is taken away', video('configuracoes-por-papel'), async ({ page, browser }, info) => {
   await login(page, DEMO.reception);
   await page.getByRole('link', { name: 'Configurações' }).click();
   await expect(page.getByRole('button', { name: 'Novo dia fechado' })).toBeVisible();
@@ -150,10 +149,10 @@ test('reception keeps types and closed days in the settings; a professional is t
   await expect(page.getByLabel(/^Nome da clínica/)).toHaveCount(0);
   await shot(page, 'configuracoes-recepcao');
 
-  const physio = await browser.newPage();
+  const { page: physio, close: closePhysio } = await openAnother(browser, info, 'profissional');
   await login(physio, DEMO.professional);
   await expect(physio.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   await physio.goto('/settings');
   await expect(physio).toHaveURL(/\/dashboard$/);
-  await physio.close();
+  await closePhysio();
 });

@@ -3,12 +3,17 @@
 // com a API e a web de pé. Roda a mesma suíte de navegador do CI contra as URLs locais e
 // grava prints, relatório HTML e resultado JSON em validacao/<AAAA-MM-DD_HHmm>/ (fora do Git).
 //
-//   node web/e2e/validate.mjs [--base-url http://localhost:8041] [--api-url http://localhost:8040] [--out <pasta>]
+//   node web/e2e/validate.mjs [--base-url http://localhost:8041] [--api-url http://localhost:8040]
+//                             [--video] [--only <texto>] [--out <pasta>]
+//
+// --video grava um .webm por fluxo em videos/, em ritmo de assistir e sem abrir janela (os
+// prints e a checagem de acessibilidade ficam para a validação normal). --only roda só os
+// fluxos cujo título contém o texto.
 //
 // Código de saída: 0 tudo ok · 1 algum fluxo falhou · 2 erro de preparo/uso.
 // Só usa a biblioteca padrão do Node (roda antes do npm ci).
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,10 +22,12 @@ const ROOT = resolve(WEB, '..');
 const WINDOWS = process.platform === 'win32';
 
 export function parseArgs(argv) {
-  const options = { baseUrl: 'http://localhost:8041', apiUrl: 'http://localhost:8040', out: null };
+  const options = { baseUrl: 'http://localhost:8041', apiUrl: 'http://localhost:8040', video: false, only: null, out: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--base-url' && argv[i + 1]) options.baseUrl = argv[++i];
+    if (arg === '--video') options.video = true;
+    else if (arg === '--only' && argv[i + 1]) options.only = argv[++i];
+    else if (arg === '--base-url' && argv[i + 1]) options.baseUrl = argv[++i];
     else if (arg === '--api-url' && argv[i + 1]) options.apiUrl = argv[++i];
     else if (arg === '--out' && argv[i + 1]) options.out = argv[++i];
     else throw new Error(`Argumento desconhecido: ${arg}`);
@@ -62,6 +69,67 @@ export function summarize(report) {
   };
   for (const suite of report.suites ?? []) walk(suite, []);
   return result;
+}
+
+/** "Orçamento → entrega" vira "orcamento-entrega". */
+export function slug(text) {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
+}
+
+/**
+ * Vídeos do relatório JSON, na ordem dos fluxos: 01-login-recusado.webm, 02-… O nome vem da
+ * anotação "video" do teste (support.ts); sem ela, do título. A outra pessoa que entra no
+ * fluxo, em outro navegador, tem um segundo vídeo com o nome dela (anexo video-recepcao).
+ */
+export function listVideos(report) {
+  const videos = [];
+  let flow = 0;
+  const walk = (suite) => {
+    for (const spec of suite.specs ?? []) {
+      for (const test of spec.tests ?? []) {
+        const attachments = (test.results?.at(-1)?.attachments ?? []).filter((a) => a.path && a.contentType === 'video/webm');
+        if (attachments.length === 0) continue;
+        const name = slug((test.annotations ?? []).find((a) => a.type === 'video')?.description ?? spec.title);
+        const base = `${String(++flow).padStart(2, '0')}-${name}`;
+        const ok = test.status === 'expected' || test.status === 'flaky';
+        attachments.sort((a, b) => a.name.localeCompare(b.name)); // o "video" da página do teste vem primeiro
+        for (const { name: who, path } of attachments) {
+          videos.push({ from: path, file: `${base}${who.replace(/^video/, '')}.webm`, ok });
+        }
+      }
+    }
+    for (const child of suite.suites ?? []) walk(child);
+  };
+  for (const suite of report.suites ?? []) walk(suite);
+  return videos;
+}
+
+/** Página com todos os vídeos na ordem, para assistir sem abrir arquivo por arquivo. */
+export function videoPage(videos) {
+  const items = videos.map(({ file, ok }) => {
+    const title = file.replace(/\.webm$/, '').replace(/^(\d+)-/, '$1. ').replaceAll('-', ' ');
+    return `<section><h2>${title}${ok ? '' : ' (falhou)'}</h2><video controls preload="metadata" src="${file}"></video><p><a href="${file}">${file}</a></p></section>`;
+  });
+  return `<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vídeos da validação</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}video{max-width:100%;max-height:80vh;border:1px solid #ccc}</style>
+<h1>Vídeos da validação</h1>
+${items.join('\n')}
+</html>
+`;
+}
+
+function saveVideos(report, out) {
+  const videos = listVideos(report);
+  if (videos.length === 0) return null;
+  const folder = join(out, 'videos');
+  mkdirSync(folder, { recursive: true });
+  for (const { from, file } of videos) copyFileSync(from, join(folder, file));
+  writeFileSync(join(folder, 'index.html'), videoPage(videos));
+  return { folder, count: videos.length };
 }
 
 /** Linha de resumo: "Validação: 8/10 fluxos ok · 2 falharam". */
@@ -126,7 +194,7 @@ function main() {
 
   const out = resolve(ROOT, options.out ?? join('validacao', stamp()));
   const shots = join(out, 'screenshots');
-  mkdirSync(shots, { recursive: true });
+  mkdirSync(options.video ? out : shots, { recursive: true });
 
   ensureDependencies();
   ensureBrowser();
@@ -136,20 +204,32 @@ function main() {
 
   console.log(`\nValidando ${options.baseUrl} (API ${options.apiUrl})...\n`);
   const env = { ...process.env, BASE_URL: options.baseUrl, E2E_API_URL: options.apiUrl, VALIDATE_OUT: out, SHOTS_DIR: shots };
-  const status = run(process.execPath, [playwrightCli(), 'test'], { cwd: WEB, env });
+  if (options.video) {
+    env.VALIDATE_VIDEO = '1';
+    console.log('Gravando os vídeos: leva alguns minutos a mais, sem abrir janela. Pode continuar usando o PC.\n');
+  } else delete env.VALIDATE_VIDEO;
+  // -g é expressão regular: o texto vai literal.
+  const only = options.only ? ['-g', options.only.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')] : [];
+  const status = run(process.execPath, [playwrightCli(), 'test', ...only], { cwd: WEB, env });
 
   if (!existsSync(resultFile)) fail(`O Playwright não gerou ${resultFile} (código ${status}).`);
-  const summary = summarize(JSON.parse(readFileSync(resultFile, 'utf8')));
+  const report = JSON.parse(readFileSync(resultFile, 'utf8'));
+  const summary = summarize(report);
+  const videos = options.video ? saveVideos(report, out) : null;
+  // Os originais ficam na pasta das falhas: sem falha, ela não tem mais nada a mostrar.
+  if (videos && summary.failed === 0) rmSync(join(out, 'falhas'), { recursive: true, force: true });
   const where = (path) => relative(process.cwd(), path) || '.';
 
   console.log('');
   console.log(summaryLine(summary));
   for (const failure of summary.failures) console.log(`  FALHOU  ${failure}`);
   console.log(`Relatório: ${where(join(out, 'relatorio', 'index.html'))}`);
-  console.log(`Prints:    ${where(shots)}`);
+  if (videos) console.log(`Vídeos:    ${where(join(videos.folder, 'index.html'))} (${videos.count})`);
+  else if (options.video) console.log('Vídeos:    nenhum fluxo gravou vídeo.');
+  else console.log(`Prints:    ${where(shots)}`);
   if (summary.failed > 0) console.log(`Falhas (print e trace de cada uma): ${where(join(out, 'falhas'))}`);
 
-  const ok = status === 0 && summary.failed === 0 && summary.notRun === 0 && summary.passed > 0;
+  const ok = (videos !== null || !options.video) && status === 0 && summary.failed === 0 && summary.notRun === 0 && summary.passed > 0;
   process.exit(ok ? 0 : 1);
 }
 

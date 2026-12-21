@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, login, shot, upcomingAppointment } from './support.ts';
+import { DEMO, login, shot, upcomingAppointment, video } from './support.ts';
 
 // A receptionist whose laptop is set to Manaus (one hour behind São Paulo)
 // still sees and edits the clinic's agenda on the clinic's clock.
 test.use({ timezoneId: 'America/Manaus' });
 
-test('the agenda and the appointment form follow the clinic clock, not the browser', async ({ page }) => {
+test('the agenda and the appointment form follow the clinic clock, not the browser', video('agenda-no-fuso-da-clinica'), async ({ page }) => {
   const { patientName, day, hour, cancel } = await upcomingAppointment();
   await login(page, DEMO.reception);
   await page.goto('/appointments');

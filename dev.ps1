@@ -7,10 +7,16 @@
 #   .\dev.ps1 -Acao Logs      acompanha os logs (-Servico api = .dev\api.log; ou postgres, redis, mailpit)
 #   .\dev.ps1 -Acao Status    mostra os containers e se a API e a web respondem
 #   .\dev.ps1 Validate        confere o sistema num navegador de verdade (prints e relatório em validacao\)
+#   .\dev.ps1 Validate Video  idem, gravando um vídeo por fluxo para assistir depois
 # Se o PowerShell bloquear scripts: powershell -ExecutionPolicy Bypass -File .\dev.ps1
 param(
+  [Parameter(Position = 0)]
   [ValidateSet('Up', 'Down', 'Reset', 'Logs', 'Status', 'Validate')]
   [string]$Acao = 'Up',
+  # Validate: vazio ou Video.
+  [Parameter(Position = 1)]
+  [ValidateSet('Video')]
+  [string]$SubAcao,
   [string]$Servico,
   [switch]$Sim
 )
@@ -105,8 +111,10 @@ function Stop-Tree($Process) {
 
 # Argumentos do node para a validação: web\e2e\validate.mjs baixa o Chromium na 1a vez,
 # roda a suíte de navegador do CI contra a API e a web locais e grava validacao\<data>\.
-function Get-ValidateArguments([string]$Web, [string]$Api) {
-  return , @('web/e2e/validate.mjs', '--base-url', $Web, '--api-url', $Api)
+function Get-ValidateArguments([string]$Web, [string]$Api, [bool]$ComVideo = $false) {
+  $arguments = @('web/e2e/validate.mjs', '--base-url', $Web, '--api-url', $Api)
+  if ($ComVideo) { $arguments += '--video' }
+  return , $arguments
 }
 
 switch ($Acao) {
@@ -148,7 +156,7 @@ switch ($Acao) {
   'Validate' {
     if ((Test-Url "$ApiUrl/") -and (Test-Url "$WebUrl/")) {
       Step 'Validando o que já está no ar'
-      $arguments = Get-ValidateArguments $WebUrl $ApiUrl
+      $arguments = Get-ValidateArguments $WebUrl $ApiUrl ($SubAcao -eq 'Video')
       & node @arguments
       exit $LASTEXITCODE
     }
@@ -211,7 +219,7 @@ try {
     if (-not (Test-Url "$WebUrl/")) { Fail 'A web não respondeu em 1 minuto (veja .dev\web.log).' }
 
     Step 'Validando'
-    $arguments = Get-ValidateArguments $WebUrl $ApiUrl
+    $arguments = Get-ValidateArguments $WebUrl $ApiUrl ($SubAcao -eq 'Video')
     & node @arguments
     $validation = $LASTEXITCODE
     Write-Host '  API e web encerradas; o Docker continua no ar (.\dev.ps1 -Acao Down para parar).'
