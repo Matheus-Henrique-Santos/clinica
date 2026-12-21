@@ -119,21 +119,27 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('stays open when the user dismisses a toast shown over it', async () => {
+  it.each([
+    ['modal', Modal],
+    ['drawer', Drawer],
+  ])('keeps the %s open when the user dismisses a toast shown over it', async (_name, Dialog) => {
     const onClose = vi.fn();
     useToastStore.setState({ toasts: [] });
     render(
       <>
-        <Modal open onClose={onClose} title="Novo agendamento">
+        <Dialog open onClose={onClose} title="Novo agendamento">
           <input aria-label="Data" />
-        </Modal>
+        </Dialog>
         <Toaster />
       </>,
     );
     act(() => toast.error('Horário indisponível'));
     const dismiss = document.querySelector<HTMLButtonElement>('[data-toaster] button')!;
     await userEvent.click(dismiss, { pointerEventsCheck: 0 });
+    // Radix reports the outside click only after the event is over.
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
+    expect(document.querySelector('[data-toaster] button')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Novo agendamento' })).toBeInTheDocument();
   });

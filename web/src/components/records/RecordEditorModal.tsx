@@ -44,7 +44,9 @@ export function RecordEditorModal({ open, onClose, variant, title, description, 
 
   // Read on opening only, so a parent re-render never wipes what is typed.
   const initialRef = useRef(initial);
-  initialRef.current = initial;
+  useEffect(() => {
+    initialRef.current = initial;
+  });
   useEffect(() => {
     if (open) {
       const start = initialRef.current;

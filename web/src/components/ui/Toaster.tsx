@@ -27,6 +27,9 @@ export function Toaster() {
     <div
       aria-live="polite"
       data-toaster=""
+      // Radix decides whether a click was outside the dialog only after the click, when the
+      // dismissed toast is already gone and cannot be recognised; it ignores a stopped one.
+      onClick={(event) => event.stopPropagation()}
       className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2"
     >
       {toasts.map((t) => {
