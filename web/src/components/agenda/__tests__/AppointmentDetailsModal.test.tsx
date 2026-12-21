@@ -96,6 +96,42 @@ describe('AppointmentDetailsModal', () => {
       expect(screen.getByText('Sem recibo: a sessão não tem paciente cadastrado.')).toBeInTheDocument();
     });
 
+    it('takes the missing price of a finished session, which gives it a receipt', async () => {
+      const unpriced = { ...finished, value: null };
+      const onSetValue = vi
+        .fn()
+        .mockRejectedValueOnce({ response: { status: 409, data: { message: 'Clínica encerrada' } } })
+        .mockResolvedValueOnce(undefined);
+      open({ onDownloadReceipt: vi.fn(), onSetValue, appointment: unpriced });
+      const field = screen.getByLabelText('Valor da sessão (R$)');
+      const save = screen.getByRole('button', { name: 'Salvar valor' });
+
+      for (const wrong of ['0', 'cento e vinte']) {
+        await userEvent.clear(field);
+        await userEvent.type(field, wrong);
+        await userEvent.click(save);
+        expect(field).toHaveFocus();
+        expect(field).toHaveAccessibleDescription('Informe um valor como 150,00');
+      }
+      expect(onSetValue).not.toHaveBeenCalled();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '120,50');
+      expect(field).not.toHaveAttribute('aria-invalid');
+      await userEvent.click(save);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Clínica encerrada');
+      await userEvent.click(save);
+      expect(onSetValue).toHaveBeenLastCalledWith(unpriced, 120.5);
+    });
+
+    it('asks no price from who may not set it, nor for one that is there', () => {
+      const { unmount } = open({ onDownloadReceipt: vi.fn(), appointment: { ...finished, value: null } });
+      expect(screen.queryByLabelText('Valor da sessão (R$)')).not.toBeInTheDocument();
+      unmount();
+      open({ onDownloadReceipt: vi.fn(), onSetValue: vi.fn() });
+      expect(screen.queryByLabelText('Valor da sessão (R$)')).not.toBeInTheDocument();
+    });
+
     it("downloads it and shows the API's reason when it fails, inside the dialog", async () => {
       const refusal = { response: { data: new Blob([JSON.stringify({ message: 'Informe o valor da sessão.' })]) } };
       const onDownloadReceipt = vi.fn().mockRejectedValueOnce(refusal).mockResolvedValueOnce(undefined);

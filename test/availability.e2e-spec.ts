@@ -241,6 +241,27 @@ describe('Availability (e2e)', () => {
     ).expect(201);
   });
 
+  it('keeps the place of a session that happened, not of one marked as done ahead of time', async () => {
+    const finished = async (day: string) => {
+      const start = `${day}T12:00:00.000Z`;
+      const end = `${day}T13:00:00.000Z`;
+      const booked = await book(solo.id, start, end).expect(201);
+      const { id } = booked.body as { id: string };
+      for (const status of ['confirmed', 'completed']) {
+        await t
+          .http()
+          .put(`/clinics/${clinic}/appointments/${id}/status`)
+          .set(auth(owner))
+          .send({ status })
+          .expect(200);
+      }
+      return book(solo.id, start, end);
+    };
+
+    expect((await finished('2026-03-03')).status).toBe(409);
+    expect((await finished('2027-03-30')).status).toBe(201);
+  });
+
   it('re-checks the agenda when an appointment is moved', async () => {
     const moving = await book(
       solo.id,

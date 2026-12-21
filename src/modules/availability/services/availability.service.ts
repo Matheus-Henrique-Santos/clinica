@@ -39,6 +39,22 @@ export const ACTIVE_STATUSES = [
   AppointmentStatus.CONFIRMED,
 ];
 
+/**
+ * What takes the professional's and the room's time: a session that happened
+ * did too. One marked as done ahead of time, which cannot be undone, does not
+ * lock its hour.
+ */
+export function takesPlace(alias: string): Brackets {
+  return new Brackets((qb) =>
+    qb
+      .where(`${alias}.status IN (:...active)`, { active: ACTIVE_STATUSES })
+      .orWhere(
+        `(${alias}.status = :completed AND ${alias}.startTime <= :now)`,
+        { completed: AppointmentStatus.COMPLETED, now: new Date() },
+      ),
+  );
+}
+
 export const MAX_SEARCH_DAYS = 60;
 export const DEFAULT_DURATION_MINUTES = 60;
 
@@ -276,7 +292,7 @@ export class AvailabilityService {
       .andWhere('a.professionalId = :professionalId', {
         professionalId: professional.id,
       })
-      .andWhere('a.status IN (:...statuses)', { statuses: ACTIVE_STATUSES })
+      .andWhere(takesPlace('a'))
       .andWhere(
         new Brackets((qb) =>
           qb

@@ -84,6 +84,9 @@ export function EvidencePanel({ clinicId, patientId, fields }: EvidencePanelProp
           Buscar no PubMed
         </Button>
       </div>
+      <p className="mt-2 text-xs text-fg-subtle">
+        A IA lê a pergunta ou, sem ela, a evolução, com os mesmos cuidados acima, e manda ao PubMed só os termos da busca.
+      </p>
 
       <div aria-live="polite">
         {error && (

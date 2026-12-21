@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TimeOffModal } from '../TimeOffModal';
@@ -93,7 +93,10 @@ describe('TimeOffModal', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('O último dia não pode ser antes do primeiro')).toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/^Primeiro dia/), { target: { value: '2090-01-09' } });
+    await waitFor(() => expect(screen.queryByText('O último dia não pode ser antes do primeiro')).not.toBeInTheDocument());
 
+    fireEvent.change(screen.getByLabelText(/^Primeiro dia/), { target: { value: '2090-01-11' } });
     fireEvent.change(screen.getByLabelText(/^Último dia/), { target: { value: '2090-01-15' } });
     list.mockResolvedValue([vacation]);
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
@@ -126,6 +129,8 @@ describe('TimeOffModal', () => {
     fill('2090-01-11', '18:00', '13:00');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('A volta deve ser depois da saída')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Hora de saída/), { target: { value: '12:00' } });
+    await waitFor(() => expect(screen.queryByText('A volta deve ser depois da saída')).not.toBeInTheDocument());
 
     fill('2020-01-11', '13:00', '18:00');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));

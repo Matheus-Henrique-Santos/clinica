@@ -104,10 +104,10 @@ function PasswordForm({ currentLabel, submitLabel }: { currentLabel: string; sub
       {/* For the password manager to update the right account. */}
       <input type="text" autoComplete="username" value={email} readOnly hidden />
       <Field label={currentLabel} error={errors.current?.message} required>
-        <Input type="password" autoComplete="current-password" {...register('current')} />
+        <Input type="password" autoComplete="current-password" {...register('current', { deps: ['next'] })} />
       </Field>
       <Field label="Nova senha" hint="No mínimo 8 caracteres." error={errors.next?.message} required>
-        <Input type="password" autoComplete="new-password" {...register('next')} />
+        <Input type="password" autoComplete="new-password" {...register('next', { deps: ['repeated'] })} />
       </Field>
       <Field label="Repita a nova senha" error={errors.repeated?.message} required>
         <Input type="password" autoComplete="new-password" {...register('repeated')} />

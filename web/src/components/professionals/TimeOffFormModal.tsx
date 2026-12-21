@@ -99,19 +99,19 @@ export function TimeOffFormModal({ open, clinicId, professionalId, onClose, onSa
         </label>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={allDay ? 'Primeiro dia' : 'Dia'} error={errors.startDate?.message} required className={allDay ? '' : 'sm:col-span-2'}>
-            <Input type="date" {...register('startDate')} />
+            <Input type="date" {...register('startDate', { deps: ['endDate'] })} />
           </Field>
           {allDay ? (
             <Field label="Último dia" hint="Em branco, só o primeiro dia." error={errors.endDate?.message}>
-              <Input type="date" {...register('endDate')} />
+              <Input type="date" {...register('endDate', { deps: ['startDate'] })} />
             </Field>
           ) : (
             <>
               <Field label="Hora de saída" error={errors.startTime?.message} required>
-                <Input type="time" {...register('startTime')} />
+                <Input type="time" {...register('startTime', { deps: ['endTime'] })} />
               </Field>
               <Field label="Hora de volta" error={errors.endTime?.message} required>
-                <Input type="time" {...register('endTime')} />
+                <Input type="time" {...register('endTime', { deps: ['startDate'] })} />
               </Field>
             </>
           )}

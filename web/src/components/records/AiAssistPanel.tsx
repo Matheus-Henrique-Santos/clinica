@@ -127,7 +127,8 @@ export function AiAssistPanel({ clinicId, patientId, fields, onApply }: AiAssist
         </div>
       </div>
       <p className="mt-2 text-xs text-fg-subtle">
-        Envia só o texto clínico, sem nome, CPF ou contatos do paciente. As sugestões são apoio: revise antes de aplicar.
+        Envia o texto clínico ao provedor de IA. Nome, CPF e contatos do paciente são trocados por códigos quando
+        reconhecidos; evite citar parentes. As sugestões são apoio: revise antes de aplicar.
       </p>
 
       <div aria-live="polite">

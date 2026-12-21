@@ -459,6 +459,13 @@ export function AppointmentsPage() {
               }
             : undefined
         }
+        onSetValue={async (appointment, value) => {
+          await appointmentsService.update(clinicId, appointment.id, { value });
+          toast.success('Valor da sessão salvo');
+          // The window may have been closed, or show another one, while it was saving.
+          setDetails((shown) => (shown?.id === appointment.id ? { ...shown, value } : shown));
+          refresh();
+        }}
         onCancelFollowing={async (appointment) => {
           const { cancelled } = await seriesService.cancelFollowing(clinicId, appointment.seriesId!, appointment.id);
           toast.success(`${cancelled} sessões canceladas`);

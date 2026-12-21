@@ -199,3 +199,13 @@ describe('helpers', () => {
     expect(apiErrorMessage(new Error('x'), 'Falhou')).toBe('Falhou');
   });
 });
+
+describe('apiErrorMessage', () => {
+  it('shows the reason the API gives, and never the English text of an unexpected failure', () => {
+    const failure = (status: number, message: unknown) => ({ response: { status, data: { message } } });
+    expect(apiErrorMessage(failure(409, 'Horário indisponível'))).toBe('Horário indisponível');
+    expect(apiErrorMessage(failure(400, ['Nome', 'E-mail']))).toBe('Nome · E-mail');
+    expect(apiErrorMessage(failure(503, 'Serviço de agenda indisponível'))).toBe('Serviço de agenda indisponível');
+    expect(apiErrorMessage(failure(500, 'Internal server error'))).toBe('Tente novamente');
+  });
+});

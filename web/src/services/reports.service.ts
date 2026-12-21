@@ -102,7 +102,10 @@ export function downloadFile(blob: Blob, filename: string) {
 
 /** Why a download failed: the API answers JSON, which arrives as a Blob like the file would. */
 export async function downloadErrorMessage(error: unknown, fallback: string): Promise<string> {
-  const data = (error as { response?: { data?: unknown } })?.response?.data;
+  const response = (error as { response?: { status?: number; data?: unknown } })?.response;
+  // An unexpected failure only says "Internal server error".
+  if (response?.status === 500) return fallback;
+  const data = response?.data;
   let body: unknown = data;
   if (data instanceof Blob) {
     try {
