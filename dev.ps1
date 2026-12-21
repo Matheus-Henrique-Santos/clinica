@@ -48,10 +48,12 @@ if (-not (Invoke-Sondagem { docker info }).Ok) { Fail 'O Docker Desktop não est
 if (-not (Invoke-Sondagem { docker compose version }).Ok) { Fail 'Docker Compose v2 não encontrado ("docker compose").' }
 if ($Acao -in 'Up', 'Reset', 'Validate') {
   if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    Fail 'Node.js não encontrado. Instale o Node 22+ (https://nodejs.org ou winget install OpenJS.NodeJS.LTS).'
+    Fail 'Node.js não encontrado. Instale o Node 24 (https://nodejs.org ou winget install OpenJS.NodeJS.LTS).'
   }
-  $nodeMajor = [int](node -p 'process.versions.node.split(".")[0]')
-  if ($nodeMajor -lt 22) { Fail "Node $(node -v) é antigo; o projeto precisa do Node 22+." }
+  # O NestJS 12 é só ESM: o require() dele existe a partir do Node 22.12.
+  # Sem aspas duplas no argumento: o Windows PowerShell 5.1 as remove.
+  $nodeVersion = [version](node -p 'process.versions.node')
+  if ($nodeVersion -lt [version]'22.12') { Fail "Node $nodeVersion é antigo; o projeto precisa do Node 22.12 ou mais novo (winget install OpenJS.NodeJS.LTS)." }
 }
 Step 'Arquivos de ambiente'
 if (-not (Test-Path .env)) { Copy-Item .env.example .env; Write-Host '  .env criado a partir do .env.example' }

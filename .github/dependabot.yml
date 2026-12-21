@@ -27,6 +27,9 @@ updates:
     commit-message:
       prefix: chore(deps)
     groups:
+      # The NestJS packages depend on each other's major version, so they only install together.
+      nestjs:
+        patterns: ['@nestjs/*']
       npm-minor-patch:
         update-types: [minor, patch]
   - package-ecosystem: docker-compose

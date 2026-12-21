@@ -18,7 +18,7 @@ As capturas saem da clínica de demonstração (dados fictícios) e são geradas
 
 | Camada      | Tecnologias                                                                                                                                                                     |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API         | NestJS 11, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, Bull (Redis), Nodemailer, ExcelJS, PDFKit                                                                         |
+| API         | NestJS 12, TypeScript, TypeORM 0.3, PostgreSQL, Passport JWT, Bull (Redis), Nodemailer, ExcelJS, PDFKit                                                                         |
 | Web         | React 19, Vite, Tailwind CSS 4 (tokens próprios), Radix Dialog, FullCalendar 6 (plugins MIT), TanStack Query, Zustand, React Hook Form + Zod, React Router                      |
 | Qualidade   | ESLint (type-checked) + Prettier, Jest + Supertest (e2e em PostgreSQL), oxlint, Vitest + Testing Library + axe-core, Playwright (navegador contra a stack real), GitHub Actions |
 | Infra local | Docker Compose: PostgreSQL 16 + pgvector, Redis, Mailpit                                                                                                                        |
@@ -83,7 +83,7 @@ Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuth
 
 ## Rodar localmente
 
-Pré-requisitos: **Node 22+** e **Docker** (no Windows, Docker Desktop com o backend WSL2). Um comando sobe o banco, aplica as migrations, cria os dados de demonstração e inicia a API e a web:
+Pré-requisitos: **Node 22.12+** (de preferência o 24) e **Docker** (no Windows, Docker Desktop com o backend WSL2). Um comando sobe o banco, aplica as migrations, cria os dados de demonstração e inicia a API e a web:
 
 ```powershell
 # Windows (PowerShell, na pasta do projeto)
@@ -145,7 +145,7 @@ O código de saída é 0 quando tudo passou; se não, cada fluxo com problema ap
 
 ### Passo a passo (sem os scripts)
 
-Pré-requisitos: Node 22+ e Docker (ou PostgreSQL 16, Redis e um SMTP locais).
+Pré-requisitos: Node 22.12+ (24.9+ para rodar os testes da API, porque o Jest só carrega módulos ESM a partir dele) e Docker (ou PostgreSQL 16, Redis e um SMTP locais).
 
 ```bash
 # Infraestrutura: PostgreSQL 16 + pgvector, Redis e Mailpit
