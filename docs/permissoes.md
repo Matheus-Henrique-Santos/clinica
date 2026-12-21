@@ -42,6 +42,7 @@ Exemplo em uso: o calendário de feriados (`GET /clinics/:clinicId/holidays`) é
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | Buscar horários livres, ver tipos de atendimento e ausências | Todo membro da clínica                                                                              |
 | Criar ou editar tipos de atendimento                         | Dono e recepção (`@Roles`)                                                                          |
+| Baixar o recibo de uma sessão realizada                      | Dono e recepção (`@Roles`)                                                                          |
 | Registrar ou remover ausência de um profissional             | Dono, recepção e o **próprio** profissional (regra no `TimeOffService`, porque depende do registro) |
 
 ## Prontuário

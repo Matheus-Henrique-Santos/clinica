@@ -59,6 +59,12 @@ export enum NotifyDriverName {
   NotificaApi = 'notifica-api',
 }
 
+/** Who draws the receipts: this API (pdfkit) or the shared doc-forge service. */
+export enum PdfDriverName {
+  Local = 'local',
+  DocForge = 'doc-forge',
+}
+
 export class EnvironmentVariables {
   @IsEnum(Environment)
   NODE_ENV: Environment = Environment.Development;
@@ -280,6 +286,29 @@ export class EnvironmentVariables {
   @Min(10_000)
   @Max(3_600_000)
   REMINDER_SWEEP_INTERVAL_MS = 300_000;
+
+  /** `local` (default): receipts are drawn here. */
+  @IsEnum(PdfDriverName)
+  PDF_DRIVER = PdfDriverName.Local;
+
+  @IsOptional()
+  @IsUrl({
+    require_tld: false,
+    require_protocol: true,
+    protocols: ['http', 'https'],
+    disallow_auth: true,
+  })
+  DOC_FORGE_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  DOC_FORGE_KEY?: string;
+
+  /** Past it the receipt is drawn here: somebody is waiting for the download. */
+  @IsInt()
+  @Min(500)
+  @Max(30000)
+  DOC_FORGE_TIMEOUT_MS = 8000;
 }
 
 const BOOLEAN_KEYS = new Set<keyof EnvironmentVariables>([
@@ -304,6 +333,7 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
   'AGENDA_ORPHAN_SWEEP_INTERVAL_MS',
   'NOTIFICA_API_TIMEOUT_MS',
   'REMINDER_SWEEP_INTERVAL_MS',
+  'DOC_FORGE_TIMEOUT_MS',
 ]);
 
 const DECIMAL_KEYS = new Set<keyof EnvironmentVariables>([
@@ -409,6 +439,15 @@ export function validateEnvironment(
   ) {
     messages.push(
       'NOTIFICA_API_URL/NOTIFICA_API_KEY: required when NOTIFY_DRIVER=notifica-api',
+    );
+  }
+
+  if (
+    env.PDF_DRIVER === PdfDriverName.DocForge &&
+    (!env.DOC_FORGE_URL || !env.DOC_FORGE_KEY)
+  ) {
+    messages.push(
+      'DOC_FORGE_URL/DOC_FORGE_KEY: required when PDF_DRIVER=doc-forge',
     );
   }
 

@@ -293,15 +293,14 @@ function AgendaList({ data, isToday }: { data: DayDashboard; isToday: boolean })
               className={cn(
                 'flex items-center gap-4 rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-muted',
                 index === next && 'bg-primary-50/60 ring-1 ring-primary-200 dark:bg-primary-950/60 dark:ring-primary-800',
-                past && 'opacity-70',
               )}
             >
               <div className="w-24 shrink-0 tabular-nums">
-                <p className="text-sm font-semibold text-fg">{formatTime(item.startTime, data.timeZone)}</p>
+                <p className={cn('text-sm', past ? 'font-medium text-fg-muted' : 'font-semibold text-fg')}>{formatTime(item.startTime, data.timeZone)}</p>
                 <p className="text-xs text-fg-subtle">até {formatTime(item.endTime, data.timeZone)}</p>
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-fg">{item.patientName ?? 'Horário sem paciente'}</p>
+                <p className={cn('truncate text-sm', past ? 'text-fg-muted' : 'font-medium text-fg')}>{item.patientName ?? 'Horário sem paciente'}</p>
                 <p className="truncate text-xs text-fg-subtle">
                   {[showProfessional ? item.professionalName : null, item.seriesId ? 'Pacote de sessões' : null]
                     .filter(Boolean)

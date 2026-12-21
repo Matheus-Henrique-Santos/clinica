@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Banknote, CalendarClock, ClipboardList, NotebookPen, Repeat, Stethoscope, UserRound } from 'lucide-react';
+import { Banknote, CalendarClock, ClipboardList, NotebookPen, ReceiptText, Repeat, Stethoscope, UserRound } from 'lucide-react';
 import { buttonVariants } from '../ui/buttonVariants';
 import { Input } from '../ui/Input';
 import { Modal } from '../ui/Modal';
@@ -9,6 +9,7 @@ import { Badge } from '../ui/Badge';
 import { AppointmentStatus } from '../../types';
 import type { Appointment } from '../../types';
 import { apiErrorMessage, isMovable, statusLabels, statusTones } from './agendaModel';
+import { downloadErrorMessage } from '../../services/reports.service';
 import { formatClock, formatInstant } from '../../utils/datetime';
 import { moneyText } from '../../utils/forms';
 
@@ -37,6 +38,8 @@ export interface AppointmentDetailsModalProps {
   /** Package actions: this session and every later open one. */
   onCancelFollowing?: (appointment: Appointment) => Promise<void>;
   onRescheduleFollowing?: (appointment: Appointment, startTime: string) => Promise<void>;
+  /** Downloads the receipt of a finished session (owner and reception only). */
+  onDownloadReceipt?: (appointment: Appointment) => Promise<void>;
   /** Someone else's appointment, for who may only change their own. */
   readOnly?: boolean;
   /** Link to the patient's record (clinical roles only). */
@@ -57,6 +60,7 @@ export function AppointmentDetailsModal({
   onChangeStatus,
   onCancelFollowing,
   onRescheduleFollowing,
+  onDownloadReceipt,
   readOnly = false,
   recordLink,
 }: AppointmentDetailsModalProps) {
@@ -66,6 +70,22 @@ export function AppointmentDetailsModal({
   const [newTime, setNewTime] = useState('');
   const [seriesBusy, setSeriesBusy] = useState(false);
   const [seriesError, setSeriesError] = useState<string | null>(null);
+
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+
+  const downloadReceipt = async () => {
+    if (!appointment || !onDownloadReceipt) return;
+    setReceiptBusy(true);
+    setReceiptError(null);
+    try {
+      await onDownloadReceipt(appointment);
+    } catch (error) {
+      setReceiptError(await downloadErrorMessage(error, 'Não foi possível gerar o recibo. Tente novamente.'));
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
 
   const runSeries = async (action: () => Promise<void>) => {
     setSeriesBusy(true);
@@ -96,6 +116,7 @@ export function AppointmentDetailsModal({
     setConfirmCancel(false);
     setSeriesMode(null);
     setSeriesError(null);
+    setReceiptError(null);
     setNewTime('');
     onClose();
   };
@@ -152,6 +173,26 @@ export function AppointmentDetailsModal({
             <ClipboardList aria-hidden="true" />
             Prontuário e evolução
           </Link>
+        )}
+
+        {onDownloadReceipt && appointment.status === AppointmentStatus.COMPLETED && (
+          <div className="space-y-2">
+            {appointment.value && appointment.patientId ? (
+              <Button variant="outline" size="sm" loading={receiptBusy} onClick={downloadReceipt}>
+                <ReceiptText aria-hidden="true" />
+                Baixar recibo
+              </Button>
+            ) : (
+              <p className="text-sm text-fg-muted">
+                Sem recibo: a sessão não tem {appointment.patientId ? 'valor informado' : 'paciente cadastrado'}.
+              </p>
+            )}
+            {receiptError && (
+              <p role="alert" className="text-sm text-danger-700 dark:text-danger-300">
+                {receiptError}
+              </p>
+            )}
+          </div>
         )}
 
         {readOnly && isMovable(appointment.status) && (

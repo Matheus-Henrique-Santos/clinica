@@ -99,3 +99,20 @@ export function downloadFile(blob: Blob, filename: string) {
   document.body.removeChild(link);
   window.URL.revokeObjectURL(url);
 }
+
+/** Why a download failed: the API answers JSON, which arrives as a Blob like the file would. */
+export async function downloadErrorMessage(error: unknown, fallback: string): Promise<string> {
+  const data = (error as { response?: { data?: unknown } })?.response?.data;
+  let body: unknown = data;
+  if (data instanceof Blob) {
+    try {
+      body = JSON.parse(await data.text());
+    } catch {
+      body = undefined;
+    }
+  }
+  const message = (body as { message?: unknown } | undefined)?.message;
+  if (Array.isArray(message)) return message.join('. ');
+  if (typeof message === 'string' && message !== '') return message;
+  return fallback;
+}

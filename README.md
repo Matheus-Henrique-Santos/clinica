@@ -48,6 +48,7 @@ A API é organizada por módulos de domínio em `src/modules`:
 | `holidays`                   | Calendário de feriados nacionais (calculados localmente a partir da Páscoa), feriados locais e bloqueios da clínica    |
 | `notifications`              | Fila Bull com confirmação, cancelamento e lembrete 24 h antes                                                          |
 | `reports`                    | Relatórios de agenda (toda a equipe), financeiro e por profissional (só o dono) em Excel/PDF                           |
+| `receipts`                   | Recibo em PDF da sessão realizada (dono e recepção), gerado aqui ou pelo doc-forge                                     |
 | `dashboard`                  | Resumo do dia: agenda, indicadores, próximos 7 dias, faltas e evoluções pendentes                                      |
 | `ai`                         | Gateway de IA (assistente SOAP, embasamento no PubMed, conversa sobre o paciente com pgvector) e registro de uso/custo |
 
@@ -77,6 +78,7 @@ Todas as rotas de dados ficam sob `/clinics/:clinicId/...` e passam por `JwtAuth
 - **Lembrete por varredura, não por job agendado.** A cada 5 min (`REMINDER_SWEEP_INTERVAL_MS`) a API procura consultas pendentes ou confirmadas que começam em até 24 h (e em pelo menos 2 h) e enfileira um e-mail por horário. Como lê a agenda na hora, consulta cancelada não gera lembrete e consulta remarcada gera um novo. Várias instâncias não duplicam o envio.
 - **Excluir paciente não apaga prontuário.** Ele sai das listas e da busca, mas o prontuário e a trilha de acesso continuam legíveis e dá para restaurar em Pacientes → Mostrar excluídos. Com consulta marcada pela frente a exclusão é recusada (409), para o horário não ficar preso nem o paciente sem aviso.
 - **Cancelamento sempre avisa, e diz qual consulta.** Pela agenda, pela API, num pacote (um aviso só, com o número de sessões) ou pelo serviço de agenda compartilhado, o paciente recebe a data e a hora no fuso da clínica. Cancelar algo que já passou não gera aviso.
+- **Recibo da sessão em PDF.** `GET /clinics/:clinicId/appointments/:id/receipt` sai para sessão realizada, com valor e paciente (senão, 422 com o motivo), com o valor por extenso e a data no fuso da clínica; o número vem do atendimento, então emitir de novo dá o mesmo número. Com `PDF_DRIVER=local` (padrão) o PDF é gerado aqui (pdfkit). Com `doc-forge` (+ `DOC_FORGE_URL` e `DOC_FORGE_KEY`, chave com `renders:write` e `files:read`) o HTML vai para o serviço de documentos compartilhado; fora do ar, lento ou recusando, o recibo sai daqui e o motivo vai ao log. O doc-forge guarda o arquivo pelo prazo de retenção dele (`FILE_RETENTION_DAYS`): como o recibo traz nome e CPF, use um prazo curto e `https` se ele não estiver na mesma rede interna. No CI, o job de e2e gera o recibo no doc-forge real (`test/doc-forge-real.e2e-spec.ts`).
 - **Notificação não derruba a operação.** Falha ao enfileirar e-mail é registrada, e a mudança de status continua valendo.
 
 ## Rodar localmente
