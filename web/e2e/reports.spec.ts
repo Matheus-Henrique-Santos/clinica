@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { API_URL, DEMO, DEV, login, loginAsDeveloper, shot } from './support.ts';
+import { API_URL, DEMO, DEV, login, loginAsDeveloper, shot, video } from './support.ts';
 
 /** "YYYY-MM-DD" in the clinic's time zone, `days` from today. */
 const clinicDay = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
-test('the owner downloads the financial report of the last 30 days', async ({ page }) => {
+test('the owner downloads the financial report of the last 30 days', video('relatorio-financeiro'), async ({ page }) => {
   await loginAsDeveloper(page);
   await page.goto('/reports');
 
@@ -37,7 +37,7 @@ test('the owner downloads the financial report of the last 30 days', async ({ pa
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('reception has no revenue reports on screen', async ({ page }) => {
+test('reception has no revenue reports on screen', video('recepcao-sem-faturamento'), async ({ page }) => {
   await login(page, DEMO.reception);
   await page.goto('/reports');
   await expect(page.getByRole('heading', { name: 'Relatório de Agendamentos' })).toBeVisible();

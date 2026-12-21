@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { loginAsDeveloper, shot } from './support.ts';
+import { loginAsDeveloper, shot, video } from './support.ts';
 
 /**
  * Walks the app as the local development user (Matheus / 123, created by the
@@ -17,10 +17,10 @@ const PAGES = [
 ] as const;
 
 for (const viewport of [
-  { label: 'desktop', width: 1366, height: 860 },
-  { label: 'celular', width: 390, height: 844 },
+  { label: 'desktop', name: 'computador', width: 1366, height: 860 },
+  { label: 'celular', name: 'celular', width: 390, height: 844 },
 ]) {
-  test(`developer login and main screens (${viewport.label})`, async ({ page }) => {
+  test(`developer login and main screens (${viewport.label})`, video(`todas-as-telas-no-${viewport.name}`), async ({ page }) => {
     await page.setViewportSize(viewport);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));

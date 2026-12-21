@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { DEMO, finishedSessionWithoutRecord, login, shot } from './support.ts';
+import { DEMO, finishedSessionWithoutRecord, login, shot, video } from './support.ts';
 
-test('a professional writes and signs a pending evolution from the dashboard', async ({ page }) => {
+test('a professional writes and signs a pending evolution from the dashboard', video('evolucao-escrita-e-assinada'), async ({ page }) => {
   const patientName = await finishedSessionWithoutRecord();
   await login(page, DEMO.professional);
   await expect(page.getByText(/sua agenda$/)).toBeVisible();
@@ -35,7 +35,7 @@ test('a professional writes and signs a pending evolution from the dashboard', a
   await expect(item).toHaveCount(0);
 });
 
-test('reception sees the clinic agenda and issues a receipt, but not the pending records', async ({ page }) => {
+test('reception sees the clinic agenda and issues a receipt, but not the pending records', video('agenda-da-recepcao-e-recibo'), async ({ page }) => {
   await login(page, DEMO.reception);
 
   await expect(page.getByText(/toda a clínica$/)).toBeVisible();

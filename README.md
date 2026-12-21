@@ -118,11 +118,15 @@ Um comando percorre o sistema num Chromium de verdade, com os mesmos fluxos de n
 
 ```powershell
 .\dev.ps1 Validate         # Windows (PowerShell 5.1 ou 7)
+.\dev.ps1 Validate Video   # grava um vídeo por fluxo, para assistir depois
 ```
 
 ```bash
 ./dev.sh validate          # WSL ou Linux
+./dev.sh validate video
 ```
+
+O modo `video` roda os mesmos fluxos mais devagar, com uma pausa em cada tela importante, sem abrir janela nem usar o mouse, e deixa em `validacao/<data>/videos/index.html` os vídeos em ordem. Ele não tira prints nem confere acessibilidade; isso fica para a validação normal.
 
 Se a API e a web já estiverem no ar, ele usa as duas; se não, sobe tudo (como o `./dev.sh`) e encerra a API e a web no fim. Na primeira vez baixa o Chromium do Playwright (~150 MB); depois a validação leva cerca de um minuto, mais o tempo de subir. No WSL, se o Chromium reclamar de biblioteca do sistema: `cd web && sudo npx playwright install-deps chromium`, uma vez.
 

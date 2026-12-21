@@ -13,12 +13,14 @@ import { join } from 'node:path';
  * BASE_URL points the tests at a web app that is already up, so nothing is
  * started here. VALIDATE_OUT (set by e2e/validate.mjs, behind `dev.sh validate`
  * and `dev.ps1 Validate`) sends the HTML report, the JSON results and the
- * failure traces to that folder.
+ * failure traces to that folder. VALIDATE_VIDEO (`dev.sh validate video`) records one video
+ * per flow, at a pace a person can follow; the browser stays headless.
  */
 const API_URL = process.env.E2E_API_URL ?? 'http://localhost:8040';
 const WEB_URL = 'http://localhost:4173';
 const running = process.env.BASE_URL;
 const out = process.env.VALIDATE_OUT;
+const recording = process.env.VALIDATE_VIDEO === '1';
 
 export default defineConfig({
   testDir: './e2e',
@@ -29,7 +31,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI && !out ? 1 : 0,
   // The dev servers compile each screen on its first visit.
-  timeout: running ? 60_000 : 30_000,
+  timeout: recording ? 300_000 : running ? 60_000 : 30_000,
   expect: { timeout: running ? 10_000 : 5_000 },
   outputDir: out ? join(out, 'falhas') : 'test-results',
   reporter: out
@@ -49,6 +51,7 @@ export default defineConfig({
     timezoneId: 'America/Sao_Paulo',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    ...(recording ? { video: { mode: 'on' as const, size: { width: 1280, height: 720 } }, launchOptions: { slowMo: 350 } } : {}),
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: running ? undefined : [
