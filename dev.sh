@@ -6,14 +6,15 @@
 #   ./dev.sh reset      apaga o banco e sobe tudo do zero (pede confirmação; -y pula)
 #   ./dev.sh logs       acompanha os logs (api = .dev/api.log; ou postgres, redis, mailpit)
 #   ./dev.sh status     mostra os containers e se a API e a web respondem
-#   ./dev.sh validate   confere o sistema num navegador de verdade (prints e relatório em validacao/)
+#   ./dev.sh validate [video]   confere o sistema num navegador de verdade (prints e relatório em
+#                       validacao/); com video, grava um vídeo por fluxo para assistir depois
 set -euo pipefail
 cd "$(dirname "$0")"
 
 fail() { printf '\n\033[31m✗ %s\033[0m\n' "$1" >&2; exit 1; }
 step() { printf '\n\033[36m▸ %s\033[0m\n' "$1"; }
 
-usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
 
 ACTION="${1:-up}"
 [ $# -gt 0 ] && shift
@@ -22,6 +23,14 @@ case "$ACTION" in
   -h | --help | help) usage; exit 0 ;;
   *) usage >&2; fail "Comando desconhecido: '$ACTION'." ;;
 esac
+VALIDATE_OPTIONS=()
+if [ "$ACTION" = validate ]; then
+  case "$*" in
+    "") ;;
+    video) VALIDATE_OPTIONS+=(--video) ;;
+    *) fail "Use: ./dev.sh validate [video]" ;;
+  esac
+fi
 
 step "Conferindo pré-requisitos"
 command -v docker >/dev/null || fail "Docker não encontrado. No WSL, instale o Docker Desktop no Windows e ative a integração com esta distro (Settings → Resources → WSL integration)."
@@ -82,7 +91,9 @@ kill_tree() {
 
 # Validação de 1 comando: a suíte de navegador do CI contra a API e a web locais.
 # web/e2e/validate.mjs baixa o Chromium na 1ª vez e grava validacao/<data>/.
-run_validation() { node web/e2e/validate.mjs --base-url "$WEB_URL" --api-url "$API_URL"; }
+run_validation() {
+  node web/e2e/validate.mjs --base-url "$WEB_URL" --api-url "$API_URL" ${VALIDATE_OPTIONS[@]+"${VALIDATE_OPTIONS[@]}"}
+}
 
 case "$ACTION" in
   down)

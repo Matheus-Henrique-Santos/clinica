@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, login, shot } from './support.ts';
+import { DEMO, login, shot, video } from './support.ts';
 
-test('the owner registers a patient and finds them by name', async ({ page }) => {
+test('the owner registers a patient and finds them by name', video('cadastro-e-busca-de-paciente'), async ({ page }) => {
   const surname = `Teste${Date.now()}`;
   await login(page, DEMO.owner);
 

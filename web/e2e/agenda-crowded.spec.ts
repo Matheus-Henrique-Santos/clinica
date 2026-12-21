@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, login, shot, upcomingAppointment } from './support.ts';
+import { DEMO, login, shot, upcomingAppointment, video } from './support.ts';
 
 interface Listed {
   id: string;
@@ -7,7 +7,7 @@ interface Listed {
 }
 
 // Five appointments at the same hour: three cards and a "+2" for the rest.
-test('the "+N" of a crowded hour does not cover the appointments', async ({ page }) => {
+test('the "+N" of a crowded hour does not cover the appointments', video('horario-lotado-na-agenda'), async ({ page }) => {
   const { patientName, day, cancel } = await upcomingAppointment();
   // The answer of the API with the booking repeated, instead of hiring five professionals.
   await page.route(/\/clinics\/[^/]+\/appointments\?/, async (route) => {
