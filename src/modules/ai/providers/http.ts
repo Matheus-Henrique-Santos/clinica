@@ -46,7 +46,18 @@ export async function postJson<T>(
         signal: controller.signal,
       });
       if (response.ok) {
-        return (await response.json()) as T;
+        try {
+          return (await response.json()) as T;
+        } catch {
+          if (controller.signal.aborted) throw new Error('aborted');
+          // A 200 that is not JSON: resending would be billed again for
+          // the same broken answer.
+          throw new AiProviderError(
+            'Provedor de IA devolveu uma resposta inválida',
+            false,
+            response.status,
+          );
+        }
       }
       const retryable = RETRYABLE_STATUS.has(response.status);
       const header = Number(response.headers?.get?.('retry-after'));

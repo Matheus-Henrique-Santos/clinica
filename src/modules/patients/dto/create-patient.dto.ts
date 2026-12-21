@@ -1,4 +1,10 @@
-import { IsString, IsEmail, IsOptional, IsDateString } from 'class-validator';
+import {
+  IsBoolean,
+  IsString,
+  IsEmail,
+  IsOptional,
+  IsDateString,
+} from 'class-validator';
 
 export class CreatePatientDto {
   @IsString()
@@ -63,4 +69,9 @@ export class CreatePatientDto {
   @IsOptional()
   @IsString()
   emergencyPhone?: string;
+
+  /** The patient refuses the AI assistant on their record. */
+  @IsOptional()
+  @IsBoolean()
+  aiOptOut?: boolean;
 }

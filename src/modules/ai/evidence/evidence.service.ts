@@ -16,6 +16,7 @@ import {
   EVIDENCE_SUMMARY_PROMPT,
   SOAP_KEYS,
 } from '../domain/record-prompts';
+import { providerFailure } from '../domain/provider-errors';
 import { Redactor } from '../domain/redaction';
 import { EvidenceDto } from '../dto/evidence.dto';
 import { AiProviderError } from '../providers/ai-provider';
@@ -72,7 +73,7 @@ export class EvidenceService {
     }
     const patient = await this.references.patient(clinicId, dto.patientId);
     const redactor = new Redactor(patient);
-    const context = { clinicId, userId: user.id };
+    const context = { clinicId, userId: user.id, patient };
 
     const question = dto.question?.trim();
     const note = SOAP_KEYS.map((k) => dto.fields?.[k]?.trim())
@@ -89,11 +90,11 @@ export class EvidenceService {
     try {
       articles = await this.literature.search(query, MAX_ARTICLES);
     } catch (error) {
-      throw new ServiceUnavailableException(
-        error instanceof AiProviderError
-          ? `${error.message}. Tente de novo em instantes.`
-          : 'Não foi possível consultar o PubMed',
-      );
+      throw error instanceof AiProviderError
+        ? providerFailure(error)
+        : new ServiceUnavailableException(
+            'Não foi possível consultar o PubMed',
+          );
     }
     if (articles.length === 0) {
       return {

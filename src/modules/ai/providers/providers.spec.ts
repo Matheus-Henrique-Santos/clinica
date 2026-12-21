@@ -1,3 +1,4 @@
+import { providerFailure } from '../domain/provider-errors';
 import { AiProviderError } from './ai-provider';
 import { AnthropicProvider } from './anthropic.provider';
 import { FakeAiProvider, tidy } from './fake.provider';
@@ -52,6 +53,27 @@ describe('postJson', () => {
 
     await expect(call).rejects.toThrow('Provedor de IA respondeu 401');
     await expect(call).rejects.not.toThrow(/segredo/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not resend (or bill twice) a 200 whose body is not JSON', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new SyntaxError('Unexpected token <')),
+    });
+    const call = postJson(
+      'http://x',
+      {},
+      {},
+      { timeoutMs: 1000, maxRetries: 3, fetchImpl, sleep: noSleep },
+    );
+
+    await expect(call).rejects.toMatchObject({
+      message: 'Provedor de IA devolveu uma resposta inválida',
+      retryable: false,
+      status: 200,
+    });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
@@ -212,5 +234,36 @@ describe('providers', () => {
       fields: { plan: 'Manter exercícios.' },
     });
     expect(tidy('ok!')).toBe('Ok!');
+  });
+});
+
+describe('providerFailure', () => {
+  it('only asks to try again when trying again can work', () => {
+    const temporary = providerFailure(
+      new AiProviderError('Provedor de IA respondeu 503', true, 503),
+    );
+    expect(temporary.getStatus()).toBe(503);
+    expect(temporary.message).toMatch(/Tente de novo/);
+
+    const badKey = providerFailure(
+      new AiProviderError('Provedor de IA respondeu 401', false, 401),
+    );
+    expect(badKey.getStatus()).toBe(502);
+    expect(badKey.message).toMatch(/confira a chave/);
+    expect(badKey.message).not.toMatch(/Tente de novo/);
+
+    const broken = providerFailure(
+      new AiProviderError(
+        'Provedor de IA devolveu uma resposta inválida',
+        false,
+        200,
+      ),
+    );
+    expect(broken.getStatus()).toBe(502);
+
+    expect(
+      providerFailure(new TypeError('x.data is undefined')).getStatus(),
+    ).toBe(502);
+    expect(providerFailure(new TypeError('x')).message).not.toMatch(/data/);
   });
 });

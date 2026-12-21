@@ -24,6 +24,7 @@ const patientSchema = z.object({
   healthInsurance: z.string().optional(),
   emergencyContact: z.string().optional(),
   diagnosis: z.string().optional(),
+  aiOptOut: z.boolean(),
 });
 
 type PatientFormData = z.infer<typeof patientSchema>;
@@ -64,6 +65,7 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
               healthInsurance: patient.healthInsurance || '',
               emergencyContact: patient.emergencyContact || '',
               diagnosis: patient.diagnosis || '',
+              aiOptOut: patient.aiOptOut ?? false,
             }
           : {
               firstName: '',
@@ -75,6 +77,7 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
               healthInsurance: '',
               emergencyContact: '',
               diagnosis: '',
+              aiOptOut: false,
             }
       );
     }
@@ -85,7 +88,9 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
     // The API validates "" as a (malformed) email or date. New patients
     // simply omit blank fields; on edit a blank field is sent as null so
     // that clearing a wrong phone or email actually removes it.
-    const data = withoutBlanks(form);
+    const { aiOptOut, ...fields } = form;
+    // A new patient only carries the refusal when there is one.
+    const data = { ...withoutBlanks(fields), ...(aiOptOut && { aiOptOut }) };
     try {
       if (isEditing && patient) {
         await patientsService.update(clinicId, patient.id, blanksAsNull(form));
@@ -155,6 +160,16 @@ export function PatientFormModal({ open, onClose, clinicId, patient, onSuccess }
         <Field label="Diagnóstico / Observações Clínicas">
           <Textarea id="diagnosis" rows={3} placeholder="Pode preencher depois, a qualquer momento" {...register('diagnosis')} />
         </Field>
+
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <input id="aiOptOut" type="checkbox" className="mt-0.5 size-4 accent-primary-700" {...register('aiOptOut')} />
+          <span>
+            <span className="font-medium text-fg">Não usar o assistente de IA neste prontuário</span>
+            <span className="block text-xs text-fg-subtle">
+              Marque se o paciente pediu. Nada do prontuário dele vai ao provedor de IA.
+            </span>
+          </span>
+        </label>
 
         <div className="flex justify-end gap-3 pt-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>

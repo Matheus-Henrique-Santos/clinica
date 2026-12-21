@@ -23,12 +23,22 @@ export interface RedactionSubject {
 /** Name particles never matched on their own. */
 const PARTICLES = new Set(['da', 'das', 'de', 'do', 'dos', 'e']);
 
-/** Lower-case, accent-free, same length as the input (one char per char). */
+/**
+ * Lower-case, accent-free and with the same length as the input in UTF-16
+ * code units, so a match index in the folded text is the same index in the
+ * original. Emoji and other astral characters (two code units) are copied
+ * as they are; a lower-case form longer than one unit ("İ") keeps only its
+ * first unit.
+ */
 function fold(text: string): string {
   let out = '';
   for (const ch of text) {
-    const base = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
-    out += (base[0] ?? ch).toLowerCase();
+    if (ch.length !== 1) {
+      out += ch;
+      continue;
+    }
+    const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    out += (base[0] ?? ch).toLowerCase()[0] ?? ch;
   }
   return out;
 }
@@ -65,12 +75,13 @@ const GENERIC_RULES: Rule[] = [
   },
   // Cartão Nacional de Saúde: 15 digits, usually grouped 3-4-4-4.
   { label: 'CNS', pattern: /(?<!\d)[1-9]\d{2}\s?\d{4}\s?\d{4}\s?\d{4}(?!\d)/g },
-  // Phones need phone shape: +55, (DD), or a mobile 9XXXX-XXXX. Plain
-  // ranges such as 2023-2024 or 1200-1500 g are left alone.
+  // Phones need phone shape: +55, (DD), a mobile 9XXXX-XXXX or a landline
+  // "DD 3XXX-XXXX" (area code, space and hyphen). Plain ranges such as
+  // 2023-2024 or 1200-1500 g are left alone.
   {
     label: 'TELEFONE',
     pattern:
-      /(?:\+55\s?)?(?:\(\d{2}\)\s?|\b\d{2}\s)?(?<!\d)9\d{4}-?\d{4}(?!\d)|\(\d{2}\)\s?\d{4}-?\d{4}(?!\d)|\+55\s?\d{2}\s?\d{4,5}-?\d{4}(?!\d)/g,
+      /(?:\+55\s?)?(?:\(\d{2}\)\s?|\b\d{2}\s)?(?<!\d)9\d{4}-?\d{4}(?!\d)|\(\d{2}\)\s?\d{4}-?\d{4}(?!\d)|\+55\s?\d{2}\s?\d{4,5}-?\d{4}(?!\d)|(?<!\d)\d{2}\s[2-5]\d{3}-\d{4}(?!\d)/g,
   },
 ];
 
@@ -150,9 +161,13 @@ function nameRules(subject: RedactionSubject): Rule[] {
   }
   return people.flatMap(([label, fullName]) => {
     const parts = fold(fullName).split(/\s+/).filter(Boolean);
-    if (parts.length === 0 || parts[0].length < 3) return [];
+    if (parts.length === 0) return [];
+    // A first name of one or two letters ("Lu", "Ed") is only matched
+    // together with what follows it, never on its own.
+    const shortFirst = parts[0].length < 3;
+    if (shortFirst && parts.length === 1) return [];
     const variants = new Set<string>();
-    for (let k = parts.length; k >= 1; k--) {
+    for (let k = parts.length; k >= (shortFirst ? 2 : 1); k--) {
       if (k > 1 && PARTICLES.has(parts[k - 1])) continue;
       variants.add(parts.slice(0, k).join(' '));
     }
@@ -195,7 +210,10 @@ function exactRules(subject: RedactionSubject): Rule[] {
   if (birth.length) {
     rules.push({
       label: 'NASCIMENTO',
-      pattern: new RegExp(birth.map(escape).join('|'), 'g'),
+      pattern: new RegExp(
+        `(?<!\\d)(?:${birth.map(escape).join('|')})(?!\\d)`,
+        'g',
+      ),
     });
   }
   return rules;
@@ -209,5 +227,16 @@ function birthDates(value: string | Date | null | undefined): string[] {
       : value.slice(0, 10);
   const [y, m, d] = iso.split('-');
   if (!y || !m || !d) return [];
-  return [iso, `${d}/${m}/${y}`];
+  // 05/03/1980, 5/3/1980, 05/03/80, 5/3/80, 05.03.1980 and 05-03-1980.
+  const days = [...new Set([d, String(Number(d))])];
+  const months = [...new Set([m, String(Number(m))])];
+  const dates = new Set<string>([iso]);
+  for (const day of days)
+    for (const month of months)
+      for (const year of [y, y.slice(2)])
+        for (const sep of ['/', '.', '-']) {
+          dates.add(`${day}${sep}${month}${sep}${year}`);
+        }
+  // Longest first, so 05/03/1980 is not cut short at 05/03/19.
+  return [...dates].sort((a, b) => b.length - a.length);
 }

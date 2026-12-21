@@ -84,7 +84,13 @@ export class ClinicsService {
 
     // Only what came: a whole entity would reopen a clinic closed meanwhile.
     // Read again: `save` answers null in the columns it was not given.
-    await this.clinicsRepository.save({ ...dto, id: clinic.id });
+    const consent =
+      dto.aiEnabled === undefined || dto.aiEnabled === clinic.aiEnabled
+        ? {}
+        : dto.aiEnabled
+          ? { aiEnabledAt: new Date(), aiEnabledBy: user.id }
+          : { aiEnabledAt: null, aiEnabledBy: null };
+    await this.clinicsRepository.save({ ...dto, ...consent, id: clinic.id });
     return this.findById(id, user);
   }
 

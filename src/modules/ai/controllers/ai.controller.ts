@@ -66,10 +66,13 @@ export class AiController {
     return this.gateway.usage(clinicId, query.days ?? 30);
   }
 
-  /** Lets the web hide the assistant when no provider is configured. */
+  /**
+   * Lets the web hide the assistant: `enabled` only when this installation
+   * has a provider (`installed`) and the owner turned it on (`clinicConsent`).
+   */
   @Get('status')
-  status() {
-    return { enabled: this.gateway.enabled };
+  status(@Param('clinicId') clinicId: string) {
+    return this.gateway.status(clinicId);
   }
 }
 
