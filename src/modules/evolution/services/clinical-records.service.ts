@@ -199,7 +199,7 @@ export class ClinicalRecordsService {
       const record = await this.load(manager, type, clinicId, id, true);
       this.assertDraftOfAuthor(type, record, author);
 
-      Object.assign(record, pick(dto as RecordContent, RECORDS[type].fields));
+      Object.assign(record, pick(dto, RECORDS[type].fields));
       if (type === RecordType.ASSESSMENT) {
         const { kind, assessmentDate } = dto as UpdateAssessmentDto;
         Object.assign(record, {

@@ -28,9 +28,10 @@ command -v docker >/dev/null || fail "Docker não encontrado. No WSL, instale o 
 docker info >/dev/null 2>&1 || fail "O Docker não está rodando. Abra o Docker Desktop (ou 'sudo service docker start') e tente de novo."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 não encontrado ('docker compose')."
 if [ "$ACTION" = up ] || [ "$ACTION" = reset ] || [ "$ACTION" = validate ]; then
-  command -v node >/dev/null || fail "Node.js não encontrado. Instale o Node 22+ (ex.: nvm install 22)."
-  node_major=$(node -p 'process.versions.node.split(".")[0]')
-  [ "$node_major" -ge 22 ] || fail "Node $(node -v) é antigo; o projeto precisa do Node 22+."
+  command -v node >/dev/null || fail "Node.js não encontrado. Instale o Node 24 (ex.: nvm install 24)."
+  # O NestJS 12 é só ESM: o require() dele existe a partir do Node 22.12.
+  node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)' ||
+    fail "Node $(node -v) é antigo; o projeto precisa do Node 22.12 ou mais novo (ex.: nvm install 24)."
 fi
 case "$PWD" in
   /mnt/[a-z]/*)
