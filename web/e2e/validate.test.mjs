@@ -1,17 +1,21 @@
 // Testes do validate.mjs (node --test web/e2e/validate.test.mjs; sem dependências).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseArgs, stamp, summarize, summaryLine } from './validate.mjs';
+import { listVideos, parseArgs, slug, stamp, summarize, summaryLine, videoPage } from './validate.mjs';
 
-test('parseArgs: padrão, --base-url, --api-url e --out', () => {
+test('parseArgs: padrão, --video, --only, --base-url, --api-url e --out', () => {
   assert.deepEqual(parseArgs([]), {
     baseUrl: 'http://localhost:8041',
     apiUrl: 'http://localhost:8040',
+    video: false,
+    only: null,
     out: null,
   });
-  assert.deepEqual(parseArgs(['--base-url', 'http://localhost:9123', '--api-url', 'http://localhost:9124', '--out', 'x']), {
+  assert.deepEqual(parseArgs(['--base-url', 'http://localhost:9123', '--api-url', 'http://localhost:9124', '--video', '--only', 'login', '--out', 'x']), {
     baseUrl: 'http://localhost:9123',
     apiUrl: 'http://localhost:9124',
+    video: true,
+    only: 'login',
     out: 'x',
   });
   assert.throws(() => parseArgs(['--bogus']), /desconhecido/);
@@ -90,4 +94,50 @@ test('summarize: teste interrompido por timeout conta como falha com o caminho d
 
 test('summarize: relatório vazio não quebra', () => {
   assert.deepEqual(summarize({}), { total: 0, passed: 0, failed: 0, notRun: 0, skipped: 0, failures: [] });
+});
+
+test('listVideos: nomes em ordem, com a outra pessoa do mesmo fluxo ao lado', () => {
+  const video = (name, path) => ({ name, path, contentType: 'video/webm' });
+  const report = {
+    suites: [
+      {
+        title: 'main-flows.spec.ts',
+        specs: [
+          {
+            title: 'the login page refuses a wrong password',
+            tests: [{ status: 'expected', annotations: [{ type: 'video', description: 'login-recusado' }], results: [{ attachments: [video('video', '/f/1.webm')] }] }],
+          },
+          // Pulado: sem vídeo e sem número.
+          { title: 'pulado', tests: [{ status: 'skipped', annotations: [{ type: 'skip' }], results: [] }] },
+          {
+            title: 'the owner gives a reception login',
+            tests: [
+              {
+                status: 'unexpected',
+                annotations: [{ type: 'video', description: 'acesso-da-recepcao' }],
+                results: [{ attachments: [video('video-recepcao', '/f/2c.webm'), { name: 'screenshot', path: '/f/2.png', contentType: 'image/png' }, video('video', '/f/2.webm')] }],
+              },
+            ],
+          },
+        ],
+        suites: [{ title: 'telas', specs: [{ title: 'Telas no celular: visão geral', tests: [{ status: 'expected', results: [{ attachments: [video('video', '/f/3.webm')] }] }] }] }],
+      },
+    ],
+  };
+  const videos = listVideos(report);
+  assert.deepEqual(videos, [
+    { from: '/f/1.webm', file: '01-login-recusado.webm', ok: true },
+    { from: '/f/2.webm', file: '02-acesso-da-recepcao.webm', ok: false },
+    { from: '/f/2c.webm', file: '02-acesso-da-recepcao-recepcao.webm', ok: false },
+    { from: '/f/3.webm', file: '03-telas-no-celular-visao-geral.webm', ok: true },
+  ]);
+  const page = videoPage(videos);
+  for (const { file } of videos) assert.ok(page.includes(`src="${file}"`) && page.includes(`href="${file}"`));
+  assert.match(page, /<h2>01\. login recusado<\/h2>/);
+  assert.match(page, /02\. acesso da recepcao \(falhou\)/);
+  assert.deepEqual(listVideos({}), []);
+});
+
+test('slug: sem acento, símbolo ou hífen nas pontas', () => {
+  assert.equal(slug('Orçamento → aprovação!'), 'orcamento-aprovacao');
 });

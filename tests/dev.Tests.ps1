@@ -39,4 +39,9 @@ Describe 'Get-ValidateArguments' {
         $argumentos = Get-ValidateArguments 'http://localhost:9001' 'http://localhost:9000'
         $argumentos | Should -Be @('web/e2e/validate.mjs', '--base-url', 'http://localhost:9001', '--api-url', 'http://localhost:9000')
     }
+
+    It 'grava vídeo só quando pedido' {
+        (Get-ValidateArguments 'http://w' 'http://a' $true) -join ' ' | Should -Be 'web/e2e/validate.mjs --base-url http://w --api-url http://a --video'
+        (Get-ValidateArguments 'http://w' 'http://a') -join ' ' | Should -Be 'web/e2e/validate.mjs --base-url http://w --api-url http://a'
+    }
 }

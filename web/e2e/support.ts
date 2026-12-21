@@ -1,5 +1,25 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Browser, type Page, type TestInfo } from '@playwright/test';
+
+/** Set by `dev.sh validate video` (see playwright.config.ts). */
+export const RECORDING = process.env.VALIDATE_VIDEO === '1';
+
+/** Name of the flow's video, in Portuguese (validate.mjs: videos/01-login-recusado.webm). */
+export function video(name: string) {
+  return { annotation: { type: 'video', description: name } };
+}
+
+/** Someone else in another browser. Their video, when recording, joins the one of the flow. */
+export async function openAnother(browser: Browser, info: TestInfo, who: string) {
+  const context = await browser.newContext(RECORDING ? { recordVideo: { dir: info.outputPath(who) } } : {});
+  const page = await context.newPage();
+  const close = async () => {
+    const recorded = page.video();
+    await context.close();
+    if (recorded) await info.attach(`video-${who}`, { path: await recorded.path(), contentType: 'video/webm' });
+  };
+  return { page, close };
+}
 
 /** Accounts created by the demo seed (src/database/seeds/demo.seed.ts). */
 export const DEMO = {
@@ -40,6 +60,8 @@ export async function loginAsDeveloper(page: Page) {
  * tests already run axe on the components, but contrast and scrolling need the real page.
  */
 export async function shot(page: Page, name: string) {
+  // A full-page capture and the audit would make the video jump: the screen only holds still.
+  if (RECORDING) return page.waitForTimeout(1_500);
   await page.screenshot({ path: `${process.env.SHOTS_DIR ?? 'test-results/tour'}/${name}.png`, fullPage: true });
   await expectAccessible(page, name);
 }
