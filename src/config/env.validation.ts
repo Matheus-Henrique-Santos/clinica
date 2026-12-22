@@ -185,10 +185,37 @@ export class EnvironmentVariables {
   @Max(5)
   AI_MAX_RETRIES = 2;
 
+  /**
+   * Ceiling for one call to the provider with all its retries and waits
+   * (a chat question makes one call for the answer and one or more for
+   * the vectors).
+   */
+  @IsInt()
+  @Min(1000)
+  @Max(300000)
+  AI_TOTAL_TIMEOUT_MS = 45000;
+
+  /**
+   * Characters of the record that go with one chat question; the most
+   * relevant excerpts come first and the rest is left out (with a notice).
+   */
+  @IsInt()
+  @Min(4000)
+  @Max(400000)
+  AI_CHAT_CONTEXT_CHARS = 24000;
+
   /** Requests per clinic per day (cost guard). */
   @IsInt()
   @Min(1)
   AI_DAILY_REQUESTS_PER_CLINIC = 200;
+
+  /**
+   * Estimated spend per clinic per day in USD, embeddings included
+   * (0 = no cap). Needs the AI_PRICE_* values to mean anything.
+   */
+  @IsNumber()
+  @Min(0)
+  AI_DAILY_COST_USD_PER_CLINIC = 0;
 
   /** USD per million tokens, for the usage report (0 = unknown). */
   @IsNumber()
@@ -198,6 +225,11 @@ export class EnvironmentVariables {
   @IsNumber()
   @Min(0)
   AI_PRICE_OUTPUT_PER_MTOK = 0;
+
+  /** USD per million tokens sent to a remote embeddings model. */
+  @IsNumber()
+  @Min(0)
+  EMBEDDINGS_PRICE_PER_MTOK = 0;
 
   /** Unset: `fake` in tests, `pubmed` elsewhere. */
   @IsOptional()
@@ -328,6 +360,8 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
   'AI_TIMEOUT_MS',
   'AI_MAX_RETRIES',
   'AI_DAILY_REQUESTS_PER_CLINIC',
+  'AI_TOTAL_TIMEOUT_MS',
+  'AI_CHAT_CONTEXT_CHARS',
   'AGENDA_API_TIMEOUT_MS',
   'AGENDA_SWEEP_INTERVAL_MS',
   'AGENDA_ORPHAN_SWEEP_INTERVAL_MS',
@@ -339,6 +373,8 @@ const INTEGER_KEYS = new Set<keyof EnvironmentVariables>([
 const DECIMAL_KEYS = new Set<keyof EnvironmentVariables>([
   'AI_PRICE_INPUT_PER_MTOK',
   'AI_PRICE_OUTPUT_PER_MTOK',
+  'AI_DAILY_COST_USD_PER_CLINIC',
+  'EMBEDDINGS_PRICE_PER_MTOK',
 ]);
 
 /**
@@ -404,6 +440,22 @@ export function validateEnvironment(
     messages.push(
       'EMBEDDINGS_API_KEY/EMBEDDINGS_MODEL: required when EMBEDDINGS_PROVIDER=openai',
     );
+  }
+  if (env.AI_DAILY_COST_USD_PER_CLINIC > 0) {
+    if (
+      !env.AI_PRICE_INPUT_PER_MTOK &&
+      !env.AI_PRICE_OUTPUT_PER_MTOK &&
+      !env.EMBEDDINGS_PRICE_PER_MTOK
+    ) {
+      messages.push(
+        'AI_DAILY_COST_USD_PER_CLINIC: needs AI_PRICE_*_PER_MTOK or EMBEDDINGS_PRICE_PER_MTOK, otherwise every call costs 0',
+      );
+    }
+    if (env.AI_DAILY_COST_USD_PER_CLINIC < 0.000001) {
+      messages.push(
+        'AI_DAILY_COST_USD_PER_CLINIC: below US$ 0.000001 (use 0 for no cap)',
+      );
+    }
   }
   if (remoteAi && !env.AI_MODEL) {
     messages.push(`AI_MODEL: required when AI_PROVIDER=${env.AI_PROVIDER}`);

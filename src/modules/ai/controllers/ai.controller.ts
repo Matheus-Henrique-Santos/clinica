@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { UserRole } from '../../auth/entities/user.entity';
 import { CurrentUser } from '../../../shared/decorators/current-user.decorator';
@@ -24,10 +25,12 @@ import { ChatQuestionDto } from '../dto/chat.dto';
 import { ParseUUIDPipe } from '@nestjs/common';
 import { AiGatewayService } from '../services/ai-gateway.service';
 import { RecordAssistantService } from '../services/record-assistant.service';
+import { RetryAfterInterceptor } from './retry-after.interceptor';
 
 @ApiTags('Assistente de IA')
 @Controller('clinics/:clinicId/ai')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
+@UseInterceptors(RetryAfterInterceptor)
 export class AiController {
   constructor(
     private readonly assistant: RecordAssistantService,
@@ -81,6 +84,7 @@ export class AiController {
 @Controller('clinics/:clinicId/patients/:patientId/chat')
 @UseGuards(JwtAuthGuard, ClinicMembershipGuard, RolesGuard)
 @Roles(UserRole.PROFESSIONAL, UserRole.CLINIC_OWNER)
+@UseInterceptors(RetryAfterInterceptor)
 export class PatientChatController {
   constructor(private readonly chat: PatientChatService) {}
 

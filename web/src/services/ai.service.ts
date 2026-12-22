@@ -71,7 +71,8 @@ export const patientChatService = {
   },
 
   async ask(clinicId: string, patientId: string, question: string) {
-    const response = await api.post<{ notice: string; asked: ChatMessage; replied: ChatMessage }>(
+    // contextNotice: part of a long record was left out of this answer.
+    const response = await api.post<{ notice: string; asked: ChatMessage; replied: ChatMessage; contextNotice?: string | null }>(
       `/clinics/${clinicId}/patients/${patientId}/chat`,
       { question },
     );

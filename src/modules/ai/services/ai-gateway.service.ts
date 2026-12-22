@@ -6,7 +6,7 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { DataSource, MoreThanOrEqual } from 'typeorm';
+import { DataSource, MoreThanOrEqual, Not } from 'typeorm';
 import { appConfig } from '../../../config';
 import {
   AI_PROVIDER,
@@ -26,6 +26,12 @@ export interface AiCallContext {
   /** The patient whose record goes in the request, when there is one. */
   patient?: { aiOptOut: boolean };
 }
+
+/**
+ * Rows of ai_usage for the vectors of the patient chat: they count in the
+ * spend cap but not in the request cap (one question makes one or two).
+ */
+export const EMBEDDINGS_FEATURE = 'chat.embeddings';
 
 /** Cost in micro-dollars from token counts and per-million prices. */
 export function costMicros(
@@ -95,10 +101,14 @@ export class AiGatewayService {
       );
     }
     const { ai } = appConfig();
-    // Soft cap (rolling 24 h): concurrent requests may pass it by a few.
+    // Soft caps (rolling 24 h): concurrent requests may pass them by a few.
     const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const used = await this.dataSource.manager.count(AiUsage, {
-      where: { clinicId, createdAt: MoreThanOrEqual(since) },
+      where: {
+        clinicId,
+        createdAt: MoreThanOrEqual(since),
+        feature: Not(EMBEDDINGS_FEATURE),
+      },
     });
     if (used >= ai.dailyRequestsPerClinic) {
       throw new HttpException(
@@ -106,6 +116,50 @@ export class AiGatewayService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+    if (ai.dailyCostMicrosPerClinic > 0) {
+      const spent = await this.dataSource.manager
+        .createQueryBuilder(AiUsage, 'u')
+        .select('COALESCE(SUM(u.costMicros), 0)::bigint', 'total')
+        .where('u.clinicId = :clinicId', { clinicId })
+        .andWhere('u.createdAt >= :since', { since })
+        .getRawOne<{ total: string }>();
+      if (Number(spent?.total ?? 0) >= ai.dailyCostMicrosPerClinic) {
+        throw new HttpException(
+          'Limite diário de gasto com a IA atingido para esta clínica',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+  }
+
+  /**
+   * Usage of a remote embeddings model (the local one costs nothing and is
+   * not logged). Like every row here, it holds no text.
+   */
+  async recordEmbeddings(
+    context: Omit<AiCallContext, 'feature' | 'patient'>,
+    outcome: {
+      model: string;
+      inputTokens: number;
+      latencyMs: number;
+      error?: string;
+    },
+  ): Promise<void> {
+    await this.dataSource.manager.insert(AiUsage, {
+      clinicId: context.clinicId,
+      userId: context.userId,
+      feature: EMBEDDINGS_FEATURE,
+      provider: 'embeddings',
+      model: outcome.model.slice(0, 80),
+      inputTokens: outcome.inputTokens,
+      outputTokens: 0,
+      costMicros: String(
+        Math.round(outcome.inputTokens * appConfig().embeddings.pricePerMTok),
+      ),
+      latencyMs: outcome.latencyMs,
+      success: !outcome.error,
+      error: outcome.error?.slice(0, 120) ?? null,
+    });
   }
 
   async complete(

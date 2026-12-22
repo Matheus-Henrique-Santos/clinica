@@ -23,6 +23,7 @@ import {
 } from '../entities/patient-record-chunk.entity';
 import { EMBEDDER, EMBEDDING_DIMENSIONS } from './embeddings';
 import { AiProviderError } from '../providers/ai-provider';
+import { AiGatewayService } from '../services/ai-gateway.service';
 
 const EMBED_BATCH = 64;
 
@@ -35,6 +36,12 @@ const EXCERPT_COLUMNS = [
   'content',
 ] as const;
 import type { Embedder } from './embeddings';
+
+/** Who pays for the vectors of a remote model (logged in ai_usage). */
+export interface EmbeddingUsage {
+  clinicId: string;
+  userId: string;
+}
 
 export interface SourceDocument {
   sourceType: ChunkSource;
@@ -63,25 +70,40 @@ const STATUS_PT: Partial<Record<AppointmentStatus, string>> = {
  */
 @Injectable()
 export class RecordIndexService {
-  constructor(@Inject(EMBEDDER) private readonly embedder: Embedder) {}
+  constructor(
+    @Inject(EMBEDDER) private readonly embedder: Embedder,
+    private readonly gateway: AiGatewayService,
+  ) {}
 
   get local(): boolean {
     return this.embedder.name.startsWith('local');
   }
 
-  async embedQuery(text: string, redactor: Redactor): Promise<number[]> {
-    const [vector] = await this.embedAll([
-      this.local ? text : redactor.redact(text),
-    ]);
+  async embedQuery(
+    text: string,
+    redactor: Redactor,
+    usage: EmbeddingUsage,
+  ): Promise<number[]> {
+    const [vector] = await this.embedAll(
+      [this.local ? text : redactor.redact(text)],
+      usage,
+    );
     return vector;
   }
 
-  /** Batches of 64 and a dimension check (a server may ignore `dimensions`). */
-  private async embedAll(texts: string[]): Promise<number[][]> {
+  /**
+   * Batches of 64 and a dimension check (a server may ignore `dimensions`).
+   * Every call to a remote model is logged in ai_usage, failed or not, so
+   * its tokens count in the clinic's spend cap.
+   */
+  private async embedAll(
+    texts: string[],
+    usage: EmbeddingUsage,
+  ): Promise<number[][]> {
     const vectors: number[][] = [];
     for (let i = 0; i < texts.length; i += EMBED_BATCH) {
       const slice = texts.slice(i, i + EMBED_BATCH);
-      const batch = await this.embedder.embed(slice);
+      const batch = await this.embedBatch(slice, usage);
       if (
         !Array.isArray(batch) ||
         batch.length !== slice.length ||
@@ -102,6 +124,51 @@ export class RecordIndexService {
   }
 
   /**
+   * One call to the model. A remote one is logged in ai_usage whatever the
+   * outcome; a server that reports no usage is charged by an estimate
+   * (about 4 characters per token), so the spend cap still sees it.
+   */
+  private async embedBatch(
+    slice: string[],
+    usage: EmbeddingUsage,
+  ): Promise<number[][]> {
+    if (this.local) return (await this.embedder.embed(slice)).vectors;
+    const started = Date.now();
+    let error: unknown;
+    let tokens = 0;
+    let vectors: number[][] = [];
+    try {
+      const batch = await this.embedder.embed(slice);
+      vectors = batch.vectors;
+      tokens =
+        batch.inputTokens ||
+        Math.ceil(slice.reduce((sum, t) => sum + t.length, 0) / 4);
+    } catch (failure) {
+      error = failure;
+    }
+    try {
+      await this.gateway.recordEmbeddings(usage, {
+        model: this.embedder.name,
+        inputTokens: tokens,
+        latencyMs: Date.now() - started,
+        error:
+          error === undefined
+            ? undefined
+            : error instanceof AiProviderError
+              ? error.message
+              : 'Erro inesperado do modelo de embeddings',
+      });
+    } catch (logFailure) {
+      // The provider's error is the one that matters to the clinician.
+      if (error === undefined) throw logFailure;
+    }
+    // Rethrown as received: callers tell provider and database errors apart.
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    if (error !== undefined) throw error;
+    return vectors;
+  }
+
+  /**
    * The embeddings are computed before any lock or transaction (a remote
    * model may take seconds and must not hold a database connection), then
    * written in a short transaction serialised per patient
@@ -115,6 +182,7 @@ export class RecordIndexService {
     clinicId: string,
     patientId: string,
     redactor: Redactor,
+    usage: EmbeddingUsage,
     now = new Date(),
   ): Promise<void> {
     const pending = await this.changedDocuments(
@@ -125,6 +193,7 @@ export class RecordIndexService {
     );
     const vectors = await this.embedAll(
       pending.map((d) => (this.local ? d.content : redactor.redact(d.content))),
+      usage,
     );
     const embedded = new Map(
       pending.map((d, i) => [this.hash(d.content), vectors[i]]),

@@ -4,9 +4,15 @@ import { HttpOptions, postJson } from '../providers/http';
 /** Fixed size of every stored vector (column `vector(256)`). */
 export const EMBEDDING_DIMENSIONS = 256;
 
+export interface EmbeddingBatch {
+  vectors: number[][];
+  /** Tokens billed by a remote model (0 for the local one). */
+  inputTokens: number;
+}
+
 export interface Embedder {
   readonly name: string;
-  embed(texts: string[]): Promise<number[][]>;
+  embed(texts: string[]): Promise<EmbeddingBatch>;
 }
 
 export const EMBEDDER = Symbol('EMBEDDER');
@@ -45,8 +51,11 @@ function normalise(vector: number[]): number[] {
 export class HashingEmbedder implements Embedder {
   readonly name = 'local-hashing-v1';
 
-  embed(texts: string[]): Promise<number[][]> {
-    return Promise.resolve(texts.map((text) => this.vector(text)));
+  embed(texts: string[]): Promise<EmbeddingBatch> {
+    return Promise.resolve({
+      vectors: texts.map((text) => this.vector(text)),
+      inputTokens: 0,
+    });
   }
 
   private vector(text: string): number[] {
@@ -67,6 +76,7 @@ export class HashingEmbedder implements Embedder {
 
 interface EmbeddingsResponse {
   data: Array<{ index: number; embedding: number[] }>;
+  usage?: { prompt_tokens?: number; total_tokens?: number };
 }
 
 /** OpenAI-compatible /embeddings, asking for the stored dimension. */
@@ -84,8 +94,8 @@ export class OpenAiEmbedder implements Embedder {
     this.name = `openai:${config.model}`;
   }
 
-  async embed(texts: string[]): Promise<number[][]> {
-    if (texts.length === 0) return [];
+  async embed(texts: string[]): Promise<EmbeddingBatch> {
+    if (texts.length === 0) return { vectors: [], inputTokens: 0 };
     const base = this.config.baseUrl ?? 'https://api.openai.com/v1';
     const data = await postJson<EmbeddingsResponse>(
       `${base.replace(/\/$/, '')}/embeddings`,
@@ -97,8 +107,11 @@ export class OpenAiEmbedder implements Embedder {
       },
       this.http,
     );
-    return [...data.data]
-      .sort((a, b) => a.index - b.index)
-      .map((d) => normalise(d.embedding));
+    return {
+      vectors: [...data.data]
+        .sort((a, b) => a.index - b.index)
+        .map((d) => normalise(d.embedding)),
+      inputTokens: data.usage?.prompt_tokens ?? data.usage?.total_tokens ?? 0,
+    };
   }
 }

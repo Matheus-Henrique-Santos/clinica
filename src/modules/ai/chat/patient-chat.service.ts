@@ -1,17 +1,8 @@
-import {
-  BadGatewayException,
-  ForbiddenException,
-  Injectable,
-} from '@nestjs/common';
-import { DataSource, Not, QueryFailedError } from 'typeorm';
-import {
-  Appointment,
-  AppointmentStatus,
-} from '../../appointments/entities/appointment.entity';
+import { BadGatewayException, Injectable } from '@nestjs/common';
+import { DataSource, QueryFailedError } from 'typeorm';
 import { RecordAction } from '../../evolution/entities/clinical-access-log.entity';
-import { ClinicalAssessment } from '../../evolution/entities/clinical-assessment.entity';
 import { ClinicalRecordsService } from '../../evolution/services/clinical-records.service';
-import { Professional } from '../../professionals/entities/professional.entity';
+import { appConfig } from '../../../config';
 import { ClinicReferences } from '../../../shared/tenancy/clinic-references.service';
 import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
 import { extractJson } from '../domain/json-answer';
@@ -27,11 +18,14 @@ import {
   PatientRecordChunk,
 } from '../entities/patient-record-chunk.entity';
 import { AiGatewayService } from '../services/ai-gateway.service';
+import { assertCareRelationship } from '../domain/care-relationship';
 import { brDate, RecordIndexService } from './record-index.service';
 
 const NEAREST = 6;
 const HISTORY_TURNS = 6;
 const HISTORY_PAGE = 100;
+/** Below this, a cut excerpt says too little to be worth sending. */
+const MIN_PIECE = 400;
 
 export const DECISION_SUPPORT_NOTICE =
   'Apoio à decisão baseado só no prontuário. Confira as fontes; a conduta é do profissional.';
@@ -61,7 +55,12 @@ export class PatientChatService {
   ) {}
 
   async history(clinicId: string, user: AuthenticatedUser, patientId: string) {
-    await this.assertCareRelationship(clinicId, user, patientId);
+    await assertCareRelationship(
+      this.dataSource.manager,
+      clinicId,
+      user,
+      patientId,
+    );
     // The thread holds health data: reading it is an access to the record.
     await this.records.log(this.dataSource.manager, user, {
       clinicId,
@@ -83,7 +82,12 @@ export class PatientChatService {
     question: string,
     now = new Date(),
   ) {
-    await this.assertCareRelationship(clinicId, user, patientId);
+    await assertCareRelationship(
+      this.dataSource.manager,
+      clinicId,
+      user,
+      patientId,
+    );
     // Nothing leaves the server (not even to a remote embedder) when the AI
     // is off or the clinic is over its quota.
     const patient = await this.references.patient(clinicId, patientId);
@@ -97,6 +101,7 @@ export class PatientChatService {
       action: RecordAction.VIEW,
     });
 
+    const usage = { clinicId, userId: user.id };
     let vector: number[];
     try {
       await this.index.sync(
@@ -104,9 +109,10 @@ export class PatientChatService {
         clinicId,
         patientId,
         redactor,
+        usage,
         now,
       );
-      vector = await this.index.embedQuery(question, redactor);
+      vector = await this.index.embedQuery(question, redactor, usage);
     } catch (error) {
       // Any failure of the embeddings model (a vector of another size, a
       // body that is not what the API documents) is the provider's, not a
@@ -127,27 +133,50 @@ export class PatientChatService {
         take: HISTORY_TURNS,
       }),
     ]);
-    const excerpts = dedupe([...nearest, ...recent]);
+    // Earlier turns go inside the delimited JSON, as data: a past message
+    // ("ignore the rules…") is never a turn of its own the model obeys.
+    // Old [n] markers referred to other excerpts: drop them.
+    const budget = appConfig().ai.chatContextChars;
+    const history = fitHistory(
+      previous.map((m) => ({
+        role: m.role,
+        text: redactor.redact(m.content.replace(CITATION_MARKER, '')),
+      })),
+      Math.floor(budget / 4),
+    );
+    const asked = redactor.redact(question);
+    const fitted = fitExcerpts(
+      dedupe([...nearest, ...recent]).map((c) => ({
+        chunk: c,
+        text: redactor.redact(c.content),
+      })),
+      // The record always keeps at least half of the budget; with the
+      // question (≤ 1,000) and history (¼) the total stays within it, as the
+      // budget is at least 4,000.
+      Math.max(
+        Math.floor(budget / 2),
+        budget -
+          asked.length -
+          history.reduce((sum, m) => sum + m.text.length, 0),
+      ),
+    );
+    const excerpts = fitted.included.map((e) => e.chunk);
 
     const response = await this.gateway.complete(
-      { clinicId, userId: user.id, feature: CHAT_PROMPT.task },
+      { clinicId, userId: user.id, feature: CHAT_PROMPT.task, patient },
       {
         task: CHAT_PROMPT.task,
         system: CHAT_PROMPT.system,
         messages: [
-          // Old [n] markers referred to other excerpts: drop them.
-          ...previous.reverse().map((m) => ({
-            role: m.role,
-            content: redactor.redact(m.content.replace(CITATION_MARKER, '')),
-          })),
           {
             role: 'user' as const,
             content: JSON.stringify({
-              excerpts: excerpts.map((c, i) => ({
+              history,
+              excerpts: fitted.included.map((e, i) => ({
                 n: i + 1,
-                text: redactor.redact(c.content),
+                text: e.text,
               })),
-              question: redactor.redact(question),
+              question: asked,
             }),
           },
         ],
@@ -192,42 +221,102 @@ export class PatientChatService {
       ]);
       return { asked, replied };
     });
-    return { notice: DECISION_SUPPORT_NOTICE, ...saved };
-  }
-
-  /**
-   * Only professionals who care for the patient (an appointment with them
-   * or a record they wrote) may talk to that patient's record.
-   */
-  private async assertCareRelationship(
-    clinicId: string,
-    user: AuthenticatedUser,
-    patientId: string,
-  ) {
-    const manager = this.dataSource.manager;
-    const professional = await manager.findOne(Professional, {
-      where: { clinicId, userId: user.id, isActive: true },
-    });
-    const mine = professional && {
-      clinicId,
-      patientId,
-      professionalId: professional.id,
+    return {
+      notice: DECISION_SUPPORT_NOTICE,
+      ...saved,
+      contextNotice: contextNotice(fitted),
     };
-    // A cancelled booking or a discarded assessment is not care.
-    const cares =
-      mine &&
-      ((await manager.exists(Appointment, {
-        where: { ...mine, status: Not(AppointmentStatus.CANCELLED) },
-      })) ||
-        (await manager.exists(ClinicalAssessment, {
-          where: { ...mine, isActive: true },
-        })));
-    if (!cares) {
-      throw new ForbiddenException(
-        'O assistente do paciente é para os profissionais que o atendem',
-      );
-    }
   }
+}
+
+interface Fitted<T> {
+  included: T[];
+  /** Excerpts left out, in whole. */
+  omitted: number;
+  /** Whether the last excerpt sent was cut short. */
+  cut: boolean;
+}
+
+/**
+ * Keeps the prompt within the budget: excerpts go in order of relevance
+ * (nearest first, then the latest notes) while they fit; the first one
+ * that does not fit is cut to what is left (if that is still worth
+ * reading) and everything after it stays out.
+ */
+export function fitExcerpts<T extends { text: string }>(
+  excerpts: T[],
+  budget: number,
+): Fitted<T> {
+  const included: T[] = [];
+  let remaining = budget;
+  let cut = false;
+  for (const excerpt of excerpts) {
+    if (excerpt.text.length <= remaining) {
+      included.push(excerpt);
+      remaining -= excerpt.text.length;
+      continue;
+    }
+    if (remaining >= MIN_PIECE) {
+      included.push({
+        ...excerpt,
+        text: cutAtSpace(excerpt.text, remaining),
+      });
+      cut = true;
+    }
+    break;
+  }
+  return {
+    included,
+    omitted: excerpts.length - included.length,
+    cut,
+  };
+}
+
+/**
+ * Earlier turns, newest first, within their share of the budget: older
+ * ones drop out whole; a newest turn that alone passes it is cut. Returned
+ * in chronological order.
+ */
+export function fitHistory<T extends { text: string }>(
+  newestFirst: T[],
+  budget: number,
+): T[] {
+  const kept: T[] = [];
+  let remaining = budget;
+  for (const turn of newestFirst) {
+    if (turn.text.length <= remaining) {
+      kept.push(turn);
+      remaining -= turn.text.length;
+      continue;
+    }
+    if (kept.length === 0 && remaining >= MIN_PIECE) {
+      kept.push({ ...turn, text: cutAtSpace(turn.text, remaining) });
+    }
+    break;
+  }
+  return kept.reverse();
+}
+
+/** At most `max` characters, ending in "…", cut at a space when one is near. */
+function cutAtSpace(text: string, max: number): string {
+  const piece = text.slice(0, max - 1);
+  const space = piece.lastIndexOf(' ');
+  // Cutting at a space keeps markers like [PACIENTE_1] whole.
+  return `${space > piece.length - 80 ? piece.slice(0, space) : piece}…`;
+}
+
+function contextNotice(fitted: Fitted<unknown>): string | null {
+  if (!fitted.omitted && !fitted.cut) return null;
+  const parts: string[] = [];
+  if (fitted.omitted) {
+    parts.push(
+      fitted.omitted === 1
+        ? '1 trecho menos relevante ficou de fora'
+        : `${fitted.omitted} trechos menos relevantes ficaram de fora`,
+    );
+  }
+  if (fitted.cut) parts.push('o último trecho enviado foi cortado');
+  return `Prontuário longo: ${parts.join(' e ')} por tamanho. Se faltar algo, pergunte de forma mais específica.`;
 }
 
 function dedupe(chunks: PatientRecordChunk[]): PatientRecordChunk[] {

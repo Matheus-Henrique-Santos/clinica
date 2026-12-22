@@ -35,7 +35,11 @@ import { RecordAssistantService } from './services/record-assistant.service';
 /** Builds the provider chosen by AI_PROVIDER (null when disabled). */
 export function createAiProvider(): AiProvider | null {
   const { ai } = appConfig();
-  const http = { timeoutMs: ai.timeoutMs, maxRetries: ai.maxRetries };
+  const http = {
+    timeoutMs: ai.timeoutMs,
+    maxRetries: ai.maxRetries,
+    totalTimeoutMs: ai.totalTimeoutMs,
+  };
   const remote = {
     apiKey: ai.apiKey ?? '',
     model: ai.model ?? '',
@@ -80,7 +84,11 @@ export function createEmbedder(): Embedder {
         model: embeddings.model ?? '',
         baseUrl: embeddings.baseUrl,
       },
-      { timeoutMs: ai.timeoutMs, maxRetries: ai.maxRetries },
+      {
+        timeoutMs: ai.timeoutMs,
+        maxRetries: ai.maxRetries,
+        totalTimeoutMs: ai.totalTimeoutMs,
+      },
     );
   }
   return new HashingEmbedder();
