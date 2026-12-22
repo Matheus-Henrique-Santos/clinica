@@ -412,10 +412,10 @@ jobs:
         with:
           node-version: 24
 
+      # Fails on moderate or worse; scripts/npm-audit.mjs lists the few
+      # advisories that cannot reach this app, each with a reason and an end date.
       - name: npm audit (.)
-        working-directory: .
-        run: npm audit --omit=dev --audit-level=moderate
+        run: node scripts/npm-audit.mjs .
 
       - name: npm audit (web)
-        working-directory: web
-        run: npm audit --omit=dev --audit-level=moderate
+        run: node scripts/npm-audit.mjs web
