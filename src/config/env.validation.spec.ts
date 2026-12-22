@@ -25,6 +25,33 @@ describe('validateEnvironment', () => {
     expect(env.REDIS_PASSWORD).toBeUndefined();
   });
 
+  it('refuses a spend cap that nothing can reach', () => {
+    expect(validateEnvironment(base).AI_DAILY_COST_USD_PER_CLINIC).toBe(0);
+    expect(() =>
+      validateEnvironment({ ...base, AI_DAILY_COST_USD_PER_CLINIC: '5' }),
+    ).toThrow(/every call costs 0/);
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        AI_DAILY_COST_USD_PER_CLINIC: '0.0000001',
+        AI_PRICE_INPUT_PER_MTOK: '3',
+      }),
+    ).toThrow(/use 0 for no cap/);
+    const env = validateEnvironment({
+      ...base,
+      AI_DAILY_COST_USD_PER_CLINIC: '2.5',
+      EMBEDDINGS_PRICE_PER_MTOK: '0.02',
+      AI_TOTAL_TIMEOUT_MS: '30000',
+      AI_CHAT_CONTEXT_CHARS: '12000',
+    });
+    expect(env).toMatchObject({
+      AI_DAILY_COST_USD_PER_CLINIC: 2.5,
+      EMBEDDINGS_PRICE_PER_MTOK: 0.02,
+      AI_TOTAL_TIMEOUT_MS: 30000,
+      AI_CHAT_CONTEXT_CHARS: 12000,
+    });
+  });
+
   it('keeps notifications local by default and requires URL and key for notifica-api', () => {
     expect(validateEnvironment(base).NOTIFY_DRIVER).toBe('local');
     expect(() =>

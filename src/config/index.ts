@@ -43,11 +43,16 @@ export interface AppConfig {
     baseUrl?: string;
     timeoutMs: number;
     maxRetries: number;
+    totalTimeoutMs: number;
+    chatContextChars: number;
     dailyRequestsPerClinic: number;
+    /** 0 = no cap. */
+    dailyCostMicrosPerClinic: number;
     pricePerMTok: { input: number; output: number };
   };
   embeddings: {
     provider: EmbeddingsProviderName;
+    pricePerMTok: number;
     model?: string;
     apiKey?: string;
     baseUrl?: string;
@@ -137,7 +142,12 @@ export function appConfig(): AppConfig {
       baseUrl: env.AI_BASE_URL,
       timeoutMs: env.AI_TIMEOUT_MS,
       maxRetries: env.AI_MAX_RETRIES,
+      totalTimeoutMs: env.AI_TOTAL_TIMEOUT_MS,
+      chatContextChars: env.AI_CHAT_CONTEXT_CHARS,
       dailyRequestsPerClinic: env.AI_DAILY_REQUESTS_PER_CLINIC,
+      dailyCostMicrosPerClinic: Math.round(
+        env.AI_DAILY_COST_USD_PER_CLINIC * 1_000_000,
+      ),
       pricePerMTok: {
         input: env.AI_PRICE_INPUT_PER_MTOK,
         output: env.AI_PRICE_OUTPUT_PER_MTOK,
@@ -145,6 +155,7 @@ export function appConfig(): AppConfig {
     },
     embeddings: {
       provider: env.EMBEDDINGS_PROVIDER,
+      pricePerMTok: env.EMBEDDINGS_PRICE_PER_MTOK,
       model: env.EMBEDDINGS_MODEL,
       apiKey: env.EMBEDDINGS_API_KEY,
       baseUrl: env.EMBEDDINGS_BASE_URL,

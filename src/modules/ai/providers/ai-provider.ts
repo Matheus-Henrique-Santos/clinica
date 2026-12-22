@@ -32,12 +32,17 @@ export interface AiProvider {
 
 export const AI_PROVIDER = Symbol('AI_PROVIDER');
 
-/** Failure talking to the provider; `retryable` for 429/5xx/timeouts. */
+/**
+ * Failure talking to the provider; `retryable` for 429/5xx/timeouts.
+ * `retryAfterMs` is the wait the provider asked for (Retry-After) when it
+ * was longer than this request could wait.
+ */
 export class AiProviderError extends Error {
   constructor(
     message: string,
     readonly retryable: boolean,
     readonly status?: number,
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = 'AiProviderError';

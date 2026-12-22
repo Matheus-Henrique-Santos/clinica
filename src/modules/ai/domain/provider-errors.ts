@@ -18,14 +18,27 @@ export function providerFailure(error: unknown): HttpException {
       'O provedor de IA devolveu uma resposta inesperada. Avise o administrador da clínica.',
     );
   }
-  if (error.retryable || error.status === undefined || error.status >= 500) {
-    return new ServiceUnavailableException(
-      `${error.message}. Tente de novo em instantes.`,
+  if (error.retryAfterMs !== undefined && error.retryable) {
+    // The provider said when: pass it on (body and Retry-After header).
+    const retryAfterSeconds = Math.min(
+      86_400,
+      Math.max(1, Math.ceil(error.retryAfterMs / 1000)),
     );
+    return new ServiceUnavailableException({
+      statusCode: 503,
+      error: 'Service Unavailable',
+      message: `${error.status === 429 ? 'O provedor de IA está no limite de uso' : 'O provedor de IA está indisponível'}. Tente de novo em ${waitText(retryAfterSeconds)}.`,
+      retryAfterSeconds,
+    });
   }
   if (error.status === 429) {
     return new ServiceUnavailableException(
       'O provedor de IA está no limite de uso. Tente de novo em alguns minutos.',
+    );
+  }
+  if (error.retryable || error.status === undefined || error.status >= 500) {
+    return new ServiceUnavailableException(
+      `${error.message}. Tente de novo em instantes.`,
     );
   }
   if (error.status >= 200 && error.status < 300) {
@@ -36,4 +49,10 @@ export function providerFailure(error: unknown): HttpException {
   return new BadGatewayException(
     `${error.message}: confira a chave e o modelo configurados para a IA.`,
   );
+}
+
+function waitText(seconds: number): string {
+  if (seconds < 60) return `${seconds} segundo${seconds === 1 ? '' : 's'}`;
+  const minutes = Math.ceil(seconds / 60);
+  return `${minutes} minuto${minutes === 1 ? '' : 's'}`;
 }

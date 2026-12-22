@@ -2,7 +2,7 @@ import { providerFailure } from '../domain/provider-errors';
 import { AiProviderError } from './ai-provider';
 import { AnthropicProvider } from './anthropic.provider';
 import { FakeAiProvider, tidy } from './fake.provider';
-import { postJson } from './http';
+import { parseRetryAfter, postJson } from './http';
 import { OpenAiProvider } from './openai.provider';
 
 const json = (status: number, body: unknown) =>
@@ -139,7 +139,7 @@ describe('postJson', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it('waits as long as Retry-After asks, capped', async () => {
+  it('waits a short Retry-After before trying again', async () => {
     const sleep = jest.fn().mockResolvedValue(undefined);
     const limited = {
       ...json(429, {}),
@@ -156,6 +156,99 @@ describe('postJson', () => {
       { timeoutMs: 1000, maxRetries: 1, fetchImpl, sleep },
     );
     expect(sleep).toHaveBeenCalledWith(3000);
+  });
+
+  const limitedFor = (retryAfter: string) =>
+    ({
+      ...json(429, {}),
+      headers: new Headers({ 'retry-after': retryAfter }),
+    }) as Response;
+
+  it('stops at once when Retry-After asks for more than it can wait', async () => {
+    const sleep = jest.fn().mockResolvedValue(undefined);
+    const fetchImpl = jest.fn().mockResolvedValue(limitedFor('120'));
+    const call = postJson(
+      'http://x',
+      {},
+      {},
+      { timeoutMs: 1000, maxRetries: 3, fetchImpl, sleep },
+    );
+
+    await expect(call).rejects.toMatchObject({
+      status: 429,
+      retryable: true,
+      retryAfterMs: 120_000,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('keeps the backoff when Retry-After says 0', async () => {
+    const sleep = jest.fn().mockResolvedValue(undefined);
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(limitedFor('0'))
+      .mockResolvedValueOnce(json(200, {}));
+    await postJson(
+      'http://x',
+      {},
+      {},
+      { timeoutMs: 1000, maxRetries: 1, fetchImpl, sleep },
+    );
+    expect(sleep).toHaveBeenCalledWith(500);
+  });
+
+  it('reads Retry-After given as an HTTP date', () => {
+    const at = Date.parse('2026-12-22T12:00:00Z');
+    expect(parseRetryAfter('Tue, 22 Dec 2026 12:00:30 GMT', at)).toBe(30_000);
+    expect(parseRetryAfter('7', at)).toBe(7000);
+    expect(parseRetryAfter('amanhã', at)).toBeUndefined();
+    expect(parseRetryAfter(null, at)).toBeUndefined();
+  });
+
+  it('keeps every attempt and wait within the total deadline', async () => {
+    let clock = 0;
+    const now = () => clock;
+    const sleep = jest.fn((ms: number) => {
+      clock += ms;
+      return Promise.resolve();
+    });
+    const timeouts: number[] = [];
+    const fetchImpl = jest.fn(() => {
+      clock += 4000; // each attempt answers 503 after 4 s
+      return Promise.resolve(json(503, {}));
+    });
+    const realSetTimeout = global.setTimeout;
+    const spy = jest
+      .spyOn(global, 'setTimeout')
+      .mockImplementation((fn: () => void, ms?: number) => {
+        timeouts.push(ms ?? 0);
+        return realSetTimeout(fn, 1_000_000);
+      });
+    try {
+      await expect(
+        postJson(
+          'http://x',
+          {},
+          {},
+          {
+            timeoutMs: 20_000,
+            maxRetries: 5,
+            totalTimeoutMs: 10_000,
+            fetchImpl,
+            sleep,
+            now,
+          },
+        ),
+      ).rejects.toMatchObject({ status: 503 });
+    } finally {
+      spy.mockRestore();
+    }
+    // 0–4 s, wait 0.5 s, 4.5–8.5 s (cut to the 5.5 s left); a 1 s wait would
+    // leave 0.5 s, less than a useful attempt: it stops with the 503.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(timeouts).toEqual([10_000, 5500]);
+    expect(clock).toBe(8500);
   });
 });
 
@@ -265,5 +358,25 @@ describe('providerFailure', () => {
       providerFailure(new TypeError('x.data is undefined')).getStatus(),
     ).toBe(502);
     expect(providerFailure(new TypeError('x')).message).not.toMatch(/data/);
+
+    const limited = providerFailure(
+      new AiProviderError('Provedor de IA respondeu 429', true, 429, 90_000),
+    );
+    expect(limited.getStatus()).toBe(503);
+    expect(limited.getResponse()).toMatchObject({
+      retryAfterSeconds: 90,
+      message:
+        'O provedor de IA está no limite de uso. Tente de novo em 2 minutos.',
+    });
+    expect(
+      providerFailure(
+        new AiProviderError('Provedor de IA respondeu 429', true, 429),
+      ).message,
+    ).toMatch(/limite de uso/);
+
+    const absurd = providerFailure(
+      new AiProviderError('Provedor de IA respondeu 429', true, 429, 1e23),
+    );
+    expect(absurd.getResponse()).toMatchObject({ retryAfterSeconds: 86_400 });
   });
 });
