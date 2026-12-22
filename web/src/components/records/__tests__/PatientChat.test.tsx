@@ -47,6 +47,20 @@ describe('PatientChat', () => {
     await expectNoAxeViolations(document.body);
   });
 
+  it('says when part of a long record was left out of the answer', async () => {
+    vi.spyOn(patientChatService, 'history').mockResolvedValue({ notice: 'n', messages: [] });
+    vi.spyOn(patientChatService, 'ask').mockResolvedValue({
+      notice: '',
+      asked: msg('m1', 'user', 'Como está a dor?'),
+      replied: msg('m2', 'assistant', 'A dor caiu [1].', [citation]),
+      contextNotice: 'Prontuário longo: 3 trechos menos relevantes ficaram de fora por tamanho.',
+    });
+    renderChat();
+    await userEvent.type(await screen.findByLabelText('Pergunta sobre o paciente'), 'Como está a dor?{Enter}');
+    expect(await screen.findByText(/3 trechos menos relevantes ficaram de fora/)).toBeInTheDocument();
+    await expectNoAxeViolations(document.body);
+  });
+
   it('shows the persisted thread', async () => {
     vi.spyOn(patientChatService, 'history').mockResolvedValue({
       notice: 'n',

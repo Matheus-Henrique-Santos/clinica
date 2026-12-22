@@ -51,6 +51,8 @@ export function PatientChat({ clinicId, patientId, onOpenSource }: PatientChatPr
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Only for answers given in this visit: the notice is not stored.
+  const [partial, setPartial] = useState<Record<string, string>>({});
 
   const key = ['patient-chat', clinicId, patientId];
   const { data, isLoading, error: loadError } = useQuery({
@@ -80,7 +82,8 @@ export function PatientChat({ clinicId, patientId, onOpenSource }: PatientChatPr
     setQuestion('');
     setError(null);
     try {
-      const { asked, replied } = await patientChatService.ask(clinicId, patientId, text);
+      const { asked, replied, contextNotice } = await patientChatService.ask(clinicId, patientId, text);
+      if (contextNotice) setPartial((current) => ({ ...current, [replied.id]: contextNotice }));
       queryClient.setQueryData<{ notice: string; messages: ChatMessage[] }>(key, (current) => ({
         notice: current?.notice ?? '',
         messages: [...(current?.messages ?? []), asked, replied],
@@ -135,6 +138,12 @@ export function PatientChat({ clinicId, patientId, onOpenSource }: PatientChatPr
                       </li>
                     ))}
                   </ul>
+                )}
+                {m.role === 'assistant' && partial[m.id] && (
+                  <p className="mt-2 flex items-start gap-1.5 border-t border-line pt-2 text-xs text-fg-muted">
+                    <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                    {partial[m.id]}
+                  </p>
                 )}
               </div>
             </div>
