@@ -5,7 +5,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Textarea } from '../ui/Textarea';
 import { apiErrorMessage } from '../agenda/agendaModel';
-import { patientChatService, type ChatCitation, type ChatMessage } from '../../services/ai.service';
+import { aiService, patientChatService, type ChatCitation, type ChatMessage } from '../../services/ai.service';
 import { cn } from '../../utils/cn';
 
 export interface PatientChatProps {
@@ -13,6 +13,8 @@ export interface PatientChatProps {
   patientId: string;
   /** Opens the cited record entry in the timeline. */
   onOpenSource: (citation: ChatCitation) => void;
+  /** The patient asked for no AI in their care: nothing is offered. */
+  aiOptOut?: boolean;
 }
 
 /** Answer text with [n] markers turned into buttons to the cited source. */
@@ -44,7 +46,7 @@ function AnswerText({ message, onOpen }: { message: ChatMessage; onOpen: (c: Cha
  * Conversation with the patient's record. Answers come only from the
  * record and cite their sources; the thread belongs to this professional.
  */
-export function PatientChat({ clinicId, patientId, onOpenSource }: PatientChatProps) {
+export function PatientChat({ clinicId, patientId, onOpenSource, aiOptOut = false }: PatientChatProps) {
   const queryClient = useQueryClient();
   const inputId = useId();
   const endRef = useRef<HTMLDivElement>(null);
@@ -54,18 +56,51 @@ export function PatientChat({ clinicId, patientId, onOpenSource }: PatientChatPr
   // Only for answers given in this visit: the notice is not stored.
   const [partial, setPartial] = useState<Record<string, string>>({});
 
+  const { data: status, isLoading: statusLoading, error: statusError } = useQuery({
+    queryKey: ['ai-status', clinicId],
+    queryFn: () => aiService.status(clinicId),
+    enabled: !!clinicId && !aiOptOut,
+    staleTime: 5 * 60 * 1000,
+  });
+  const available = !aiOptOut && !!status?.enabled;
+
   const key = ['patient-chat', clinicId, patientId];
-  const { data, isLoading, error: loadError } = useQuery({
+  const { data, isLoading: historyLoading, error: loadError } = useQuery({
     queryKey: key,
     queryFn: () => patientChatService.history(clinicId, patientId),
-    enabled: !!clinicId && !!patientId,
+    enabled: !!clinicId && !!patientId && available,
     retry: false,
   });
+  const isLoading = statusLoading || historyLoading;
 
   const messages = data?.messages ?? [];
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' });
   }, [messages.length, pending]);
+
+  // Said up front: before, the chat only refused after a question was sent.
+  if (aiOptOut || (status && !status.enabled)) {
+    return (
+      <Card className="flex items-start gap-3 p-6 text-sm text-fg-muted">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <p>
+          {aiOptOut
+            ? 'Este paciente pediu para não usar inteligência artificial no atendimento, então o assistente fica desligado para ele. Para mudar, edite a ficha do paciente.'
+            : status?.installed === false
+              ? 'O assistente de IA não está configurado nesta instalação do sistema.'
+              : 'O assistente está desligado nesta clínica. O dono da clínica pode ligá-lo em Configurações.'}
+        </p>
+      </Card>
+    );
+  }
+
+  if (statusError) {
+    return (
+      <Card className="p-6 text-sm text-fg-muted">
+        {apiErrorMessage(statusError, 'Não foi possível verificar se o assistente está disponível. Recarregue a página.')}
+      </Card>
+    );
+  }
 
   if (loadError) {
     return (
@@ -185,7 +220,7 @@ export function PatientChat({ clinicId, patientId, onOpenSource }: PatientChatPr
             }
           }}
         />
-        <Button type="submit" size="icon" aria-label="Enviar pergunta" loading={!!pending} disabled={!question.trim()}>
+        <Button type="submit" size="icon" aria-label="Enviar pergunta" loading={!!pending} disabled={!question.trim() || isLoading}>
           <SendHorizontal aria-hidden="true" />
         </Button>
       </form>

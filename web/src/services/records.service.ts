@@ -36,6 +36,8 @@ export interface PatientRecord {
     dateOfBirth?: string;
     diagnosis?: string;
     healthInsurance?: string;
+    /** Asked for no AI in their care. */
+    aiOptOut?: boolean;
   };
   evolutions: Evolution[];
   assessments: Assessment[];
