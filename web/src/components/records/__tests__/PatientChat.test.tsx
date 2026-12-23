@@ -44,6 +44,22 @@ describe('PatientChat', () => {
     await expectNoAxeViolations(document.body);
   });
 
+  it('does not send the owner to Settings when the installation has no AI provider', async () => {
+    vi.mocked(aiService.status).mockResolvedValue({ enabled: false, installed: false, clinicConsent: true });
+    renderChat();
+    expect(await screen.findByText(/não está configurado nesta instalação/)).toBeInTheDocument();
+    expect(screen.queryByText(/em Configurações/)).not.toBeInTheDocument();
+  });
+
+  it('says so when it cannot tell whether the assistant is available', async () => {
+    vi.mocked(aiService.status).mockRejectedValue(new Error('offline'));
+    const history = vi.spyOn(patientChatService, 'history');
+    renderChat();
+    expect(await screen.findByText(/Não foi possível verificar/)).toBeInTheDocument();
+    expect(screen.queryByText(/Pergunte sobre/)).not.toBeInTheDocument();
+    expect(history).not.toHaveBeenCalled();
+  });
+
   it('says the assistant is off in the clinic and where it is turned on', async () => {
     vi.mocked(aiService.status).mockResolvedValue({ enabled: false });
     const history = vi.spyOn(patientChatService, 'history');

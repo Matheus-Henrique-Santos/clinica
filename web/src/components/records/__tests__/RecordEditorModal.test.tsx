@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RecordEditorModal } from '../RecordEditorModal';
 import { aiService } from '../../../services/ai.service';
+import { expectNoAxeViolations } from '../../../test/axe';
 
 function renderEditor(aiOptOut?: boolean) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -39,5 +40,6 @@ describe('RecordEditorModal', () => {
     expect(screen.queryByRole('heading', { name: 'Assistente de redação' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Embasamento científico' })).not.toBeInTheDocument();
     expect(aiService.status).not.toHaveBeenCalled();
+    await expectNoAxeViolations(document.body);
   });
 });

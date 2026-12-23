@@ -56,7 +56,7 @@ export function PatientChat({ clinicId, patientId, onOpenSource, aiOptOut = fals
   // Only for answers given in this visit: the notice is not stored.
   const [partial, setPartial] = useState<Record<string, string>>({});
 
-  const { data: status, isLoading: statusLoading } = useQuery({
+  const { data: status, isLoading: statusLoading, error: statusError } = useQuery({
     queryKey: ['ai-status', clinicId],
     queryFn: () => aiService.status(clinicId),
     enabled: !!clinicId && !aiOptOut,
@@ -86,8 +86,18 @@ export function PatientChat({ clinicId, patientId, onOpenSource, aiOptOut = fals
         <p>
           {aiOptOut
             ? 'Este paciente pediu para não usar inteligência artificial no atendimento, então o assistente fica desligado para ele. Para mudar, edite a ficha do paciente.'
-            : 'O assistente está desligado nesta clínica. O dono da clínica pode ligá-lo em Configurações.'}
+            : status?.installed === false
+              ? 'O assistente de IA não está configurado nesta instalação do sistema.'
+              : 'O assistente está desligado nesta clínica. O dono da clínica pode ligá-lo em Configurações.'}
         </p>
+      </Card>
+    );
+  }
+
+  if (statusError) {
+    return (
+      <Card className="p-6 text-sm text-fg-muted">
+        {apiErrorMessage(statusError, 'Não foi possível verificar se o assistente está disponível. Recarregue a página.')}
       </Card>
     );
   }
@@ -210,7 +220,7 @@ export function PatientChat({ clinicId, patientId, onOpenSource, aiOptOut = fals
             }
           }}
         />
-        <Button type="submit" size="icon" aria-label="Enviar pergunta" loading={!!pending} disabled={!question.trim()}>
+        <Button type="submit" size="icon" aria-label="Enviar pergunta" loading={!!pending} disabled={!question.trim() || isLoading}>
           <SendHorizontal aria-hidden="true" />
         </Button>
       </form>

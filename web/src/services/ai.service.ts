@@ -12,7 +12,7 @@ export interface AssistResult {
 
 export const aiService = {
   async status(clinicId: string) {
-    const response = await api.get<{ enabled: boolean }>(`/clinics/${clinicId}/ai/status`);
+    const response = await api.get<{ enabled: boolean; installed?: boolean; clinicConsent?: boolean }>(`/clinics/${clinicId}/ai/status`);
     return response.data;
   },
 
