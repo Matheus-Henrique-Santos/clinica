@@ -125,6 +125,8 @@ export async function finishedSessionWithoutRecord(): Promise<string> {
   for (let back = 0; back < 14; back++) {
     const day = new Date(today.getTime() - back * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
     for (const hour of ['09', '11', '15', '13', '12', '10', '14', '16', '17', '08']) {
+      // Only a session that has started can be marked as done.
+      if (new Date(`${day}T${hour}:00:00-03:00`).getTime() > Date.now()) continue;
       const booked = await call<{ id: string }>('POST', `${base}/appointments`, owner.token, {
         professionalId: rafael!.id,
         patientId: patient.body.id,

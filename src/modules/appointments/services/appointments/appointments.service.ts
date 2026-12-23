@@ -34,6 +34,17 @@ import {
   type SchedulingPort,
 } from '../../../scheduling/scheduling.port';
 
+/** Current instant; swapped in tests to pin "now". */
+export const APPOINTMENTS_CLOCK = Symbol('APPOINTMENTS_CLOCK');
+export type AppointmentsClock = () => Date;
+
+/** Outcomes that only exist once the session has started. */
+const OUTCOMES: readonly AppointmentStatus[] = [
+  AppointmentStatus.COMPLETED,
+  AppointmentStatus.NO_SHOW,
+  AppointmentStatus.NO_SHOW_WITHOUT_WARNING,
+];
+
 @Injectable()
 export class AppointmentsService {
   constructor(
@@ -48,6 +59,7 @@ export class AppointmentsService {
     private availability: AvailabilityService,
     private dataSource: DataSource,
     @Inject(SCHEDULING_PORT) private scheduling: SchedulingPort,
+    @Inject(APPOINTMENTS_CLOCK) private now: AppointmentsClock,
   ) {}
 
   async create(dto: CreateAppointmentDto, clinicId: string) {
@@ -333,11 +345,21 @@ export class AppointmentsService {
       id,
       clinicId,
       dto.status,
-      (current) => {
+      ({ status: current, startTime }) => {
         const allowedTransitions = validTransitions[current] || [];
         if (!allowedTransitions.includes(dto.status)) {
           throw new BadRequestException(
             `Transição inválida de ${current} para ${dto.status}`,
+          );
+        }
+        // Read under the row lock: a session moved to a later time meanwhile
+        // is judged by its new start.
+        if (
+          OUTCOMES.includes(dto.status) &&
+          startTime.getTime() > this.now().getTime()
+        ) {
+          throw new ConflictException(
+            'A sessão ainda não começou: realizado e falta só podem ser marcados a partir do horário de início',
           );
         }
       },
@@ -359,7 +381,7 @@ export class AppointmentsService {
       id,
       clinicId,
       AppointmentStatus.CANCELLED,
-      (current) => {
+      ({ status: current }) => {
         if (current === AppointmentStatus.CANCELLED) return 'unchanged';
         if (!ACTIVE_STATUSES.includes(current)) {
           throw new ConflictException(
@@ -382,7 +404,7 @@ export class AppointmentsService {
     id: string,
     clinicId: string,
     next: AppointmentStatus,
-    check: (current: AppointmentStatus) => 'unchanged' | void,
+    check: (current: Appointment) => 'unchanged' | void,
   ): Promise<{ appointment: Appointment; changed: boolean }> {
     const result = await this.dataSource.transaction(async (manager) => {
       const current = await manager.findOne(Appointment, {
@@ -392,7 +414,7 @@ export class AppointmentsService {
       if (!current) {
         throw new NotFoundException('Agendamento não encontrado');
       }
-      if (check(current.status) === 'unchanged') {
+      if (check(current) === 'unchanged') {
         return { appointment: current, changed: false };
       }
       await manager.update(Appointment, { id, clinicId }, { status: next });

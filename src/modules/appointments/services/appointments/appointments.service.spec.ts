@@ -79,7 +79,11 @@ describe('AppointmentsService', () => {
       ...overrides,
     }) as Appointment;
 
+  // An hour after the slot starts, unless a test moves it.
+  let now: Date;
+
   beforeEach(() => {
+    now = new Date('2026-12-07T14:00:00.000Z');
     appointments = createRepositoryMock<Appointment>();
     patients = createRepositoryMock<Patient>();
     notices = { confirmed: jest.fn(), cancelled: jest.fn() };
@@ -130,6 +134,7 @@ describe('AppointmentsService', () => {
       availability as unknown as AvailabilityService,
       dataSource as unknown as DataSource,
       scheduling,
+      () => now,
     );
   });
 
@@ -283,6 +288,48 @@ describe('AppointmentsService', () => {
         service.changeStatus('apt-1', { status: to }, 'clinic-a'),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it.each([AppointmentStatus.COMPLETED, AppointmentStatus.NO_SHOW])(
+      'refuses %s before the session starts and accepts it from the start',
+      async (status) => {
+        manager.findOne.mockResolvedValue(
+          existing({ status: AppointmentStatus.CONFIRMED }),
+        );
+        now = new Date('2026-12-07T12:59:59.999Z');
+
+        await expect(
+          service.changeStatus('apt-1', { status }, 'clinic-a'),
+        ).rejects.toThrow(/ainda não começou/);
+        expect(manager.update).not.toHaveBeenCalled();
+
+        now = new Date(slot.startTime);
+        const saved = await service.changeStatus(
+          'apt-1',
+          { status },
+          'clinic-a',
+        );
+        expect(saved.status).toBe(status);
+      },
+    );
+
+    it('still confirms and cancels a session in the future', async () => {
+      now = new Date('2026-12-01T12:00:00.000Z');
+      manager.findOne.mockResolvedValue(existing());
+      await service.changeStatus(
+        'apt-1',
+        { status: AppointmentStatus.CONFIRMED },
+        'clinic-a',
+      );
+      manager.findOne.mockResolvedValue(
+        existing({ status: AppointmentStatus.CONFIRMED }),
+      );
+      await service.changeStatus(
+        'apt-1',
+        { status: AppointmentStatus.CANCELLED },
+        'clinic-a',
+      );
+      expect(manager.update).toHaveBeenCalledTimes(2);
     });
 
     it('reads the status under a row lock and writes only the status', async () => {

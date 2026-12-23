@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { APPOINTMENTS_CLOCK } from '../src/modules/appointments/services/appointments/appointments.service';
 import { DASHBOARD_CLOCK } from '../src/modules/dashboard/services/dashboard.service';
 import {
   createTestApp,
@@ -142,6 +143,9 @@ describe('Dashboard (e2e)', () => {
       override: (builder) =>
         builder
           .overrideProvider(DASHBOARD_CLOCK)
+          .useValue(() => new Date('2027-03-02T21:00:00Z'))
+          // The same "now" decides which sessions may already be finished.
+          .overrideProvider(APPOINTMENTS_CLOCK)
           .useValue(() => new Date('2027-03-02T21:00:00Z')),
     });
     db = t.app.get(DataSource);

@@ -50,6 +50,36 @@ describe('AppointmentDetailsModal', () => {
     expect(screen.queryByRole('button', { name: 'Marcar realizado' })).not.toBeInTheDocument();
   });
 
+  it('offers done and no-show only once the session has started', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2027-03-01T08:59:00-03:00'));
+      const { unmount } = render(
+        <AppointmentDetailsModal
+          appointment={appointment(AppointmentStatus.CONFIRMED)}
+          patientName="João Araújo"
+          professionalName="Ana Souza"
+          onClose={() => {}}
+          onEdit={() => {}}
+          onChangeStatus={vi.fn()}
+        />,
+      );
+      expect(screen.queryByRole('button', { name: 'Marcar realizado' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Faltou' })).not.toBeInTheDocument();
+      expect(screen.getByText('Realizado e falta a partir das 09:00 do dia da sessão.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
+      unmount();
+
+      vi.setSystemTime(new Date('2027-03-01T09:00:00-03:00'));
+      renderDetails(AppointmentStatus.CONFIRMED);
+      expect(screen.getByRole('button', { name: 'Marcar realizado' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Faltou' })).toBeInTheDocument();
+      expect(screen.queryByText(/Realizado e falta a partir/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('asks before cancelling', async () => {
     const { onChangeStatus } = renderDetails(AppointmentStatus.CONFIRMED);
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));

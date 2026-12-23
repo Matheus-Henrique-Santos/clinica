@@ -19,6 +19,9 @@ interface StatusAction {
   variant: 'outline' | 'danger-soft';
 }
 
+/** Outcomes the API accepts only from the session's start. */
+const OUTCOMES: readonly AppointmentStatus[] = [AppointmentStatus.COMPLETED, AppointmentStatus.NO_SHOW];
+
 /** Mirrors the transitions accepted by the API. */
 const nextStatusActions: Partial<Record<AppointmentStatus, StatusAction[]>> = {
   [AppointmentStatus.PENDING]: [{ label: 'Confirmar', status: AppointmentStatus.CONFIRMED, variant: 'outline' }],
@@ -128,7 +131,10 @@ export function AppointmentDetailsModal({
     return null;
   }
 
-  const actions = readOnly ? [] : (nextStatusActions[appointment.status] ?? []);
+  const transitions = readOnly ? [] : (nextStatusActions[appointment.status] ?? []);
+  const started = new Date(appointment.startTime).getTime() <= Date.now();
+  const actions = started ? transitions : transitions.filter((action) => !OUTCOMES.includes(action.status));
+  const waitsForStart = actions.length < transitions.length;
   const open = !readOnly && isMovable(appointment.status);
 
   return (
@@ -276,7 +282,12 @@ export function AppointmentDetailsModal({
           </div>
         ) : (
           (open || actions.length > 0) && (
-            <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+              {waitsForStart && (
+                <p className="mr-auto basis-full text-sm text-fg-muted sm:basis-auto">
+                  Realizado e falta a partir das {formatClock(appointment.startTime)} do dia da sessão.
+                </p>
+              )}
               {open && (
                 <Button variant="danger-soft" size="sm" onClick={() => setConfirmCancel(true)} disabled={pending !== null}>
                   Cancelar
