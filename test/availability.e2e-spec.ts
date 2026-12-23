@@ -1,3 +1,4 @@
+import { APPOINTMENTS_CLOCK } from '../src/modules/appointments/services/appointments/appointments.service';
 import {
   createTestApp,
   signUp,
@@ -83,7 +84,14 @@ describe('Availability (e2e)', () => {
       .send({ professionalId, startTime: start, endTime: end });
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({
+      // Between the "past" (2026) and "ahead" (2027-03-30) sessions below,
+      // whatever day the suite runs.
+      override: (builder) =>
+        builder
+          .overrideProvider(APPOINTMENTS_CLOCK)
+          .useValue(() => new Date('2027-01-01T00:00:00Z')),
+    });
     owner = (await signUp(t, 'Ana')).token;
     otherOwner = (await signUp(t, 'Beto')).token;
 
