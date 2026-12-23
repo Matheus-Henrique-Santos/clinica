@@ -1,3 +1,4 @@
+import { APPOINTMENTS_CLOCK } from '../src/modules/appointments/services/appointments/appointments.service';
 import { ReportService } from '../src/modules/reports/services/report.service';
 import { createTestApp, signUp, TestApp } from './support/test-app';
 
@@ -11,7 +12,13 @@ describe('Price of the sessions, from the booking to the report (e2e)', () => {
     t.http().post(path).set(owner).send(body);
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({
+      // Sessions in 2027 are finished here: "now" is after all of them.
+      override: (builder) =>
+        builder
+          .overrideProvider(APPOINTMENTS_CLOCK)
+          .useValue(() => new Date('2028-01-01T00:00:00Z')),
+    });
     owner = { Authorization: `Bearer ${(await signUp(t, 'Olga')).token}` };
     const created = await post('/clinics', { name: 'Clínica Valor' });
     clinic = (created.body as { id: string }).id;

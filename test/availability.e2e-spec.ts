@@ -241,25 +241,33 @@ describe('Availability (e2e)', () => {
     ).expect(201);
   });
 
-  it('keeps the place of a session that happened, not of one marked as done ahead of time', async () => {
-    const finished = async (day: string) => {
+  it('keeps the place of a session that happened and refuses to finish one ahead of time', async () => {
+    const finish = async (day: string) => {
       const start = `${day}T12:00:00.000Z`;
       const end = `${day}T13:00:00.000Z`;
       const booked = await book(solo.id, start, end).expect(201);
       const { id } = booked.body as { id: string };
-      for (const status of ['confirmed', 'completed']) {
-        await t
+      const status = (next: string) =>
+        t
           .http()
           .put(`/clinics/${clinic}/appointments/${id}/status`)
           .set(auth(owner))
-          .send({ status })
-          .expect(200);
-      }
-      return book(solo.id, start, end);
+          .send({ status: next });
+      await status('confirmed').expect(200);
+      return { start, end, finished: await status('completed') };
     };
 
-    expect((await finished('2026-03-03')).status).toBe(409);
-    expect((await finished('2027-03-30')).status).toBe(201);
+    const past = await finish('2026-03-03');
+    expect(past.finished.status).toBe(200);
+    expect((await book(solo.id, past.start, past.end)).status).toBe(409);
+
+    const ahead = await finish('2027-03-30');
+    expect(ahead.finished.status).toBe(409);
+    expect((ahead.finished.body as { message: string }).message).toMatch(
+      /ainda não começou/,
+    );
+    // Still confirmed: the slot stays taken.
+    expect((await book(solo.id, ahead.start, ahead.end)).status).toBe(409);
   });
 
   it('re-checks the agenda when an appointment is moved', async () => {

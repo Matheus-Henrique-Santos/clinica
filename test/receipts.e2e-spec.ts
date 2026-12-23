@@ -1,3 +1,4 @@
+import { APPOINTMENTS_CLOCK } from '../src/modules/appointments/services/appointments/appointments.service';
 import { Logger } from '@nestjs/common';
 import { createServer, IncomingMessage, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
@@ -92,7 +93,13 @@ describe('Receipt of a session (e2e)', () => {
     });
     await new Promise<void>((done) => forge.listen(0, '127.0.0.1', done));
 
-    t = await createTestApp();
+    t = await createTestApp({
+      // Sessions in 2027 are finished here: "now" is after all of them.
+      override: (builder) =>
+        builder
+          .overrideProvider(APPOINTMENTS_CLOCK)
+          .useValue(() => new Date('2028-01-01T00:00:00Z')),
+    });
     owner = { Authorization: `Bearer ${(await signUp(t, 'Dora')).token}` };
     base = `/clinics/${
       (

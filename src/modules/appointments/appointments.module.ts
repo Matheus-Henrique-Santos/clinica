@@ -2,7 +2,10 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Appointment } from './entities/appointment.entity';
 import { Patient } from '../patients/entities/patient.entity';
-import { AppointmentsService } from './services/appointments/appointments.service';
+import {
+  APPOINTMENTS_CLOCK,
+  AppointmentsService,
+} from './services/appointments/appointments.service';
 import { AppointmentsController } from './controllers/appointments/appointments.controller';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AvailabilityModule } from '../availability/availability.module';
@@ -24,7 +27,11 @@ import { AppointmentSeriesController } from './controllers/series/appointment-se
     AvailabilityModule,
     SchedulingModule,
   ],
-  providers: [AppointmentsService, AppointmentSeriesService],
+  providers: [
+    AppointmentsService,
+    AppointmentSeriesService,
+    { provide: APPOINTMENTS_CLOCK, useValue: () => new Date() },
+  ],
   controllers: [AppointmentsController, AppointmentSeriesController],
   exports: [AppointmentsService],
 })
