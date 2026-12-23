@@ -92,6 +92,7 @@ export class PatientRecordService {
           dateOfBirth: patient.dateOfBirth,
           diagnosis: patient.diagnosis,
           healthInsurance: patient.healthInsurance,
+          aiOptOut: patient.aiOptOut,
         },
         assessments: assessments.map((a) => ({
           ...a,

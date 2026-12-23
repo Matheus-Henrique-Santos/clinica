@@ -24,7 +24,7 @@ export interface RecordEditorModalProps {
   /** Saves the draft; the dialog shows any API refusal inside it. */
   onSave: (draft: RecordDraft) => Promise<void>;
   /** Enables the AI writing assistant (evolutions only). */
-  assistant?: { clinicId: string; patientId: string };
+  assistant?: { clinicId: string; patientId: string; aiOptOut?: boolean };
 }
 
 const today = () => {
@@ -118,7 +118,10 @@ export function RecordEditorModal({ open, onClose, variant, title, description, 
           ))}
         </div>
 
-        {variant === 'evolution' && assistant && (
+        {variant === 'evolution' && assistant?.aiOptOut && (
+          <p className="text-xs text-fg-subtle">Assistente de redação e embasamento desligados: este paciente pediu para não usar inteligência artificial.</p>
+        )}
+        {variant === 'evolution' && assistant && !assistant.aiOptOut && (
           <AiAssistPanel
             clinicId={assistant.clinicId}
             patientId={assistant.patientId}
@@ -126,7 +129,7 @@ export function RecordEditorModal({ open, onClose, variant, title, description, 
             onApply={(changes) => setDraft((d) => ({ ...d, ...changes }))}
           />
         )}
-        {variant === 'evolution' && assistant && (
+        {variant === 'evolution' && assistant && !assistant.aiOptOut && (
           <EvidencePanel clinicId={assistant.clinicId} patientId={assistant.patientId} fields={draft} />
         )}
 

@@ -269,7 +269,7 @@ export function PatientRecordPage() {
             ))
           )
         ) : tab === 'chat' ? (
-          <PatientChat clinicId={clinicId} patientId={patientId} onOpenSource={openSource} />
+          <PatientChat clinicId={clinicId} patientId={patientId} onOpenSource={openSource} aiOptOut={record.patient.aiOptOut} />
         ) : tab === 'assessments' ? (
           record.assessments.length === 0 ? (
             <EmptyState icon={Stethoscope} title="Nenhuma avaliação registrada" description="Comece pela avaliação inicial do paciente." />
@@ -341,7 +341,7 @@ export function PatientRecordPage() {
             : undefined
         }
         onSave={save}
-        assistant={me ? { clinicId, patientId } : undefined}
+        assistant={me ? { clinicId, patientId, aiOptOut: record?.patient.aiOptOut } : undefined}
       />
     </div>
   );

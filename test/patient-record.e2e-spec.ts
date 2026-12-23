@@ -556,6 +556,15 @@ describe('Patient record (e2e)', () => {
       .send({ action: 'correct', patientId: patient, fields: { plan: 'x' } })
       .expect(403);
     expect(fake.lastRequest).toBeUndefined();
+    // The record tells the screen, which then offers no assistant at all.
+    const refused = await t
+      .http()
+      .get(`/clinics/${clinic}/patients/${patient}/record`)
+      .set(auth(ana.token))
+      .expect(200);
+    expect(
+      (refused.body as { patient: { aiOptOut: boolean } }).patient.aiOptOut,
+    ).toBe(true);
     await t
       .http()
       .put(`/clinics/${clinic}/patients/${patient}`)
