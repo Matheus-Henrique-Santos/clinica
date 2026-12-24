@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useReducer, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Banknote, CalendarClock, ClipboardList, NotebookPen, ReceiptText, Repeat, Stethoscope, UserRound } from 'lucide-react';
 import { buttonVariants } from '../ui/buttonVariants';
@@ -51,6 +51,24 @@ export interface AppointmentDetailsModalProps {
   recordLink?: string;
 }
 
+/** setTimeout keeps delays in a signed 32-bit integer: longer ones fire at once. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/**
+ * Re-renders when the session starts, so done and no-show show up in a dialog
+ * opened before the start without reopening it. Cleared when it closes.
+ */
+function useRerenderAt(instant: number | null): void {
+  const [, tick] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    if (instant == null) return undefined;
+    const delay = instant - Date.now();
+    if (delay <= 0) return undefined;
+    const timer = setTimeout(tick, Math.min(delay, MAX_TIMER_MS));
+    return () => clearTimeout(timer);
+  });
+}
+
 function formatRange(appointment: Appointment): string {
   const day = formatInstant(appointment.startTime, { weekday: 'long', day: '2-digit', month: 'long' });
   return `${day}, ${formatClock(appointment.startTime)}–${formatClock(appointment.endTime)}`;
@@ -79,6 +97,11 @@ export function AppointmentDetailsModal({
 
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const waitNoticeId = useId();
+
+  const startsAt = appointment ? new Date(appointment.startTime).getTime() : null;
+  useRerenderAt(appointment && !readOnly && appointment.status === AppointmentStatus.CONFIRMED ? startsAt : null);
 
   const downloadReceipt = async () => {
     if (!appointment || !onDownloadReceipt) return;
@@ -110,9 +133,13 @@ export function AppointmentDetailsModal({
   const run = async (status: AppointmentStatus) => {
     if (!appointment) return;
     setPending(status);
+    setStatusError(null);
     try {
       await onChangeStatus(appointment, status);
       setConfirmCancel(false);
+    } catch (error) {
+      // Inside the dialog (a 409 included): a toast behind it would not be announced.
+      setStatusError(apiErrorMessage(error));
     } finally {
       setPending(null);
     }
@@ -123,6 +150,7 @@ export function AppointmentDetailsModal({
     setSeriesMode(null);
     setSeriesError(null);
     setReceiptError(null);
+    setStatusError(null);
     setNewTime('');
     onClose();
   };
@@ -132,7 +160,7 @@ export function AppointmentDetailsModal({
   }
 
   const transitions = readOnly ? [] : (nextStatusActions[appointment.status] ?? []);
-  const started = new Date(appointment.startTime).getTime() <= Date.now();
+  const started = (startsAt ?? 0) <= Date.now();
   const actions = started ? transitions : transitions.filter((action) => !OUTCOMES.includes(action.status));
   const waitsForStart = actions.length < transitions.length;
   const open = !readOnly && isMovable(appointment.status);
@@ -268,6 +296,12 @@ export function AppointmentDetailsModal({
           </section>
         )}
 
+        {statusError && (
+          <p role="alert" className="text-sm text-danger-700 dark:text-danger-300">
+            Não foi possível atualizar o status: {statusError}
+          </p>
+        )}
+
         {confirmCancel ? (
           <div role="group" aria-label="Confirmar cancelamento" className="rounded-control border border-danger-200 bg-danger-50 p-3 dark:border-danger-800 dark:bg-danger-950">
             <p className="text-sm text-danger-800 dark:text-danger-200">Cancelar este agendamento libera o horário na agenda.</p>
@@ -282,9 +316,14 @@ export function AppointmentDetailsModal({
           </div>
         ) : (
           (open || actions.length > 0) && (
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+            <div
+              role="group"
+              aria-label="Ações do atendimento"
+              aria-describedby={waitsForStart ? waitNoticeId : undefined}
+              className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4"
+            >
               {waitsForStart && (
-                <p className="mr-auto basis-full text-sm text-fg-muted sm:basis-auto">
+                <p id={waitNoticeId} className="mr-auto basis-full text-sm text-fg-muted sm:basis-auto">
                   Realizado e falta a partir das {formatClock(appointment.startTime)} do dia da sessão.
                 </p>
               )}

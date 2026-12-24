@@ -24,7 +24,6 @@ import { AppointmentFormModal, type AppointmentDraft } from '../components/appoi
 import { AppointmentDetailsModal } from '../components/agenda/AppointmentDetailsModal';
 import { reschedule } from '../components/agenda/reschedule';
 import {
-  apiErrorMessage,
   businessHoursOf,
   closedDays,
   freeSlotWindow,
@@ -257,15 +256,12 @@ export function AppointmentsPage() {
     );
   };
 
+  /** A failure is shown by the dialog itself, where a screen reader hears it. */
   const changeStatus = async (appointment: Appointment, status: AppointmentStatus) => {
-    try {
-      await appointmentsService.changeStatus(clinicId, appointment.id, { status });
-      toast.success('Status atualizado');
-      setDetails(null);
-      refresh();
-    } catch (error) {
-      toast.error('Não foi possível atualizar o status', apiErrorMessage(error));
-    }
+    await appointmentsService.changeStatus(clinicId, appointment.id, { status });
+    toast.success('Status atualizado');
+    setDetails(null);
+    refresh();
   };
 
   const detailProps = details
