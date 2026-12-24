@@ -85,7 +85,7 @@ export function PatientChat({ clinicId, patientId, onOpenSource, aiOptOut = fals
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
           {aiOptOut
-            ? 'Este paciente pediu para não usar inteligência artificial no atendimento, então o assistente fica desligado para ele. Para mudar, edite a ficha do paciente.'
+            ? 'O paciente não autorizou o uso de IA, então o assistente fica desligado para ele. Para mudar, edite a ficha do paciente.'
             : status?.installed === false
               ? 'O assistente de IA não está configurado nesta instalação do sistema.'
               : 'O assistente está desligado nesta clínica. O dono da clínica pode ligá-lo em Configurações.'}

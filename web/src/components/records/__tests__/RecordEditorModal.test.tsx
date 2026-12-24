@@ -31,12 +31,12 @@ describe('RecordEditorModal', () => {
     renderEditor(false);
     expect(await screen.findByRole('heading', { name: 'Assistente de redação' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Embasamento científico' })).toBeInTheDocument();
-    expect(screen.queryByText(/pediu para não usar inteligência artificial/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/O paciente não autorizou o uso de IA/)).not.toBeInTheDocument();
   });
 
   it('leaves both out, and says why, for a patient who refused AI', async () => {
     renderEditor(true);
-    expect(await screen.findByText(/pediu para não usar inteligência artificial/)).toBeInTheDocument();
+    expect(await screen.findByText(/O paciente não autorizou o uso de IA/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Assistente de redação' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Embasamento científico' })).not.toBeInTheDocument();
     expect(aiService.status).not.toHaveBeenCalled();

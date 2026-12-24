@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppointmentDetailsModal } from '../AppointmentDetailsModal';
 import { AppointmentStatus } from '../../../types';
 import type { Appointment } from '../../../types';
+import { expectNoAxeViolations } from '../../../test/axe';
 
 const appointment = (status: AppointmentStatus): Appointment => ({
   id: 'a-1',
@@ -19,10 +20,23 @@ const appointment = (status: AppointmentStatus): Appointment => ({
   createdAt: new Date(),
 });
 
+function renderWith(onChangeStatus: (appointment: Appointment, status: AppointmentStatus) => Promise<void>) {
+  return render(
+    <AppointmentDetailsModal
+      appointment={appointment(AppointmentStatus.CONFIRMED)}
+      patientName="João Araújo"
+      professionalName="Ana Souza"
+      onClose={() => {}}
+      onEdit={() => {}}
+      onChangeStatus={onChangeStatus}
+    />,
+  );
+}
+
 function renderDetails(status: AppointmentStatus) {
   const onChangeStatus = vi.fn().mockResolvedValue(undefined);
   const onEdit = vi.fn();
-  render(
+  const view = render(
     <AppointmentDetailsModal
       appointment={appointment(status)}
       patientName="João Araújo"
@@ -32,10 +46,14 @@ function renderDetails(status: AppointmentStatus) {
       onChangeStatus={onChangeStatus}
     />,
   );
-  return { onChangeStatus, onEdit };
+  return { ...view, onChangeStatus, onEdit };
 }
 
 describe('AppointmentDetailsModal', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('shows when, who and the notes of the appointment', () => {
     renderDetails(AppointmentStatus.CONFIRMED);
     expect(screen.getByRole('dialog', { name: 'João Araújo' })).toBeInTheDocument();
@@ -78,6 +96,80 @@ describe('AppointmentDetailsModal', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shows done and no-show the minute the session starts, without reopening', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2027-03-01T08:58:30-03:00'));
+      renderDetails(AppointmentStatus.CONFIRMED);
+      const actions = screen.getByRole('group', { name: 'Ações do atendimento' });
+      expect(actions).toHaveAccessibleDescription('Realizado e falta a partir das 09:00 do dia da sessão.');
+      expect(screen.queryByRole('button', { name: 'Marcar realizado' })).not.toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(89_000));
+      expect(screen.queryByRole('button', { name: 'Marcar realizado' })).not.toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.getByRole('button', { name: 'Marcar realizado' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Faltou' })).toBeInTheDocument();
+      expect(screen.queryByText(/Realizado e falta a partir/)).not.toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Ações do atendimento' })).not.toHaveAttribute('aria-describedby');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves no timer behind once closed', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2027-03-01T08:00:00-03:00'));
+      const schedule = vi.spyOn(globalThis, 'setTimeout');
+      const clear = vi.spyOn(globalThis, 'clearTimeout');
+      const { unmount } = renderDetails(AppointmentStatus.CONFIRMED);
+      const untilStart = schedule.mock.calls.findIndex(([, delay]) => delay === 60 * 60 * 1000);
+      expect(untilStart).toBeGreaterThanOrEqual(0);
+      unmount();
+      expect(clear).toHaveBeenCalledWith(schedule.mock.results[untilStart].value);
+      schedule.mockRestore();
+      clear.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a refused change of status inside the dialog, where it is announced', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-03-01T09:10:00-03:00'));
+    const onChangeStatus = vi
+      .fn()
+      .mockRejectedValueOnce({ response: { status: 409, data: { message: 'A sessão ainda não começou.' } } })
+      .mockResolvedValueOnce(undefined);
+    renderWith(onChangeStatus);
+    await userEvent.click(screen.getByRole('button', { name: 'Marcar realizado' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Não foi possível atualizar o status: A sessão ainda não começou.');
+    expect(screen.getByRole('dialog')).toContainElement(alert);
+    expect(screen.getByRole('button', { name: 'Marcar realizado' })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Faltou' }));
+    expect(onChangeStatus).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'a-1' }), AppointmentStatus.NO_SHOW);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('has no accessibility violations while waiting for the start or after a refusal', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const refuse = vi.fn().mockRejectedValue({ response: { status: 409, data: { message: 'Recusado.' } } });
+    vi.setSystemTime(new Date('2027-03-01T08:30:00-03:00'));
+    const waiting = renderWith(refuse);
+    await expectNoAxeViolations(waiting.container.ownerDocument.body);
+    waiting.unmount();
+
+    vi.setSystemTime(new Date('2027-03-01T09:10:00-03:00'));
+    const started = renderWith(refuse);
+    await userEvent.click(screen.getByRole('button', { name: 'Faltou' }));
+    await screen.findByRole('alert');
+    await expectNoAxeViolations(started.container.ownerDocument.body);
   });
 
   it('asks before cancelling', async () => {

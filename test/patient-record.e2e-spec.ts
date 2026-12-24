@@ -547,7 +547,7 @@ describe('Patient record (e2e)', () => {
     fake.lastRequest = undefined;
     const optedOut = await ask(ana.token, 'E a dor?').expect(403);
     expect((optedOut.body as { message: string }).message).toMatch(
-      /não autorizou/,
+      /O paciente não autorizou o uso de IA/,
     );
     await t
       .http()

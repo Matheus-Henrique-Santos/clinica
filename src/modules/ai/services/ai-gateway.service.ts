@@ -97,7 +97,7 @@ export class AiGatewayService {
     }
     if (patient?.aiOptOut) {
       throw new ForbiddenException(
-        'Este paciente não autorizou o uso do assistente de IA no prontuário',
+        'O paciente não autorizou o uso de IA. Para mudar, edite a ficha do paciente.',
       );
     }
     const { ai } = appConfig();

@@ -119,7 +119,7 @@ export function RecordEditorModal({ open, onClose, variant, title, description, 
         </div>
 
         {variant === 'evolution' && assistant?.aiOptOut && (
-          <p className="text-xs text-fg-subtle">Assistente de redação e embasamento desligados: este paciente pediu para não usar inteligência artificial.</p>
+          <p className="text-xs text-fg-subtle">O paciente não autorizou o uso de IA: assistente de redação e embasamento desligados.</p>
         )}
         {variant === 'evolution' && assistant && !assistant.aiOptOut && (
           <AiAssistPanel

@@ -36,7 +36,7 @@ describe('PatientChat', () => {
     const status = vi.mocked(aiService.status);
     renderChat(vi.fn(), true);
 
-    expect(await screen.findByText(/pediu para não usar inteligência artificial/)).toBeInTheDocument();
+    expect(await screen.findByText(/O paciente não autorizou o uso de IA/)).toBeInTheDocument();
     expect(screen.getByText(/edite a ficha do paciente/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Pergunta sobre o paciente')).not.toBeInTheDocument();
     expect(history).not.toHaveBeenCalled();

@@ -113,7 +113,7 @@ describe('AiGatewayService', () => {
         { ...context, patient: { aiOptOut: true } },
         request,
       ),
-    ).rejects.toThrow(/não autorizou/);
+    ).rejects.toThrow(/O paciente não autorizou o uso de IA/);
     expect(complete).not.toHaveBeenCalled();
   });
 
