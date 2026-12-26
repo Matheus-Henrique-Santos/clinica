@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClinicSection } from '../ClinicSection';
+import { aiService } from '../../../services/ai.service';
 import { clinicsService } from '../../../services/clinics.service';
 import { Toaster } from '../../ui/Toaster';
 import type { Clinic } from '../../../types';
@@ -21,8 +22,12 @@ const clinic = {
   observesOptionalHolidays: true,
 } as Clinic;
 
-async function renderSection(data: Clinic = clinic) {
+const installed = { enabled: false, installed: true, clinicConsent: false };
+
+async function renderSection(data: Clinic = clinic, status: Awaited<ReturnType<typeof aiService.status>> | Error = installed) {
   vi.spyOn(clinicsService, 'getById').mockResolvedValue(data);
+  if (status instanceof Error) vi.spyOn(aiService, 'status').mockRejectedValue(status);
+  else vi.spyOn(aiService, 'status').mockResolvedValue(status);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ClinicSection clinicId="c" />
@@ -87,5 +92,42 @@ describe('ClinicSection', () => {
     expect(await screen.findByText('Informe o nome da clínica')).toBeInTheDocument();
     expect(screen.getByText('E-mail inválido')).toBeInTheDocument();
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('says when the assistant is on but this installation has no provider', async () => {
+    await renderSection(
+      { ...clinic, aiEnabled: true, aiEnabledAt: '2026-12-01T12:00:00Z' } as Clinic,
+      { enabled: false, installed: false, clinicConsent: true },
+    );
+    const note = await screen.findByText(/Ligado, mas sem provedor configurado/);
+    expect(note).toHaveAttribute('id', 'ai-provider-missing');
+    const toggle = screen.getByLabelText(/Usar o assistente de IA/);
+    expect(toggle).toBeChecked();
+    expect(toggle.getAttribute('aria-describedby')).toContain('ai-provider-missing');
+    await expectNoAxeViolations();
+  });
+
+  it('warns while turning it on without a provider, and stops when unticked', async () => {
+    const user = await renderSection(clinic, { enabled: false, installed: false, clinicConsent: false });
+    await waitFor(() => expect(aiService.status).toHaveBeenCalledWith('c'));
+    expect(screen.queryByText(/sem provedor configurado/i)).not.toBeInTheDocument();
+    const toggle = screen.getByLabelText(/Usar o assistente de IA/);
+    await user.click(toggle);
+    expect(await screen.findByText(/^Sem provedor configurado/)).toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.queryByText(/sem provedor configurado/i)).not.toBeInTheDocument();
+    expect(toggle.getAttribute('aria-describedby')).toBe('ai-consent-help');
+  });
+
+  it('says nothing about the provider when there is one', async () => {
+    await renderSection({ ...clinic, aiEnabled: true } as Clinic, { enabled: true, installed: true, clinicConsent: true });
+    await waitFor(() => expect(aiService.status).toHaveBeenCalled());
+    expect(screen.queryByText(/sem provedor configurado/i)).not.toBeInTheDocument();
+  });
+
+  it('does not invent a missing provider when the status check fails', async () => {
+    await renderSection({ ...clinic, aiEnabled: true } as Clinic, new Error('rede'));
+    await waitFor(() => expect(aiService.status).toHaveBeenCalled());
+    expect(screen.queryByText(/sem provedor configurado/i)).not.toBeInTheDocument();
   });
 });
