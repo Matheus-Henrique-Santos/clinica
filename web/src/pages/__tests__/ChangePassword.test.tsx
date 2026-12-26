@@ -75,6 +75,27 @@ describe('a handed out password', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument();
   });
 
+  it('calls the password being replaced "provisória", in the checks and in the refusal', async () => {
+    vi.spyOn(authService, 'getProfile').mockResolvedValue(ana);
+    const change = vi
+      .spyOn(authService, 'changePassword')
+      .mockRejectedValue({ response: { status: 422, data: { code: 'wrong_temporary_password', message: 'A senha provisória não confere' } } });
+    window.history.pushState({}, '', '/password');
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Salvar e entrar' }));
+    expect(await screen.findByText('Informe a senha provisória')).toBeInTheDocument();
+    await fill(user, 'abc123def456', 'abc123def456');
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }));
+    expect(await screen.findByText('Escolha uma senha diferente da provisória')).toBeInTheDocument();
+    expect(screen.queryByText(/da atual/)).not.toBeInTheDocument();
+    await fill(user, 'chute-errado', 'minha-senha-nova');
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }));
+    expect(await screen.findByText('A senha provisória não confere')).toBeInTheDocument();
+    expect(change).toHaveBeenCalledTimes(1);
+    await expectNoAxeViolations();
+  });
+
   it('may be left for later by signing out', async () => {
     vi.spyOn(authService, 'getProfile').mockResolvedValue(ana);
     window.history.pushState({}, '', '/password');
