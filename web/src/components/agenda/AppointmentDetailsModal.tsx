@@ -1,6 +1,6 @@
 import { useEffect, useId, useReducer, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Banknote, CalendarClock, ClipboardList, NotebookPen, ReceiptText, Repeat, Stethoscope, UserRound } from 'lucide-react';
+import { Banknote, CalendarClock, ClipboardList, NotebookPen, ReceiptText, Repeat, Stethoscope, Undo2, UserRound } from 'lucide-react';
 import { buttonVariants } from '../ui/buttonVariants';
 import { Input } from '../ui/Input';
 import { Modal } from '../ui/Modal';
@@ -22,6 +22,9 @@ interface StatusAction {
 /** Outcomes the API accepts only from the session's start. */
 const OUTCOMES: readonly AppointmentStatus[] = [AppointmentStatus.COMPLETED, AppointmentStatus.NO_SHOW];
 
+/** How long the API takes back a done or no-show after it was marked. */
+export const OUTCOME_UNDO_MINUTES = 15;
+
 /** Mirrors the transitions accepted by the API. */
 const nextStatusActions: Partial<Record<AppointmentStatus, StatusAction[]>> = {
   [AppointmentStatus.PENDING]: [{ label: 'Confirmar', status: AppointmentStatus.CONFIRMED, variant: 'outline' }],
@@ -38,6 +41,8 @@ export interface AppointmentDetailsModalProps {
   onClose: () => void;
   onEdit: (appointment: Appointment) => void;
   onChangeStatus: (appointment: Appointment, status: AppointmentStatus) => Promise<void>;
+  /** Takes back a done or no-show marked shortly before. */
+  onUndoOutcome?: (appointment: Appointment) => Promise<void>;
   /** Package actions: this session and every later open one. */
   onCancelFollowing?: (appointment: Appointment) => Promise<void>;
   onRescheduleFollowing?: (appointment: Appointment, startTime: string) => Promise<void>;
@@ -81,6 +86,7 @@ export function AppointmentDetailsModal({
   onClose,
   onEdit,
   onChangeStatus,
+  onUndoOutcome,
   onCancelFollowing,
   onRescheduleFollowing,
   onDownloadReceipt,
@@ -98,10 +104,31 @@ export function AppointmentDetailsModal({
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
   const waitNoticeId = useId();
+  const undoNoticeId = useId();
 
   const startsAt = appointment ? new Date(appointment.startTime).getTime() : null;
   useRerenderAt(appointment && !readOnly && appointment.status === AppointmentStatus.CONFIRMED ? startsAt : null);
+  // The undo button goes away when the window closes, without reopening.
+  const undoUntil =
+    appointment?.outcomeAt && OUTCOMES.includes(appointment.status)
+      ? new Date(appointment.outcomeAt).getTime() + OUTCOME_UNDO_MINUTES * 60_000
+      : null;
+  useRerenderAt(!readOnly && onUndoOutcome ? undoUntil : null);
+
+  const undoOutcome = async () => {
+    if (!appointment || !onUndoOutcome) return;
+    setUndoBusy(true);
+    setStatusError(null);
+    try {
+      await onUndoOutcome(appointment);
+    } catch (error) {
+      setStatusError(apiErrorMessage(error));
+    } finally {
+      setUndoBusy(false);
+    }
+  };
 
   const downloadReceipt = async () => {
     if (!appointment || !onDownloadReceipt) return;
@@ -164,6 +191,8 @@ export function AppointmentDetailsModal({
   const actions = started ? transitions : transitions.filter((action) => !OUTCOMES.includes(action.status));
   const waitsForStart = actions.length < transitions.length;
   const open = !readOnly && isMovable(appointment.status);
+  // Strictly before the deadline: the API refuses from the minute after it.
+  const undoable = !readOnly && !!onUndoOutcome && undoUntil != null && Date.now() < undoUntil;
 
   return (
     <Modal open onClose={close} title={patientName} className="max-w-md">
@@ -294,6 +323,18 @@ export function AppointmentDetailsModal({
               </div>
             )}
           </section>
+        )}
+
+        {undoable && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface-muted/60 p-3">
+            <p id={undoNoticeId} className="text-sm text-fg-muted">
+              Marcou por engano? Dá para desfazer até as {formatClock(new Date(undoUntil))}.
+            </p>
+            <Button variant="outline" size="sm" loading={undoBusy} aria-describedby={undoNoticeId} onClick={undoOutcome}>
+              <Undo2 aria-hidden="true" />
+              Desfazer
+            </Button>
+          </div>
         )}
 
         {statusError && (

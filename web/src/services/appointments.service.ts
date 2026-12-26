@@ -102,6 +102,12 @@ export const appointmentsService = {
     return response.data;
   },
 
+  /** Takes back a done or no-show marked by mistake: the session is confirmed again. */
+  async undoOutcome(clinicId: string, appointmentId: string) {
+    const response = await api.post<Appointment>(`/clinics/${clinicId}/appointments/${appointmentId}/undo-outcome`);
+    return response.data;
+  },
+
   /** PDF receipt of a finished session, with the file name the API gives it. */
   async receipt(clinicId: string, appointmentId: string): Promise<{ blob: Blob; filename: string }> {
     const response = await api.get<Blob>(`/clinics/${clinicId}/appointments/${appointmentId}/receipt`, { responseType: 'blob' });
