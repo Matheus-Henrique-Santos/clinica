@@ -470,11 +470,14 @@ export class AppointmentsService {
         !current.agendaBookingId
       ) {
         throw new ConflictException(
-          'A reserva desta sessão na agenda compartilhada foi cancelada: agende de novo',
+          'Esta sessão está sem reserva na agenda compartilhada: agende de novo',
         );
       }
       if (current.status === AppointmentStatus.NO_SHOW) {
-        if (seen.status !== AppointmentStatus.NO_SHOW) {
+        if (
+          seen.status !== AppointmentStatus.NO_SHOW ||
+          seen.professionalId !== current.professionalId
+        ) {
           throw new ConflictException(
             'A sessão mudou enquanto era desfeita: abra de novo e tente outra vez',
           );
@@ -517,7 +520,14 @@ export class AppointmentsService {
         current.id,
       );
     } catch (error) {
-      throw error instanceof ConflictException ? taken() : error;
+      if (error instanceof ConflictException) throw taken();
+      // Hours or time off changed since the mark: say so as an undo.
+      if (error instanceof UnprocessableEntityException) {
+        throw new ConflictException(
+          `Não dá para devolver o horário desta sessão: ${error.message}`,
+        );
+      }
+      throw error;
     }
   }
 

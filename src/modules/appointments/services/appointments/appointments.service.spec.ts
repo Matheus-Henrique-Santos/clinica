@@ -495,6 +495,18 @@ describe('AppointmentsService', () => {
       );
       expect(manager.update).not.toHaveBeenCalled();
 
+      // Hours changed since the mark: still a 409, worded as an undo.
+      availability.assertBookable.mockRejectedValueOnce(
+        new UnprocessableEntityException('Fora da jornada do profissional'),
+      );
+      await expect(
+        service.undoOutcome('apt-1', 'clinic-a', 'user-1'),
+      ).rejects.toThrow(
+        new ConflictException(
+          'Não dá para devolver o horário desta sessão: Fora da jornada do profissional',
+        ),
+      );
+
       // A done session never gave its hour away: no check.
       availability.assertBookable.mockClear();
       shown(marked(AppointmentStatus.COMPLETED));
@@ -515,7 +527,7 @@ describe('AppointmentsService', () => {
       shown({ ...marked(), agendaBookingId: null });
       await expect(
         service.undoOutcome('apt-1', 'clinic-a', 'user-1'),
-      ).rejects.toThrow(/agenda compartilhada foi cancelada/);
+      ).rejects.toThrow(/sem reserva na agenda compartilhada/);
     });
   });
 
