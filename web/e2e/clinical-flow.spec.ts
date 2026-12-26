@@ -48,11 +48,16 @@ test('reception sees the clinic agenda and issues a receipt, but not the pending
   await shot(page, 'recepcao-agenda');
 
   // A finished session of last week: the ones the patient missed have no receipt.
+  // The demo only books weekdays of the last 7 days, so on a Saturday last week
+  // is empty and this week's Monday to Friday holds them instead.
   await page.getByRole('button', { name: 'Lista' }).click();
   await page.getByRole('button', { name: 'Período anterior' }).click();
   const details = page.getByRole('dialog');
   const receipt = details.getByRole('button', { name: 'Baixar recibo' });
   const titles = page.locator('.fc-list-event-title');
+  const empty = page.getByText('Nenhum agendamento neste período');
+  await expect(titles.first().or(empty)).toBeVisible();
+  if (await empty.isVisible()) await page.getByRole('button', { name: 'Próximo período' }).click();
   await expect(titles.first()).toBeVisible();
   for (let row = 0; row < (await titles.count()); row++) {
     await titles.nth(row).click();
