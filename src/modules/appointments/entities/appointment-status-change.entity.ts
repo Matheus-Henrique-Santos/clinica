@@ -9,8 +9,8 @@ import { AppointmentStatus } from './appointment.entity';
 
 /**
  * Who moved a session from one status to another and when, written in the
- * same transaction as the change. Append-only: an undone outcome is a new
- * row, never an edit of the one it reverts.
+ * same transaction as the change. Append-only (database trigger): an undone
+ * outcome is a new row, never an edit of the one it reverts.
  */
 @Entity('appointment_status_changes')
 @Index(['clinicId', 'appointmentId', 'createdAt'])
@@ -42,8 +42,9 @@ export class AppointmentStatusChange {
   @Column({ default: false })
   undo: boolean;
 
-  @Column({ type: 'uuid' })
-  userId: string;
+  /** Null when the shared agenda cancelled the session on its own. */
+  @Column({ type: 'uuid', nullable: true })
+  userId: string | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

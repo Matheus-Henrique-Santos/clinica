@@ -26,6 +26,7 @@ import {
   Appointment,
   AppointmentStatus,
 } from '../appointments/entities/appointment.entity';
+import { AppointmentStatusChange } from '../appointments/entities/appointment-status-change.entity';
 import { PatientNotices } from '../notifications/services/patient-notices.service';
 import { ACTIVE_STATUSES } from '../availability/services/availability.service';
 import { SCHEDULING_PORT, type SchedulingPort } from './scheduling.port';
@@ -117,6 +118,16 @@ export class AgendaWebhookController {
           ? { status: AppointmentStatus.CANCELLED, agendaBookingId: null }
           : { agendaBookingId: null },
       );
+      if (wasActive) {
+        // No one of the clinic did it: the history row has no author.
+        await manager.insert(AppointmentStatusChange, {
+          clinicId: appointment.clinicId,
+          appointmentId: appointment.id,
+          fromStatus: appointment.status,
+          toStatus: AppointmentStatus.CANCELLED,
+          userId: null,
+        });
+      }
       return wasActive ? appointment : null;
     });
     if (cancelled) await this.notices.cancelled(cancelled);

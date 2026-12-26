@@ -40,6 +40,7 @@ import {
   SeriesFollowingDto,
   SeriesRuleDto,
 } from '../../dto/appointment-series.dto';
+import { AppointmentStatusChange } from '../../entities/appointment-status-change.entity';
 import { AppointmentSeries } from '../../entities/appointment-series.entity';
 import {
   Appointment,
@@ -200,13 +201,13 @@ export class AppointmentSeriesService {
     clinicId: string,
     id: string,
     dto: SeriesFollowingDto,
-    role?: UserRole,
+    actor?: { id: string; role: UserRole },
     now = new Date(),
   ) {
     const { following } = await this.dataSource.transaction(async (manager) => {
       const found = await this.following(manager, clinicId, id, dto, now);
       if (
-        role === UserRole.PROFESSIONAL &&
+        actor?.role === UserRole.PROFESSIONAL &&
         found.following.some(
           (a) => a.professionalId !== found.series.professionalId,
         )
@@ -220,6 +221,16 @@ export class AppointmentSeriesService {
           Appointment,
           { id: In(found.following.map((a) => a.id)), clinicId },
           { status: AppointmentStatus.CANCELLED },
+        );
+        await manager.insert(
+          AppointmentStatusChange,
+          found.following.map((a) => ({
+            clinicId,
+            appointmentId: a.id,
+            fromStatus: a.status,
+            toStatus: AppointmentStatus.CANCELLED,
+            userId: actor?.id ?? null,
+          })),
         );
       }
       return found;

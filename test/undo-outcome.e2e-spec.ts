@@ -229,4 +229,62 @@ describe('Undoing done or no-show marked by mistake (e2e)', () => {
 
     await undo(id, 200);
   });
+
+  it('gives a no-show its hour back only while no one else took it', async () => {
+    const id = await confirmed();
+    now = new Date('2027-03-01T18:00:00Z');
+    await mark(id, 'no_show');
+    const { startTime, endTime } = (
+      await t.http().get(`${base}/appointments/${id}`).set(owner).expect(200)
+    ).body as { startTime: string; endTime: string };
+    // The reception fits someone else into the hour the no-show freed.
+    const fitted = await send(
+      'post',
+      '/appointments',
+      owner,
+      { professionalId: ana.id, startTime, endTime },
+      201,
+    );
+
+    expect((await undo(id, 409)).message).toMatch(/já foi ocupado/);
+
+    await send(
+      'put',
+      `/appointments/${fitted.id}/status`,
+      owner,
+      { status: 'cancelled' },
+      200,
+    );
+    await undo(id, 200, owner);
+  });
+
+  it('keeps the history of cancellations too, and never lets it be edited', async () => {
+    const id = await confirmed();
+    await t
+      .http()
+      .delete(`${base}/appointments/${id}`)
+      .set(ana.auth)
+      .expect(200);
+
+    const { manager } = t.app.get(DataSource);
+    const rows = await manager.find(AppointmentStatusChange, {
+      where: { appointmentId: id },
+      order: { createdAt: 'ASC' },
+    });
+    expect(rows.map((row) => [row.toStatus, row.userId])).toEqual([
+      ['confirmed', owner.userId],
+      ['cancelled', ana.userId],
+    ]);
+    await expect(
+      manager.query(
+        `UPDATE "appointment_status_changes" SET "userId" = NULL WHERE id = $1`,
+        [rows[1].id],
+      ),
+    ).rejects.toThrow(/append-only/);
+    await expect(
+      manager.query(`DELETE FROM "appointment_status_changes" WHERE id = $1`, [
+        rows[1].id,
+      ]),
+    ).rejects.toThrow(/append-only/);
+  });
 });
