@@ -258,9 +258,17 @@ export function AppointmentsPage() {
 
   /** A failure is shown by the dialog itself, where a screen reader hears it. */
   const changeStatus = async (appointment: Appointment, status: AppointmentStatus) => {
-    await appointmentsService.changeStatus(clinicId, appointment.id, { status });
+    const saved = await appointmentsService.changeStatus(clinicId, appointment.id, { status });
     toast.success('Status atualizado');
-    setDetails(null);
+    // Done and no-show keep the dialog open, where "Desfazer" shows up for a while.
+    setDetails(saved.outcomeAt ? (shown) => (shown?.id === appointment.id ? { ...shown, status: saved.status, outcomeAt: saved.outcomeAt } : shown) : null);
+    refresh();
+  };
+
+  const undoOutcome = async (appointment: Appointment) => {
+    const saved = await appointmentsService.undoOutcome(clinicId, appointment.id);
+    toast.success('Resultado desfeito', 'A sessão voltou para confirmada.');
+    setDetails((shown) => (shown?.id === appointment.id ? { ...shown, status: saved.status, outcomeAt: null } : shown));
     refresh();
   };
 
@@ -441,6 +449,7 @@ export function AppointmentsPage() {
           setFormOpen(true);
         }}
         onChangeStatus={changeStatus}
+        onUndoOutcome={undoOutcome}
         readOnly={!!details && !mayChange(details.professionalId)}
         recordLink={
           details?.patientId && user && CLINICAL_ROLES.includes(user.role)

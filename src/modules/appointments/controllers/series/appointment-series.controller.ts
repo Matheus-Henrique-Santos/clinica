@@ -71,7 +71,7 @@ export class AppointmentSeriesController {
     @Body() dto: SeriesFollowingDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.series.cancelFollowing(clinicId, id, dto, user.role);
+    return this.series.cancelFollowing(clinicId, id, dto, user);
   }
 
   @Post(':id/reschedule')

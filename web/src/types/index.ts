@@ -115,6 +115,8 @@ export interface Appointment {
   notes?: string;
   /** Price in reais. */
   value?: number | null;
+  /** When done or no-show was marked; undoing it is possible for a short while. */
+  outcomeAt?: string | null;
   isActive: boolean;
   createdAt: Date;
 }

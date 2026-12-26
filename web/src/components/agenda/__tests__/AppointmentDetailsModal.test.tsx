@@ -187,6 +187,83 @@ describe('AppointmentDetailsModal', () => {
     expect(screen.queryByRole('button', { name: 'Cancelar' })).not.toBeInTheDocument();
   });
 
+  describe('undo of done and no-show', () => {
+    const markedAt = '2027-03-01T09:40:00-03:00';
+    const open = (props: Partial<Parameters<typeof AppointmentDetailsModal>[0]> = {}) => {
+      const onUndoOutcome = vi.fn().mockResolvedValue(undefined);
+      const view = render(
+        <AppointmentDetailsModal
+          appointment={{ ...appointment(AppointmentStatus.COMPLETED), outcomeAt: markedAt }}
+          patientName="João Araújo"
+          professionalName="Ana Souza"
+          onClose={() => {}}
+          onEdit={() => {}}
+          onChangeStatus={vi.fn()}
+          onUndoOutcome={onUndoOutcome}
+          {...props}
+        />,
+      );
+      return { ...view, onUndoOutcome };
+    };
+
+    it('offers it until the deadline and takes it away then, without reopening', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date('2027-03-01T09:54:30-03:00'));
+        const { onUndoOutcome } = open();
+        const undo = screen.getByRole('button', { name: 'Desfazer' });
+        expect(undo).toHaveAccessibleDescription('Marcou por engano? Dá para desfazer até as 09:55.');
+
+        await act(() => vi.advanceTimersByTimeAsync(29_000));
+        expect(screen.getByRole('button', { name: 'Desfazer' })).toBeInTheDocument();
+
+        await act(() => vi.advanceTimersByTimeAsync(1_000));
+        expect(screen.queryByRole('button', { name: 'Desfazer' })).not.toBeInTheDocument();
+        expect(screen.queryByText(/Dá para desfazer/)).not.toBeInTheDocument();
+        expect(onUndoOutcome).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('undoes a no-show too, and is not offered without a mark, read-only or on other statuses', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-03-01T09:45:00-03:00'));
+      const noShow = open({ appointment: { ...appointment(AppointmentStatus.NO_SHOW), outcomeAt: markedAt } });
+      expect(screen.getByRole('button', { name: 'Desfazer' })).toBeInTheDocument();
+      noShow.unmount();
+
+      for (const props of [
+        { appointment: appointment(AppointmentStatus.COMPLETED) },
+        { readOnly: true },
+        { onUndoOutcome: undefined },
+        { appointment: { ...appointment(AppointmentStatus.CANCELLED), outcomeAt: markedAt } },
+      ]) {
+        const view = open(props);
+        expect(screen.queryByRole('button', { name: 'Desfazer' })).not.toBeInTheDocument();
+        view.unmount();
+      }
+    });
+
+    it("shows the API's refusal inside the dialog and has no accessibility violations", async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-03-01T09:45:00-03:00'));
+      const refused = {
+        response: { status: 409, data: { message: 'A evolução desta sessão já foi assinada no prontuário: corrija com um adendo' } },
+      };
+      const view = open();
+      view.onUndoOutcome.mockRejectedValueOnce(refused);
+      await expectNoAxeViolations(view.container.ownerDocument.body);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Desfazer' }));
+      expect(view.onUndoOutcome).toHaveBeenCalledWith(expect.objectContaining({ id: 'a-1' }));
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('assinada no prontuário');
+      expect(screen.getByRole('dialog')).toContainElement(alert);
+      await expectNoAxeViolations(view.container.ownerDocument.body);
+    });
+  });
+
   describe('receipt', () => {
     const finished = { ...appointment(AppointmentStatus.COMPLETED), value: 120.5 };
     const open = (props: Partial<Parameters<typeof AppointmentDetailsModal>[0]> = {}) =>

@@ -12,6 +12,9 @@ import {
   Appointment,
   AppointmentStatus,
 } from '../../entities/appointment.entity';
+import { AppointmentStatusChange } from '../../entities/appointment-status-change.entity';
+import { Evolution } from '../../../evolution/entities/evolution.entity';
+import { RecordStatus } from '../../../evolution/domain/clinical-record';
 import { CreateAppointmentDto } from '../../dto/create-appointment.dto';
 import { UpdateAppointmentDto } from '../../dto/update-appointment.dto';
 import { ChangeStatusDto } from '../../dto/change-status.dto';
@@ -27,8 +30,10 @@ import { AppointmentType } from '../../../availability/entities/appointment-type
 import {
   ACTIVE_STATUSES,
   AvailabilityService,
+  lockProfessionalAgenda,
   takesPlace,
 } from '../../../availability/services/availability.service';
+import { SchedulingDriverName } from '../../../../config/env.validation';
 import {
   SCHEDULING_PORT,
   type SchedulingPort,
@@ -44,6 +49,15 @@ const OUTCOMES: readonly AppointmentStatus[] = [
   AppointmentStatus.NO_SHOW,
   AppointmentStatus.NO_SHOW_WITHOUT_WARNING,
 ];
+
+/** Outcomes the session dialog marks, and so the ones that can be undone. */
+const UNDOABLE: readonly AppointmentStatus[] = [
+  AppointmentStatus.COMPLETED,
+  AppointmentStatus.NO_SHOW,
+];
+
+/** How long after marking done or no-show the mark can still be undone. */
+export const OUTCOME_UNDO_MINUTES = 15;
 
 @Injectable()
 export class AppointmentsService {
@@ -323,7 +337,12 @@ export class AppointmentsService {
     });
   }
 
-  async changeStatus(id: string, dto: ChangeStatusDto, clinicId: string) {
+  async changeStatus(
+    id: string,
+    dto: ChangeStatusDto,
+    clinicId: string,
+    actorId: string,
+  ) {
     const validTransitions: Record<AppointmentStatus, AppointmentStatus[]> = {
       [AppointmentStatus.PENDING]: [
         AppointmentStatus.CONFIRMED,
@@ -344,6 +363,7 @@ export class AppointmentsService {
     const { appointment } = await this.transitionStatus(
       id,
       clinicId,
+      actorId,
       dto.status,
       ({ status: current, startTime }) => {
         const allowedTransitions = validTransitions[current] || [];
@@ -376,10 +396,11 @@ export class AppointmentsService {
    * Cancels instead of deleting. Cancelling twice is a no-op; a finished
    * appointment (completed, no-show) keeps its history and is a 409.
    */
-  async delete(id: string, clinicId: string) {
+  async delete(id: string, clinicId: string, actorId: string) {
     const { appointment, changed } = await this.transitionStatus(
       id,
       clinicId,
+      actorId,
       AppointmentStatus.CANCELLED,
       ({ status: current }) => {
         if (current === AppointmentStatus.CANCELLED) return 'unchanged';
@@ -395,6 +416,122 @@ export class AppointmentsService {
   }
 
   /**
+   * Takes back a done or no-show marked by mistake: the session is confirmed
+   * again, for a short while after the mark and only while no signed note
+   * stands on it. A no-show had freed its hour, so it only comes back if the
+   * hour and the room are still free. Who marked and who undid stay in the
+   * status history.
+   */
+  async undoOutcome(id: string, clinicId: string, actorId: string) {
+    const seen = await this.findById(id, clinicId);
+    const appointment = await this.dataSource.transaction(async (manager) => {
+      // Same order as every booking and move (agenda, then row): no deadlock.
+      if (seen.status === AppointmentStatus.NO_SHOW) {
+        await lockProfessionalAgenda(manager, seen.professionalId);
+      }
+      const current = await manager.findOne(Appointment, {
+        where: { id, clinicId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!current) {
+        throw new NotFoundException('Agendamento não encontrado');
+      }
+      if (!UNDOABLE.includes(current.status)) {
+        throw new ConflictException(
+          'Só dá para desfazer uma sessão marcada como realizada ou falta',
+        );
+      }
+      if (!current.outcomeAt) {
+        throw new ConflictException(
+          'Esta sessão não tem marcação registrada para desfazer',
+        );
+      }
+      const deadline =
+        current.outcomeAt.getTime() + OUTCOME_UNDO_MINUTES * 60_000;
+      if (this.now().getTime() > deadline) {
+        throw new ConflictException(
+          `O prazo para desfazer acabou: dá para desfazer até ${OUTCOME_UNDO_MINUTES} minutos depois de marcar`,
+        );
+      }
+      // Read under a share lock: a signature committing meanwhile is waited
+      // for and seen, never missed.
+      const notes = await manager.find(Evolution, {
+        where: { clinicId, appointmentId: id, isActive: true },
+        select: { id: true, status: true },
+        lock: { mode: 'pessimistic_read' },
+      });
+      if (notes.some((note) => note.status === RecordStatus.SIGNED)) {
+        throw new ConflictException(
+          'A evolução desta sessão já foi assinada no prontuário: corrija com um adendo',
+        );
+      }
+      if (
+        this.scheduling.driver !== SchedulingDriverName.Local &&
+        !current.agendaBookingId
+      ) {
+        throw new ConflictException(
+          'Esta sessão está sem reserva na agenda compartilhada: agende de novo',
+        );
+      }
+      if (current.status === AppointmentStatus.NO_SHOW) {
+        if (
+          seen.status !== AppointmentStatus.NO_SHOW ||
+          seen.professionalId !== current.professionalId
+        ) {
+          throw new ConflictException(
+            'A sessão mudou enquanto era desfeita: abra de novo e tente outra vez',
+          );
+        }
+        await this.assertHourStillFree(manager, clinicId, current);
+      }
+      return this.applyStatus(
+        manager,
+        current,
+        AppointmentStatus.CONFIRMED,
+        actorId,
+        true,
+      );
+    });
+    return appointment;
+  }
+
+  /** A no-show gave its hour away: the same booking rules decide if it is still there. */
+  private async assertHourStillFree(
+    manager: EntityManager,
+    clinicId: string,
+    current: Appointment,
+  ) {
+    const taken = () =>
+      new ConflictException(
+        'O horário desta sessão já foi ocupado por outro atendimento',
+      );
+    try {
+      await this.availability.assertBookable(manager, clinicId, {
+        professionalId: current.professionalId,
+        start: current.startTime,
+        end: current.endTime,
+        excludeAppointmentId: current.id,
+      });
+      await this.assertRoomFree(
+        manager,
+        clinicId,
+        current.roomId,
+        current,
+        current.id,
+      );
+    } catch (error) {
+      if (error instanceof ConflictException) throw taken();
+      // Hours or time off changed since the mark: say so as an undo.
+      if (error instanceof UnprocessableEntityException) {
+        throw new ConflictException(
+          `Não dá para devolver o horário desta sessão: ${error.message}`,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Status change under the appointment's row lock, read inside the
    * transaction: a move that commits meanwhile is neither overwritten (only
    * the status column is written) nor judged against a stale status. A
@@ -403,6 +540,7 @@ export class AppointmentsService {
   private async transitionStatus(
     id: string,
     clinicId: string,
+    actorId: string,
     next: AppointmentStatus,
     check: (current: Appointment) => 'unchanged' | void,
   ): Promise<{ appointment: Appointment; changed: boolean }> {
@@ -417,8 +555,13 @@ export class AppointmentsService {
       if (check(current) === 'unchanged') {
         return { appointment: current, changed: false };
       }
-      await manager.update(Appointment, { id, clinicId }, { status: next });
-      return { appointment: { ...current, status: next }, changed: true };
+      const appointment = await this.applyStatus(
+        manager,
+        current,
+        next,
+        actorId,
+      );
+      return { appointment, changed: true };
     });
     // Only once the cancellation is committed: a rollback must never leave
     // the slot freed in the shared agenda and still taken here.
@@ -426,6 +569,39 @@ export class AppointmentsService {
       await this.scheduling.release(this.dataSource.manager, clinicId, [id]);
     }
     return result;
+  }
+
+  /**
+   * Writes the status, and the outcome mark that starts the undo window
+   * (any other status, an undo included, clears it), with its history row.
+   */
+  private async applyStatus(
+    manager: EntityManager,
+    current: Appointment,
+    next: AppointmentStatus,
+    actorId: string,
+    undo = false,
+  ): Promise<Appointment> {
+    const marked = UNDOABLE.includes(next);
+    const changes = {
+      status: next,
+      outcomeAt: marked ? this.now() : null,
+      outcomeBy: marked ? actorId : null,
+    };
+    await manager.update(
+      Appointment,
+      { id: current.id, clinicId: current.clinicId },
+      changes,
+    );
+    await manager.insert(AppointmentStatusChange, {
+      clinicId: current.clinicId,
+      appointmentId: current.id,
+      fromStatus: current.status,
+      toStatus: next,
+      undo,
+      userId: actorId,
+    });
+    return { ...current, ...changes };
   }
 
   /**

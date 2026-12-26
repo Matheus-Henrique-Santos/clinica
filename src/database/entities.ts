@@ -7,6 +7,7 @@ import { Professional } from '../modules/professionals/entities/professional.ent
 import { Patient } from '../modules/patients/entities/patient.entity';
 import { Appointment } from '../modules/appointments/entities/appointment.entity';
 import { AppointmentSeries } from '../modules/appointments/entities/appointment-series.entity';
+import { AppointmentStatusChange } from '../modules/appointments/entities/appointment-status-change.entity';
 import { Evolution } from '../modules/evolution/entities/evolution.entity';
 import { ClinicalAssessment } from '../modules/evolution/entities/clinical-assessment.entity';
 import { ClinicalAddendum } from '../modules/evolution/entities/clinical-addendum.entity';
@@ -26,6 +27,7 @@ export const entities = [
   Patient,
   Appointment,
   AppointmentSeries,
+  AppointmentStatusChange,
   Evolution,
   ClinicalAssessment,
   ClinicalAddendum,
