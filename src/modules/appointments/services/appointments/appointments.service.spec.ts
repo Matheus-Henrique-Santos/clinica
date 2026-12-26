@@ -40,6 +40,8 @@ describe('AppointmentsService', () => {
     query: jest.Mock;
     findOne: jest.Mock;
     update: jest.Mock;
+    insert: jest.Mock;
+    exists: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
   let service: AppointmentsService;
@@ -103,6 +105,8 @@ describe('AppointmentsService', () => {
       query: jest.fn().mockResolvedValue([]),
       findOne: jest.fn().mockResolvedValue(existing()),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
+      insert: jest.fn().mockResolvedValue({}),
+      exists: jest.fn().mockResolvedValue(false),
       createQueryBuilder: jest.fn(() => appointments.queryBuilder),
     };
     scheduling = {
@@ -272,6 +276,7 @@ describe('AppointmentsService', () => {
         'apt-1',
         { status: to },
         'clinic-a',
+        'user-1',
       );
 
       expect(saved.status).toBe(to);
@@ -285,7 +290,7 @@ describe('AppointmentsService', () => {
       manager.findOne.mockResolvedValue(existing({ status: from }));
 
       await expect(
-        service.changeStatus('apt-1', { status: to }, 'clinic-a'),
+        service.changeStatus('apt-1', { status: to }, 'clinic-a', 'user-1'),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(manager.update).not.toHaveBeenCalled();
     });
@@ -299,7 +304,7 @@ describe('AppointmentsService', () => {
         now = new Date('2026-12-07T12:59:59.999Z');
 
         await expect(
-          service.changeStatus('apt-1', { status }, 'clinic-a'),
+          service.changeStatus('apt-1', { status }, 'clinic-a', 'user-1'),
         ).rejects.toThrow(/ainda não começou/);
         expect(manager.update).not.toHaveBeenCalled();
 
@@ -308,6 +313,7 @@ describe('AppointmentsService', () => {
           'apt-1',
           { status },
           'clinic-a',
+          'user-1',
         );
         expect(saved.status).toBe(status);
       },
@@ -320,6 +326,7 @@ describe('AppointmentsService', () => {
         'apt-1',
         { status: AppointmentStatus.CONFIRMED },
         'clinic-a',
+        'user-1',
       );
       manager.findOne.mockResolvedValue(
         existing({ status: AppointmentStatus.CONFIRMED }),
@@ -328,17 +335,19 @@ describe('AppointmentsService', () => {
         'apt-1',
         { status: AppointmentStatus.CANCELLED },
         'clinic-a',
+        'user-1',
       );
       expect(manager.update).toHaveBeenCalledTimes(2);
     });
 
-    it('reads the status under a row lock and writes only the status', async () => {
+    it('reads the status under a row lock and writes only the status and its mark', async () => {
       manager.findOne.mockResolvedValue(existing());
 
       await service.changeStatus(
         'apt-1',
         { status: AppointmentStatus.CONFIRMED },
         'clinic-a',
+        'user-1',
       );
 
       expect(manager.findOne).toHaveBeenCalledWith(
@@ -348,8 +357,37 @@ describe('AppointmentsService', () => {
       expect(manager.update).toHaveBeenCalledWith(
         expect.anything(),
         { id: 'apt-1', clinicId: 'clinic-a' },
-        { status: AppointmentStatus.CONFIRMED },
+        {
+          status: AppointmentStatus.CONFIRMED,
+          outcomeAt: null,
+          outcomeBy: null,
+        },
       );
+      expect(manager.insert).toHaveBeenCalledWith(expect.anything(), {
+        clinicId: 'clinic-a',
+        appointmentId: 'apt-1',
+        fromStatus: AppointmentStatus.PENDING,
+        toStatus: AppointmentStatus.CONFIRMED,
+        undo: false,
+        userId: 'user-1',
+      });
+    });
+
+    it('stamps when and by whom an outcome was marked', async () => {
+      manager.findOne.mockResolvedValue(
+        existing({ status: AppointmentStatus.CONFIRMED }),
+      );
+      now = new Date('2026-12-07T13:20:00.000Z');
+
+      const saved = await service.changeStatus(
+        'apt-1',
+        { status: AppointmentStatus.COMPLETED },
+        'clinic-a',
+        'user-1',
+      );
+
+      expect(saved.outcomeAt).toEqual(now);
+      expect(saved.outcomeBy).toBe('user-1');
     });
 
     it('tells the patient about a confirmation and a cancellation', async () => {
@@ -358,7 +396,7 @@ describe('AppointmentsService', () => {
         AppointmentStatus.CONFIRMED,
         AppointmentStatus.CANCELLED,
       ]) {
-        await service.changeStatus('apt-1', { status }, 'clinic-a');
+        await service.changeStatus('apt-1', { status }, 'clinic-a', 'user-1');
       }
       const booking: unknown = expect.objectContaining({ id: 'apt-1' });
       expect(notices.confirmed).toHaveBeenCalledWith(booking);
@@ -366,8 +404,75 @@ describe('AppointmentsService', () => {
     });
   });
 
+  describe('undoOutcome', () => {
+    const markedAt = new Date('2026-12-07T13:20:00.000Z');
+    const marked = (status = AppointmentStatus.COMPLETED) =>
+      existing({ status, outcomeAt: markedAt, outcomeBy: 'user-2' });
+
+    it.each([AppointmentStatus.COMPLETED, AppointmentStatus.NO_SHOW])(
+      'confirms a %s session again within 15 minutes and logs it as an undo',
+      async (status) => {
+        manager.findOne.mockResolvedValue(marked(status));
+        now = new Date(markedAt.getTime() + 15 * 60_000);
+
+        const saved = await service.undoOutcome('apt-1', 'clinic-a', 'user-1');
+
+        expect(saved).toMatchObject({
+          status: AppointmentStatus.CONFIRMED,
+          outcomeAt: null,
+          outcomeBy: null,
+        });
+        expect(manager.insert).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            fromStatus: status,
+            toStatus: AppointmentStatus.CONFIRMED,
+            undo: true,
+            userId: 'user-1',
+          }),
+        );
+      },
+    );
+
+    it('refuses after the window, without a mark, or for another status (409)', async () => {
+      now = new Date(markedAt.getTime() + 15 * 60_000 + 1);
+      manager.findOne.mockResolvedValue(marked());
+      await expect(
+        service.undoOutcome('apt-1', 'clinic-a', 'user-1'),
+      ).rejects.toThrow(/prazo para desfazer acabou/);
+
+      now = markedAt;
+      manager.findOne.mockResolvedValue(
+        existing({ status: AppointmentStatus.COMPLETED, outcomeAt: null }),
+      );
+      await expect(
+        service.undoOutcome('apt-1', 'clinic-a', 'user-1'),
+      ).rejects.toThrow(/prazo para desfazer acabou/);
+
+      manager.findOne.mockResolvedValue(
+        existing({ status: AppointmentStatus.CONFIRMED }),
+      );
+      await expect(
+        service.undoOutcome('apt-1', 'clinic-a', 'user-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+
+    it('keeps a session whose note is already signed (409)', async () => {
+      now = markedAt;
+      manager.findOne.mockResolvedValue(marked());
+      manager.exists.mockResolvedValue(true);
+
+      await expect(
+        service.undoOutcome('apt-1', 'clinic-a', 'user-1'),
+      ).rejects.toThrow(/assinada no prontuário/);
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+  });
+
   it('cancels instead of deleting', async () => {
-    const result = await service.delete('apt-1', 'clinic-a');
+    const result = await service.delete('apt-1', 'clinic-a', 'user-1');
 
     expect(result.status).toBe(AppointmentStatus.CANCELLED);
   });
@@ -377,9 +482,9 @@ describe('AppointmentsService', () => {
     async (status) => {
       manager.findOne.mockResolvedValue(existing({ status }));
 
-      await expect(service.delete('apt-1', 'clinic-a')).rejects.toBeInstanceOf(
-        ConflictException,
-      );
+      await expect(
+        service.delete('apt-1', 'clinic-a', 'user-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
       expect(scheduling.release).not.toHaveBeenCalled();
       expect(manager.update).not.toHaveBeenCalled();
     },
@@ -390,7 +495,7 @@ describe('AppointmentsService', () => {
       existing({ status: AppointmentStatus.CANCELLED }),
     );
 
-    const result = await service.delete('apt-1', 'clinic-a');
+    const result = await service.delete('apt-1', 'clinic-a', 'user-1');
 
     expect(result.status).toBe(AppointmentStatus.CANCELLED);
     expect(scheduling.release).not.toHaveBeenCalled();
@@ -454,7 +559,7 @@ describe('AppointmentsService', () => {
 
     it('frees the slot when the appointment is cancelled, and only then', async () => {
       appointments.findOne.mockResolvedValue(existing());
-      await service.delete('apt-1', 'clinic-a');
+      await service.delete('apt-1', 'clinic-a', 'user-1');
       // After the commit, with the manager outside the transaction.
       expect(scheduling.release).toHaveBeenCalledWith(outside, 'clinic-a', [
         'apt-1',
@@ -469,6 +574,7 @@ describe('AppointmentsService', () => {
         'apt-1',
         { status: AppointmentStatus.CONFIRMED },
         'clinic-a',
+        'user-1',
       );
       expect(scheduling.release).not.toHaveBeenCalled();
     });
@@ -481,9 +587,9 @@ describe('AppointmentsService', () => {
         },
       );
 
-      await expect(service.delete('apt-1', 'clinic-a')).rejects.toThrow(
-        'commit failed',
-      );
+      await expect(
+        service.delete('apt-1', 'clinic-a', 'user-1'),
+      ).rejects.toThrow('commit failed');
       expect(scheduling.release).not.toHaveBeenCalled();
     });
   });

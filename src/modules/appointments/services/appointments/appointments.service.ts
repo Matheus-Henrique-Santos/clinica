@@ -12,6 +12,9 @@ import {
   Appointment,
   AppointmentStatus,
 } from '../../entities/appointment.entity';
+import { AppointmentStatusChange } from '../../entities/appointment-status-change.entity';
+import { Evolution } from '../../../evolution/entities/evolution.entity';
+import { RecordStatus } from '../../../evolution/domain/clinical-record';
 import { CreateAppointmentDto } from '../../dto/create-appointment.dto';
 import { UpdateAppointmentDto } from '../../dto/update-appointment.dto';
 import { ChangeStatusDto } from '../../dto/change-status.dto';
@@ -44,6 +47,15 @@ const OUTCOMES: readonly AppointmentStatus[] = [
   AppointmentStatus.NO_SHOW,
   AppointmentStatus.NO_SHOW_WITHOUT_WARNING,
 ];
+
+/** Outcomes the session dialog marks, and so the ones that can be undone. */
+const UNDOABLE: readonly AppointmentStatus[] = [
+  AppointmentStatus.COMPLETED,
+  AppointmentStatus.NO_SHOW,
+];
+
+/** How long after marking done or no-show the mark can still be undone. */
+export const OUTCOME_UNDO_MINUTES = 15;
 
 @Injectable()
 export class AppointmentsService {
@@ -323,7 +335,12 @@ export class AppointmentsService {
     });
   }
 
-  async changeStatus(id: string, dto: ChangeStatusDto, clinicId: string) {
+  async changeStatus(
+    id: string,
+    dto: ChangeStatusDto,
+    clinicId: string,
+    actorId: string,
+  ) {
     const validTransitions: Record<AppointmentStatus, AppointmentStatus[]> = {
       [AppointmentStatus.PENDING]: [
         AppointmentStatus.CONFIRMED,
@@ -344,6 +361,7 @@ export class AppointmentsService {
     const { appointment } = await this.transitionStatus(
       id,
       clinicId,
+      actorId,
       dto.status,
       ({ status: current, startTime }) => {
         const allowedTransitions = validTransitions[current] || [];
@@ -376,10 +394,11 @@ export class AppointmentsService {
    * Cancels instead of deleting. Cancelling twice is a no-op; a finished
    * appointment (completed, no-show) keeps its history and is a 409.
    */
-  async delete(id: string, clinicId: string) {
+  async delete(id: string, clinicId: string, actorId: string) {
     const { appointment, changed } = await this.transitionStatus(
       id,
       clinicId,
+      actorId,
       AppointmentStatus.CANCELLED,
       ({ status: current }) => {
         if (current === AppointmentStatus.CANCELLED) return 'unchanged';
@@ -395,6 +414,49 @@ export class AppointmentsService {
   }
 
   /**
+   * Takes back a done or no-show marked by mistake: the session is confirmed
+   * again, for a short while after the mark and only while no signed note
+   * stands on it. Who marked and who undid stay in the status history.
+   */
+  async undoOutcome(id: string, clinicId: string, actorId: string) {
+    const { appointment } = await this.transitionStatus(
+      id,
+      clinicId,
+      actorId,
+      AppointmentStatus.CONFIRMED,
+      async ({ status, outcomeAt }, manager) => {
+        if (!UNDOABLE.includes(status)) {
+          throw new ConflictException(
+            'Só dá para desfazer uma sessão marcada como realizada ou falta',
+          );
+        }
+        const deadline =
+          outcomeAt && outcomeAt.getTime() + OUTCOME_UNDO_MINUTES * 60_000;
+        if (!deadline || this.now().getTime() > deadline) {
+          throw new ConflictException(
+            `O prazo para desfazer acabou: dá para desfazer até ${OUTCOME_UNDO_MINUTES} minutos depois de marcar`,
+          );
+        }
+        const signed = await manager.exists(Evolution, {
+          where: {
+            clinicId,
+            appointmentId: id,
+            isActive: true,
+            status: RecordStatus.SIGNED,
+          },
+        });
+        if (signed) {
+          throw new ConflictException(
+            'A evolução desta sessão já foi assinada no prontuário: corrija com um adendo',
+          );
+        }
+      },
+      true,
+    );
+    return appointment;
+  }
+
+  /**
    * Status change under the appointment's row lock, read inside the
    * transaction: a move that commits meanwhile is neither overwritten (only
    * the status column is written) nor judged against a stale status. A
@@ -403,8 +465,13 @@ export class AppointmentsService {
   private async transitionStatus(
     id: string,
     clinicId: string,
+    actorId: string,
     next: AppointmentStatus,
-    check: (current: Appointment) => 'unchanged' | void,
+    check: (
+      current: Appointment,
+      manager: EntityManager,
+    ) => 'unchanged' | void | Promise<void>,
+    undo = false,
   ): Promise<{ appointment: Appointment; changed: boolean }> {
     const result = await this.dataSource.transaction(async (manager) => {
       const current = await manager.findOne(Appointment, {
@@ -414,11 +481,27 @@ export class AppointmentsService {
       if (!current) {
         throw new NotFoundException('Agendamento não encontrado');
       }
-      if (check(current) === 'unchanged') {
+      if ((await check(current, manager)) === 'unchanged') {
         return { appointment: current, changed: false };
       }
-      await manager.update(Appointment, { id, clinicId }, { status: next });
-      return { appointment: { ...current, status: next }, changed: true };
+      // Marking an outcome starts the undo window; undoing it, or any other
+      // status, leaves the session without one.
+      const marked = UNDOABLE.includes(next);
+      const changes = {
+        status: next,
+        outcomeAt: marked ? this.now() : null,
+        outcomeBy: marked ? actorId : null,
+      };
+      await manager.update(Appointment, { id, clinicId }, changes);
+      await manager.insert(AppointmentStatusChange, {
+        clinicId,
+        appointmentId: id,
+        fromStatus: current.status,
+        toStatus: next,
+        undo,
+        userId: actorId,
+      });
+      return { appointment: { ...current, ...changes }, changed: true };
     });
     // Only once the cancellation is committed: a rollback must never leave
     // the slot freed in the shared agenda and still taken here.

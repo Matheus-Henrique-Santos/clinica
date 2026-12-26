@@ -92,6 +92,13 @@ export class Appointment {
   @Column({ type: 'timestamp', nullable: true })
   remindedStartTime: Date | null;
 
+  /** When done or no-show was marked, and by whom: the undo window starts here. */
+  @Column({ type: 'timestamptz', nullable: true })
+  outcomeAt: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  outcomeBy: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
