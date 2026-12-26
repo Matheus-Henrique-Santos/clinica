@@ -3,6 +3,7 @@ import {
   UnauthorizedException,
   ConflictException,
   UnprocessableEntityException,
+  HttpStatus,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
@@ -87,16 +88,31 @@ export class AuthService {
 
   /**
    * 422 rather than 401 for a wrong current password: the session is still good.
+   * On the first sign-in the password being replaced is the temporary one the
+   * owner handed out, and the messages call it that.
    */
   async changePassword(userId: string, dto: ChangePasswordDto) {
     const user = await this.usersRepository.findOneByOrFail({ id: userId });
+    const temporary = user.mustChangePassword;
     if (!(await bcrypt.compare(dto.currentPassword, user.password))) {
-      throw new UnprocessableEntityException('A senha atual não confere');
+      throw new UnprocessableEntityException({
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        error: 'Unprocessable Entity',
+        code: temporary ? 'wrong_temporary_password' : 'wrong_current_password',
+        message: temporary
+          ? 'A senha provisória não confere'
+          : 'A senha atual não confere',
+      });
     }
     if (dto.newPassword === dto.currentPassword) {
-      throw new UnprocessableEntityException(
-        'A nova senha deve ser diferente da atual',
-      );
+      throw new UnprocessableEntityException({
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        error: 'Unprocessable Entity',
+        code: 'same_password',
+        message: temporary
+          ? 'A nova senha deve ser diferente da provisória'
+          : 'A nova senha deve ser diferente da atual',
+      });
     }
 
     const changes = {

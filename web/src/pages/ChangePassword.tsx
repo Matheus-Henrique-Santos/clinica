@@ -18,16 +18,19 @@ import { useAuthStore } from '../store/authStore';
 import { toast } from '../store/toastStore';
 import { newPassword } from '../utils/password';
 
-const schema = z
-  .object({
-    current: z.string().min(1, 'Informe a senha atual'),
-    next: newPassword,
-    repeated: z.string(),
-  })
-  .refine((data) => data.next === data.repeated, { path: ['repeated'], message: 'As senhas não conferem' })
-  .refine((data) => data.next !== data.current, { path: ['next'], message: 'Escolha uma senha diferente da atual' });
+/** `kind` names the password being replaced: the user's own, or the temporary one handed out by the owner. */
+function passwordSchema(kind: 'atual' | 'provisória') {
+  return z
+    .object({
+      current: z.string().min(1, `Informe a senha ${kind}`),
+      next: newPassword,
+      repeated: z.string(),
+    })
+    .refine((data) => data.next === data.repeated, { path: ['repeated'], message: 'As senhas não conferem' })
+    .refine((data) => data.next !== data.current, { path: ['next'], message: `Escolha uma senha diferente da ${kind}` });
+}
 
-type FormData = z.infer<typeof schema>;
+type FormData = z.infer<ReturnType<typeof passwordSchema>>;
 
 /**
  * Changes one's own password. Whoever signs in with the one the clinic owner
@@ -44,7 +47,7 @@ export function ChangePasswordPage() {
         <Card className="max-w-md">
           <CardContent className="pt-6">
             <p className="mb-4 text-sm text-fg-muted">As sessões abertas em outros aparelhos são encerradas.</p>
-            <PasswordForm currentLabel="Senha atual" submitLabel="Trocar senha" />
+            <PasswordForm kind="atual" submitLabel="Trocar senha" />
           </CardContent>
         </Card>
       </div>
@@ -63,7 +66,7 @@ export function ChangePasswordPage() {
           </p>
         </CardHeader>
         <CardContent>
-          <PasswordForm currentLabel="Senha provisória" submitLabel="Salvar e entrar" />
+          <PasswordForm kind="provisória" submitLabel="Salvar e entrar" />
           <Button variant="ghost" className="mt-2 w-full" onClick={logout}>
             <LogOut aria-hidden="true" />
             Sair
@@ -74,7 +77,8 @@ export function ChangePasswordPage() {
   );
 }
 
-function PasswordForm({ currentLabel, submitLabel }: { currentLabel: string; submitLabel: string }) {
+function PasswordForm({ kind, submitLabel }: { kind: 'atual' | 'provisória'; submitLabel: string }) {
+  const currentLabel = kind === 'atual' ? 'Senha atual' : 'Senha provisória';
   const email = useAuthStore((state) => state.user?.email ?? '');
   const navigate = useNavigate();
   const setUser = useAuthStore((state) => state.setUser);
@@ -83,7 +87,7 @@ function PasswordForm({ currentLabel, submitLabel }: { currentLabel: string; sub
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({ resolver: zodResolver(schema), defaultValues: { current: '', next: '', repeated: '' } });
+  } = useForm<FormData>({ resolver: zodResolver(passwordSchema(kind)), defaultValues: { current: '', next: '', repeated: '' } });
 
   const onSubmit = async (data: FormData) => {
     setSubmitError(null);

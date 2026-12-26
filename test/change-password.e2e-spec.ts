@@ -92,6 +92,20 @@ describe('Change of password (e2e)', () => {
       });
       await t.http().get('/auth/profile').set(handed).expect(200);
 
+      // The password being replaced is the temporary one, and the refusals say so.
+      const wrong = await change(handed, 'chute-errado', 'só-eu-sei-123');
+      expect(wrong.status).toBe(422);
+      expect(wrong.body).toMatchObject({
+        code: 'wrong_temporary_password',
+        message: 'A senha provisória não confere',
+      });
+      const same = await change(handed, tempPassword, tempPassword);
+      expect(same.status).toBe(422);
+      expect(same.body).toMatchObject({
+        code: 'same_password',
+        message: 'A nova senha deve ser diferente da provisória',
+      });
+
       const changed = await change(handed, tempPassword, 'só-eu-sei-123');
       expect(changed.status).toBe(200);
       const body = changed.body as {
@@ -128,8 +142,15 @@ describe('Change of password (e2e)', () => {
     const wrong = await change(owner, 'chute-errado', 'nova-senha-123');
     // Not 401, which would mean the session is over.
     expect(wrong.status).toBe(422);
-    expect(wrong.body).toMatchObject({ message: 'A senha atual não confere' });
-    await change(owner, 'senha-forte-123', 'senha-forte-123').expect(422);
+    expect(wrong.body).toMatchObject({
+      code: 'wrong_current_password',
+      message: 'A senha atual não confere',
+    });
+    const same = await change(owner, 'senha-forte-123', 'senha-forte-123');
+    expect(same.status).toBe(422);
+    expect(same.body).toMatchObject({
+      message: 'A nova senha deve ser diferente da atual',
+    });
     const short = await change(owner, 'senha-forte-123', 'curta').expect(400);
     expect(short.body).toMatchObject({
       message: ['A senha deve ter no mínimo 8 caracteres'],
