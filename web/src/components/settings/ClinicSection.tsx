@@ -11,6 +11,7 @@ import { Select } from '../ui/Select';
 import { Skeleton } from '../ui/Skeleton';
 import { apiErrorMessage } from '../agenda/agendaModel';
 import { useAuth } from '../../hooks/useAuth';
+import { aiService } from '../../services/ai.service';
 import { clinicsService } from '../../services/clinics.service';
 import { toast } from '../../store/toastStore';
 import type { Clinic } from '../../types';
@@ -91,6 +92,16 @@ function ClinicForm({ clinic }: { clinic: Clinic }) {
 
   useEffect(() => reset(valuesOf(clinic)), [clinic, reset]);
 
+  // Same key as the record screens, so saving here refreshes them too.
+  const { data: aiStatus } = useQuery({
+    queryKey: ['ai-status', clinic.id],
+    queryFn: () => aiService.status(clinic.id),
+    retry: false,
+  });
+  // Only a definite "no provider" warns; a failed check says nothing.
+  const noProvider = aiStatus?.installed === false;
+  const aiChecked = watch('aiEnabled');
+
   const onSubmit = async (data: FormData) => {
     try {
       const saved = await clinicsService.update(clinic.id, {
@@ -159,7 +170,7 @@ function ClinicForm({ clinic }: { clinic: Clinic }) {
         <input
           type="checkbox"
           className="mt-0.5 size-4 accent-primary-700"
-          aria-describedby="ai-consent-help"
+          aria-describedby={noProvider && aiChecked ? 'ai-consent-help ai-provider-missing' : 'ai-consent-help'}
           {...register('aiEnabled')}
         />
         <span>
@@ -173,6 +184,16 @@ function ClinicForm({ clinic }: { clinic: Clinic }) {
               ? ` Ligado em ${new Date(clinic.aiEnabledAt).toLocaleDateString('pt-BR', { timeZone: clinic.timeZone })}.`
               : ''}
           </span>
+          {noProvider && aiChecked && (
+            <span
+              id="ai-provider-missing"
+              className="mt-1 block text-xs font-medium text-warning-800 dark:text-warning-200"
+            >
+              {clinic.aiEnabled ? 'Ligado, mas sem provedor configurado.' : 'Sem provedor configurado.'} Esta instalação
+              ainda não tem um provedor de IA, então o assistente não aparece no prontuário até quem administra o
+              servidor configurar um.
+            </span>
+          )}
         </span>
       </label>
       <div className="flex justify-end">
