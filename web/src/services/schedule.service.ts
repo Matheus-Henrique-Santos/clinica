@@ -47,6 +47,13 @@ export interface TimeOff {
   reason: string;
 }
 
+/** A new absence, with the booked appointments it falls on (they stay booked). */
+export interface SavedTimeOff extends TimeOff {
+  conflictingAppointments: number;
+  /** The earliest of them, for the notice to open the agenda on its day; null when none. */
+  firstConflict: { id: string; startTime: string } | null;
+}
+
 export type TimeOffPayload = Omit<TimeOff, 'id'>;
 
 export const scheduleService = {
@@ -58,9 +65,9 @@ export const scheduleService = {
     return response.data;
   },
 
-  /** Also answers how many booked appointments the absence overlaps; none is cancelled. */
+  /** Also answers how many booked appointments the absence overlaps, and the first of them; none is cancelled. */
   async createTimeOff(clinicId: string, professionalId: string, payload: TimeOffPayload) {
-    const response = await api.post<TimeOff & { conflictingAppointments: number }>(
+    const response = await api.post<SavedTimeOff>(
       `/clinics/${clinicId}/professionals/${professionalId}/time-off`,
       payload,
     );

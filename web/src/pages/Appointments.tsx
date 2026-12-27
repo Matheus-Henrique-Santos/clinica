@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
@@ -30,6 +31,7 @@ import {
   localDate,
   personName,
   professionalColorMap,
+  readAgendaFocus,
   toAppointmentEvent,
   toFreeSlotEvents,
   toHolidayEvents,
@@ -103,10 +105,13 @@ export function AppointmentsPage() {
   const queryClient = useQueryClient();
   const calendarRef = useRef<FullCalendar>(null);
 
-  const [view, setView] = useState<AgendaView>(initialView);
+  // A link (the notice of a new absence) may open a day, filtered, with one session standing out.
+  const [searchParams] = useSearchParams();
+  const [focus] = useState(() => readAgendaFocus(searchParams));
+  const [view, setView] = useState<AgendaView>(() => (focus.date ? 'timeGridDay' : initialView()));
   const [title, setTitle] = useState('');
   const [range, setRange] = useState<VisibleRange | null>(null);
-  const [professionalFilter, setProfessionalFilter] = useState('');
+  const [professionalFilter, setProfessionalFilter] = useState(focus.professionalId ?? '');
   const [showFree, setShowFree] = useState(true);
   const [showCancelled, setShowCancelled] = useState(false);
 
@@ -187,17 +192,25 @@ export function AppointmentsPage() {
         .filter((a) => showCancelled || !HIDDEN_BY_DEFAULT.has(a.status))
         .map((a) => {
           const event = toAppointmentEvent(a, lookups);
-          return mayChange(a.professionalId) ? event : { ...event, editable: false };
+          const shown = a.id === focus.appointmentId ? { ...event, classNames: [...(event.classNames as string[]), 'ca-event--focus'] } : event;
+          return mayChange(a.professionalId) ? shown : { ...shown, editable: false };
         }),
       ...toHolidayEvents(holidays),
       ...(wantsFreeSlots && availability ? toFreeSlotEvents(availability.slots) : []),
     ],
-    [appointments, holidays, availability, wantsFreeSlots, showCancelled, lookups, mayChange],
+    [appointments, holidays, availability, wantsFreeSlots, showCancelled, lookups, mayChange, focus.appointmentId],
   );
 
   const selectedProfessional = professionalFilter ? lookups.professionals.get(professionalFilter) : undefined;
   const hours = useMemo(() => visibleHours(professionals), [professionals]);
   const activeProfessionals = (professionals ?? []).filter((p) => p.isActive);
+
+  // A professional of the link no longer in the list: the whole agenda, as the select shows.
+  useEffect(() => {
+    if (professionals && professionalFilter && !professionals.some((p) => p.isActive && p.id === professionalFilter)) {
+      setProfessionalFilter('');
+    }
+  }, [professionals, professionalFilter]);
 
   const refresh = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['appointments', clinicId] });
@@ -399,6 +412,7 @@ export function AppointmentsPage() {
             timeZone={clinicTimeZone()}
             locale={ptBrLocale}
             initialView={view}
+            initialDate={focus.date}
             headerToolbar={false}
             height="auto"
             events={events}
@@ -428,6 +442,12 @@ export function AppointmentsPage() {
             eventContent={renderEvent}
             // The "+2" link of crowded hours is an <a> without href: it opens a popover, so it is a button.
             moreLinkDidMount={({ el }) => el.setAttribute('role', 'button')}
+            eventDidMount={({ event, el }) => {
+              if (event.id === focus.appointmentId) {
+                el.setAttribute('aria-current', 'true');
+                el.scrollIntoView?.({ block: 'center' });
+              }
+            }}
             datesSet={onDatesSet}
             dayCellClassNames={(arg: DayCellContentArg) => (closed.has(localDate(arg.date)) ? ['ca-day-closed'] : [])}
             noEventsText="Nenhum agendamento neste período"

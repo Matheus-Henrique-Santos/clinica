@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarOff, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -12,7 +13,7 @@ import { toast } from '../../store/toastStore';
 import type { Professional } from '../../types';
 import { clinicDate } from '../../utils/datetime';
 import { TimeOffFormModal } from './TimeOffFormModal';
-import { conflictNotice, timeOffPeriod } from './timeOffModel';
+import { conflictLink, conflictNotice, timeOffPeriod } from './timeOffModel';
 
 export interface TimeOffModalProps {
   clinicId: string;
@@ -27,7 +28,7 @@ export function TimeOffModal({ clinicId, professional, mayManage, onClose }: Tim
   const queryClient = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
   const [removing, setRemoving] = useState<TimeOff | null>(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ text: string; link: ReturnType<typeof conflictLink> } | null>(null);
   const professionalId = professional?.id ?? '';
   const today = clinicDate(new Date());
 
@@ -46,7 +47,7 @@ export function TimeOffModal({ clinicId, professional, mayManage, onClose }: Tim
   const remove = useMutation({
     mutationFn: (entry: TimeOff) => scheduleService.removeTimeOff(clinicId, professionalId, entry.id),
     onSuccess: () => {
-      setNotice('');
+      setNotice(null);
       toast.success('Ausência removida');
     },
     onError: (error) => toast.error('Erro ao remover', apiErrorMessage(error)),
@@ -57,7 +58,7 @@ export function TimeOffModal({ clinicId, professional, mayManage, onClose }: Tim
   });
 
   const close = () => {
-    setNotice('');
+    setNotice(null);
     onClose();
   };
 
@@ -73,9 +74,20 @@ export function TimeOffModal({ clinicId, professional, mayManage, onClose }: Tim
           {/* Always there, so that a screen reader announces the text when it arrives. The explicit
               aria-live keeps it exposed while the form above is still closing. */}
           <div role="status" aria-live="polite">
-            {notice && (
+            {notice?.text && (
               <p className="rounded-control border border-warning-200 bg-warning-50 px-3.5 py-3 text-sm text-warning-800 dark:border-warning-800 dark:bg-warning-950 dark:text-warning-200">
-                {notice}
+                {notice.text}
+                {notice.link && (
+                  <>
+                    {' '}
+                    <Link
+                      to={notice.link.href}
+                      className="font-semibold underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    >
+                      {notice.link.label}
+                    </Link>
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -127,8 +139,8 @@ export function TimeOffModal({ clinicId, professional, mayManage, onClose }: Tim
         clinicId={clinicId}
         professionalId={professionalId}
         onClose={() => setFormOpen(false)}
-        onSaved={(reason, conflicts) => {
-          setNotice(conflictNotice(conflicts, reason));
+        onSaved={(saved) => {
+          setNotice({ text: conflictNotice(saved.conflictingAppointments, saved.reason), link: conflictLink(professionalId, saved) });
           toast.success('Ausência registrada');
           refresh();
         }}

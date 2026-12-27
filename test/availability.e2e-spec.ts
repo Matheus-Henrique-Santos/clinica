@@ -465,7 +465,7 @@ describe('Availability (e2e)', () => {
     const base = () => `/clinics/${clinic}/professionals/${solo.id}/time-off`;
 
     it('is managed by the professional and blocks the agenda', async () => {
-      await book(
+      const booked = await book(
         solo.id,
         '2027-03-09T12:00:00.000Z',
         '2027-03-09T13:00:00.000Z',
@@ -495,6 +495,11 @@ describe('Availability (e2e)', () => {
       expect(created.body).toMatchObject({
         reason: 'Congresso',
         conflictingAppointments: 1,
+        // The notice opens the agenda on this one.
+        firstConflict: {
+          id: (booked.body as { id: string }).id,
+          startTime: '2027-03-09T12:00:00.000Z',
+        },
       });
 
       const result = await search({
@@ -534,6 +539,60 @@ describe('Availability (e2e)', () => {
         '2027-03-10T12:00:00.000Z',
         '2027-03-10T13:00:00.000Z',
       ).expect(201);
+    });
+  });
+
+  describe('time off over booked sessions', () => {
+    const base = () => `/clinics/${clinic}/professionals/${solo.id}/time-off`;
+    const absence = (startsAt: string, endsAt: string) =>
+      t
+        .http()
+        .post(base())
+        .set(auth(owner))
+        .send({ startsAt, endsAt, reason: 'Curso' })
+        .expect(201);
+
+    it('points at the earliest session it falls on, and at none when it is clear', async () => {
+      // Booked out of order: the later one first.
+      await book(
+        solo.id,
+        '2027-04-14T12:00:00.000Z',
+        '2027-04-14T13:00:00.000Z',
+      ).expect(201);
+      const earliest = await book(
+        solo.id,
+        '2027-04-13T13:00:00.000Z',
+        '2027-04-13T14:00:00.000Z',
+      ).expect(201);
+
+      const both = await absence(
+        '2027-04-13T03:00:00.000Z',
+        '2027-04-15T03:00:00.000Z',
+      );
+      expect(both.body).toMatchObject({
+        conflictingAppointments: 2,
+        firstConflict: {
+          id: (earliest.body as { id: string }).id,
+          startTime: '2027-04-13T13:00:00.000Z',
+        },
+      });
+
+      const clear = await absence(
+        '2027-04-20T03:00:00.000Z',
+        '2027-04-21T03:00:00.000Z',
+      );
+      expect(clear.body).toMatchObject({
+        conflictingAppointments: 0,
+        firstConflict: null,
+      });
+
+      for (const created of [both, clear]) {
+        await t
+          .http()
+          .delete(`${base()}/${(created.body as { id: string }).id}`)
+          .set(auth(owner))
+          .expect(204);
+      }
     });
   });
 

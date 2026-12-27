@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { TimeOffModal } from '../TimeOffModal';
-import { conflictNotice, partOfDay, timeOffPeriod, wholeDays } from '../timeOffModel';
-import { scheduleService, type TimeOff } from '../../../services/schedule.service';
+import { conflictLink, conflictNotice, partOfDay, timeOffPeriod, wholeDays } from '../timeOffModel';
+import { scheduleService, type SavedTimeOff, type TimeOff } from '../../../services/schedule.service';
 import { Toaster } from '../../ui/Toaster';
 import { useToastStore } from '../../../store/toastStore';
 import { setClinicTimeZone } from '../../../utils/datetime';
@@ -13,6 +14,7 @@ import type { Professional } from '../../../types';
 
 const rafael = { id: 'p', clinicId: 'c', firstName: 'Rafael', lastName: 'Lima', specialty: 'Pilates', isActive: true } as Professional;
 const vacation: TimeOff = { id: 'v', reason: 'Férias', ...wholeDays('2090-01-11', '2090-01-15') };
+const first = { id: 'a1b2c3d4-0000-4000-8000-000000000001', startTime: '2090-01-12T13:00:00.000Z' };
 
 afterEach(() => setClinicTimeZone(undefined));
 
@@ -47,6 +49,20 @@ describe('timeOffModel', () => {
     expect(conflictNotice(1, 'Férias')).toMatch(/^1 consulta já marcada cai na ausência “Férias”/);
     expect(conflictNotice(3, 'Férias')).toMatch(/^3 consultas já marcadas caem/);
   });
+
+  it("links to the agenda on the first one's day, on the clinic's clock", () => {
+    expect(conflictLink('p', { conflictingAppointments: 0, firstConflict: null })).toBeNull();
+    // 01:30 in UTC is still the day before in São Paulo.
+    const late = { id: first.id, startTime: '2090-01-13T01:30:00.000Z' };
+    expect(conflictLink('p', { conflictingAppointments: 1, firstConflict: late })).toEqual({
+      href: `/appointments?date=2090-01-12&professional=p&appointment=${first.id}`,
+      label: 'Ver na agenda (12/01/2090 às 22:30)',
+    });
+    setClinicTimeZone('America/Manaus');
+    expect(conflictLink('p', { conflictingAppointments: 3, firstConflict: late })?.label).toBe(
+      'Ver a primeira na agenda (12/01/2090 às 21:30)',
+    );
+  });
 });
 
 describe('TimeOffModal', () => {
@@ -60,10 +76,12 @@ describe('TimeOffModal', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     render(
-      <QueryClientProvider client={client}>
-        <TimeOffModal clinicId="c" professional={rafael} mayManage={mayManage} onClose={() => {}} />
-        <Toaster />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <TimeOffModal clinicId="c" professional={rafael} mayManage={mayManage} onClose={() => {}} />
+          <Toaster />
+        </QueryClientProvider>
+      </MemoryRouter>,
     );
     await screen.findByText(entries.length ? 'Férias' : 'Nenhuma ausência marcada');
     return { user: userEvent.setup(), list, invalidate };
@@ -80,7 +98,7 @@ describe('TimeOffModal', () => {
 
   it('registers whole days and keeps the booked appointments on screen', async () => {
     const { user, list, invalidate } = await renderModal({ entries: [] });
-    const create = vi.spyOn(scheduleService, 'createTimeOff').mockResolvedValue({ ...vacation, conflictingAppointments: 2 });
+    const create = vi.spyOn(scheduleService, 'createTimeOff').mockResolvedValue({ ...vacation, conflictingAppointments: 2, firstConflict: first });
     await user.click(screen.getByRole('button', { name: 'Nova ausência' }));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('Informe o dia')).toBeInTheDocument();
@@ -101,6 +119,12 @@ describe('TimeOffModal', () => {
     list.mockResolvedValue([vacation]);
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText(/^2 consultas já marcadas caem na ausência “Férias”/)).toBeInTheDocument();
+    // Straight to the day of the first one, filtered to Rafael, with it standing out.
+    expect(screen.getByRole('link', { name: 'Ver a primeira na agenda (12/01/2090 às 10:00)' })).toHaveAttribute(
+      'href',
+      `/appointments?date=2090-01-12&professional=p&appointment=${first.id}`,
+    );
+    await expectNoAxeViolations();
     expect(create).toHaveBeenCalledWith('c', 'p', {
       reason: 'Férias',
       startsAt: '2090-01-11T03:00:00.000Z',
@@ -116,7 +140,7 @@ describe('TimeOffModal', () => {
 
   it('registers part of a day, refusing one that ends before it starts or is over', async () => {
     const { user } = await renderModal({ entries: [] });
-    const create = vi.spyOn(scheduleService, 'createTimeOff').mockResolvedValue({ ...vacation, conflictingAppointments: 0 });
+    const create = vi.spyOn(scheduleService, 'createTimeOff').mockResolvedValue({ ...vacation, conflictingAppointments: 0, firstConflict: null });
     await user.click(screen.getByRole('button', { name: 'Nova ausência' }));
     await user.click(screen.getByLabelText('Dia inteiro'));
     expect(screen.queryByLabelText(/^Último dia/)).not.toBeInTheDocument();
@@ -141,6 +165,7 @@ describe('TimeOffModal', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('Ausência registrada')).toBeInTheDocument();
     expect(screen.queryByText(/já marcada/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith('c', 'p', {
       reason: 'Curso',
       startsAt: '2090-01-11T16:00:00.000Z',
@@ -164,7 +189,7 @@ describe('TimeOffModal', () => {
 
   it('waits for the answer, which says what is in the way', async () => {
     const { user } = await renderModal({ entries: [] });
-    let answer: (saved: TimeOff & { conflictingAppointments: number }) => void = () => {};
+    let answer: (saved: SavedTimeOff) => void = () => {};
     vi.spyOn(scheduleService, 'createTimeOff').mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await user.click(screen.getByRole('button', { name: 'Nova ausência' }));
     await user.type(screen.getByLabelText(/^Motivo/), 'Férias');
@@ -172,17 +197,20 @@ describe('TimeOffModal', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog', { name: 'Nova ausência' })).toBeInTheDocument();
-    answer({ ...vacation, conflictingAppointments: 1 });
+    answer({ ...vacation, conflictingAppointments: 1, firstConflict: first });
     expect(await screen.findByText(/^1 consulta já marcada/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver na agenda (12/01/2090 às 10:00)' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Nova ausência' })).not.toBeInTheDocument();
   });
 
   it('offers to load again after an error', async () => {
     const list = vi.spyOn(scheduleService, 'timeOff').mockRejectedValueOnce(new Error('rede')).mockResolvedValue([vacation]);
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <TimeOffModal clinicId="c" professional={rafael} mayManage={false} onClose={() => {}} />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <TimeOffModal clinicId="c" professional={rafael} mayManage={false} onClose={() => {}} />
+        </QueryClientProvider>
+      </MemoryRouter>,
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByText('Férias')).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -21,10 +21,10 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const todayIso = clinicDate(new Date());
 const at = (hours: number, minutes = 0) => clinicInstant(todayIso, `${pad(hours)}:${pad(minutes)}`);
 
-function renderPage() {
+function renderPage(url = '/appointments') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <QueryClientProvider client={client}>
         <AppointmentsPage />
       </QueryClientProvider>
@@ -69,6 +69,61 @@ beforeEach(() => {
 });
 
 describe('AppointmentsPage', () => {
+  describe('opened from a link', () => {
+    const pro = '6f1c1d3e-2b4a-4c5d-8e9f-0a1b2c3d4e5f';
+    const booked = '0d9e8f7a-6b5c-4d3e-9f2a-1b0c9d8e7f6a';
+
+    beforeEach(() => {
+      vi.mocked(professionalsService.list).mockResolvedValue([
+        { id: pro, clinicId: 'clinic-1', firstName: 'Ana', lastName: 'Souza', specialty: 'Pilates', isActive: true },
+      ]);
+      vi.mocked(scheduleService.holidays).mockResolvedValue([]);
+      vi.mocked(appointmentsService.list).mockResolvedValue([
+        {
+          id: booked,
+          clinicId: 'clinic-1',
+          professionalId: pro,
+          patientId: 'pat-1',
+          patientName: 'Marta Lima',
+          startTime: clinicInstant('2090-01-11', '10:00'),
+          endTime: clinicInstant('2090-01-11', '10:50'),
+          status: AppointmentStatus.CONFIRMED,
+          isActive: true,
+          createdAt: new Date(),
+        },
+      ]);
+      vi.spyOn(appointmentsService, 'availability').mockResolvedValue({ slots: [] } as never);
+    });
+
+    it('shows that day of that professional with the session standing out', async () => {
+      renderPage(`/appointments?date=2090-01-11&professional=${pro}&appointment=${booked}`);
+
+      const event = (await screen.findByText('Marta Lima')).closest('.fc-event') as HTMLElement;
+      expect(event).toHaveClass('ca-event--focus');
+      expect(event).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByRole('button', { name: 'Dia' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByLabelText('Profissional')).toHaveValue(pro);
+      expect(appointmentsService.list).toHaveBeenLastCalledWith('clinic-1', {
+        startDate: clinicInstant('2090-01-11', '00:00').toISOString(),
+        endDate: clinicInstant('2090-01-12', '00:00').toISOString(),
+        professionalId: pro,
+      });
+    });
+
+    it('leaves out what is malformed or no longer in the list', async () => {
+      renderPage('/appointments?date=2090-02-30&professional=6f1c1d3e-0000-4000-8000-000000000000&appointment=x');
+
+      await waitFor(() =>
+        expect(vi.mocked(appointmentsService.list).mock.calls.at(-1)?.[1]).toMatchObject({ professionalId: undefined }),
+      );
+      expect(screen.getByLabelText('Profissional')).toHaveValue('');
+      const [, query] = vi.mocked(appointmentsService.list).mock.calls.at(-1)!;
+      // Not the day of the link: the current period.
+      expect(new Date(query!.startDate!).getTime()).toBeLessThanOrEqual(Date.now());
+      expect(document.querySelector('.ca-event--focus')).toBeNull();
+    });
+  });
+
   it('loads the visible week with its holidays and hides cancelled bookings', async () => {
     renderPage();
 
