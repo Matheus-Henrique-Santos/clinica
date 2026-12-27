@@ -4,6 +4,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { DataSource, MoreThanOrEqual, Not } from 'typeorm';
@@ -49,6 +50,8 @@ export function costMicros(
  */
 @Injectable()
 export class AiGatewayService {
+  private readonly logger = new Logger(AiGatewayService.name);
+
   constructor(
     @Inject(AI_PROVIDER) private readonly provider: AiProvider | null,
     private readonly dataSource: DataSource,
@@ -199,18 +202,24 @@ export class AiGatewayService {
         error instanceof AiProviderError
           ? error.message
           : 'Erro inesperado do provedor de IA';
-      await this.record(context, {
-        model: null,
-        inputTokens: 0,
-        outputTokens: 0,
-        costMicros: 0,
-        latencyMs: Date.now() - started,
-        success: false,
-        error: message.slice(0, 120),
-      });
+      try {
+        await this.record(context, {
+          model: null,
+          inputTokens: 0,
+          outputTokens: 0,
+          costMicros: 0,
+          latencyMs: Date.now() - started,
+          success: false,
+          error: message.slice(0, 120),
+        });
+      } catch (logFailure) {
+        // The provider's error is the one the clinician must see; the lost
+        // row is logged, never silent.
+        this.unrecorded(context, null, logFailure);
+      }
       throw providerFailure(error);
     }
-    await this.record(context, {
+    await this.recordOrLog(context, {
       model: response.model,
       inputTokens: response.inputTokens,
       outputTokens: response.outputTokens,
@@ -224,6 +233,34 @@ export class AiGatewayService {
       error: null,
     });
     return response;
+  }
+
+  /**
+   * After a successful call: the row is what the spend cap counts, so a
+   * failure to write it is logged and answered as ours (500), as for the
+   * embeddings.
+   */
+  private async recordOrLog(
+    context: AiCallContext,
+    outcome: Parameters<AiGatewayService['record']>[1],
+  ) {
+    try {
+      await this.record(context, outcome);
+    } catch (logFailure) {
+      this.unrecorded(context, outcome.model, logFailure);
+      throw logFailure;
+    }
+  }
+
+  /** Ids, feature and the database message only: never the request text. */
+  private unrecorded(
+    context: AiCallContext,
+    model: string | null,
+    failure: unknown,
+  ) {
+    this.logger.error(
+      `Uso da IA não registrado (clínica ${context.clinicId}, recurso ${context.feature}, modelo ${model ?? 'desconhecido'}): ${failure instanceof Error ? failure.message : String(failure)}`,
+    );
   }
 
   private async record(

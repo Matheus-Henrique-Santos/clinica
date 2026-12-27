@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   ForbiddenException,
   HttpException,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
@@ -96,6 +97,50 @@ describe('AiGatewayService', () => {
         error: 'Provedor de IA respondeu 503',
       }),
     );
+  });
+
+  it('keeps the provider error when its usage row cannot be written, and logs it', async () => {
+    const ds = dataSource();
+    ds.mock.insert.mockRejectedValue(new Error('deadlock detected'));
+    const failing: AiProvider = {
+      name: 'test',
+      complete: jest
+        .fn()
+        .mockRejectedValue(
+          new AiProviderError('Provedor de IA respondeu 503', true, 503),
+        ),
+    };
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    try {
+      await expect(
+        new AiGatewayService(failing, ds).complete(context, request),
+      ).rejects.toEqual(expect.any(ServiceUnavailableException));
+      expect(log).toHaveBeenCalledWith(
+        'Uso da IA não registrado (clínica c, recurso record.correct, modelo desconhecido): deadlock detected',
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('logs and fails a successful call whose usage row cannot be written', async () => {
+    const ds = dataSource();
+    const lost = new Error('Connection terminated unexpectedly');
+    ds.mock.insert.mockRejectedValue(lost);
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    try {
+      // The spend cap would not see this call: answered as ours (500).
+      await expect(
+        new AiGatewayService(ok, ds).complete(context, request),
+      ).rejects.toBe(lost);
+      expect(log).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^Uso da IA não registrado \(clínica c, recurso record\.correct, modelo m\): Connection terminated/,
+        ),
+      );
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('sends nothing without the clinic consent or when the patient refused', async () => {
