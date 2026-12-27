@@ -3,6 +3,7 @@ import { AddressInfo } from 'node:net';
 import { DataSource } from 'typeorm';
 import { resetAppConfig } from '../src/config';
 import { EMBEDDER, OpenAiEmbedder } from '../src/modules/ai/chat/embeddings';
+import { RecordIndexService } from '../src/modules/ai/chat/record-index.service';
 import { AI_PROVIDER } from '../src/modules/ai/providers/ai-provider';
 import { OpenAiProvider } from '../src/modules/ai/providers/openai.provider';
 import {
@@ -34,6 +35,8 @@ function fakeOpenAi() {
     embeddings: 0,
     /** Size of the vectors it answers (a server may ignore `dimensions`). */
     embeddingSize: 256,
+    /** Leaves `embedding` out of the items, as a broken proxy might. */
+    embeddingMissing: false,
   };
   const read = (req: IncomingMessage) =>
     new Promise<string>((resolve) => {
@@ -55,12 +58,17 @@ function fakeOpenAi() {
         state.embeddings++;
         const input = body.input ?? [];
         send(200, {
-          data: input.map((_t, index) => ({
-            index,
-            embedding: Array.from({ length: state.embeddingSize }, (_v, i) =>
-              i === index % 256 ? 1 : 0.01,
-            ),
-          })),
+          data: input.map((_t, index) =>
+            state.embeddingMissing
+              ? { index }
+              : {
+                  index,
+                  embedding: Array.from(
+                    { length: state.embeddingSize },
+                    (_v, i) => (i === index % 256 ? 1 : 0.01),
+                  ),
+                },
+          ),
           usage: { prompt_tokens: 50 * input.length },
         });
         return;
@@ -114,6 +122,8 @@ describe('AI limits (e2e)', () => {
   let carla: string;
   let dora: string;
   let foreignPatient: string;
+  let otherOwner: string;
+  let otherClinic: string;
   const fake = fakeOpenAi();
 
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -183,12 +193,9 @@ describe('AI limits (e2e)', () => {
       .set(auth(owner))
       .send({ aiOptOut: true })
       .expect(200);
-    const other = (await signUp(t, 'Outra')).token;
-    foreignPatient = await patientIn(
-      await newClinic('Outra', other),
-      'Eva',
-      other,
-    );
+    otherOwner = (await signUp(t, 'Outra')).token;
+    otherClinic = await newClinic('Outra', otherOwner);
+    foreignPatient = await patientIn(otherClinic, 'Eva', otherOwner);
 
     const email = `ana.${Date.now()}@example.test`;
     const created = await t
@@ -260,6 +267,7 @@ describe('AI limits (e2e)', () => {
     fake.state.mode = 'ok';
     fake.state.chats = [];
     fake.state.embeddingSize = 256;
+    fake.state.embeddingMissing = false;
   });
 
   it('sends only what fits the budget, most relevant first, and says so', async () => {
@@ -387,6 +395,69 @@ describe('AI limits (e2e)', () => {
     // The provider billed the call: its tokens still count in the spend.
     expect(failed[0].tokens).toBeGreaterThan(0);
     expect(failed[0].error).toMatch(/256 dimensões/);
+  });
+
+  it('logs an answer without vectors as a failure, with the tokens billed', async () => {
+    fake.state.embeddingMissing = true;
+    // The question itself is always embedded: that call fails.
+    await ask(carla, 'Como está a mobilização?').expect(502);
+    const [last]: Array<{ tokens: number; error: string; success: boolean }> =
+      await db.query(
+        `SELECT "inputTokens" AS tokens, "error", "success" FROM "ai_usage"
+          WHERE "clinicId" = $1 AND "feature" = 'chat.embeddings'
+          ORDER BY "createdAt" DESC LIMIT 1`,
+        [clinic],
+      );
+    expect(last.success).toBe(false);
+    expect(last.tokens).toBeGreaterThan(0);
+    expect(last.error).toMatch(/256 dimensões/);
+    expect(fake.state.chats).toHaveLength(0);
+  });
+
+  it('answers a database failure while indexing as ours (500), not the provider', async () => {
+    const index = t.app.get(RecordIndexService);
+    const sync = jest
+      .spyOn(index, 'sync')
+      .mockRejectedValueOnce(new Error('Connection terminated unexpectedly'));
+    try {
+      await ask(carla, 'Teve melhora?').expect(500);
+    } finally {
+      sync.mockRestore();
+    }
+    expect(fake.state.chats).toHaveLength(0);
+  });
+
+  it('reports the spend of the last 24 h per clinic only', async () => {
+    await ask(carla, 'Teve melhora?').expect(201);
+    const own = (
+      await t
+        .http()
+        .get(`/clinics/${clinic}/ai/usage`)
+        .set(auth(owner))
+        .expect(200)
+    ).body as { spentLast24hUsd: number };
+    expect(own.spentLast24hUsd).toBeGreaterThan(0);
+    await t
+      .http()
+      .put(`/clinics/${otherClinic}`)
+      .set(auth(otherOwner))
+      .send({ aiEnabled: true })
+      .expect(200);
+    const report = (
+      await t
+        .http()
+        .get(`/clinics/${otherClinic}/ai/usage`)
+        .set(auth(otherOwner))
+        .expect(200)
+    ).body as { spentLast24hUsd: number; features: unknown[] };
+    // This clinic already spent above; none of it shows next door.
+    expect(report.spentLast24hUsd).toBe(0);
+    expect(report.features).toEqual([]);
+    await t
+      .http()
+      .get(`/clinics/${clinic}/ai/usage`)
+      .set(auth(otherOwner))
+      .expect(403);
   });
 
   it('logs remote embeddings and stops at the daily spend cap', async () => {

@@ -74,6 +74,12 @@ export class HashingEmbedder implements Embedder {
   }
 }
 
+function tokenCount(value: unknown): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : 0;
+}
+
 interface EmbeddingsResponse {
   data: Array<{ index: number; embedding: number[] }>;
   usage?: { prompt_tokens?: number; total_tokens?: number };
@@ -107,11 +113,24 @@ export class OpenAiEmbedder implements Embedder {
       },
       this.http,
     );
+    // A body off the documented shape still reports the tokens billed:
+    // what is missing or malformed goes on as is, for the caller's check
+    // to turn into a failure logged with them.
+    const items: Array<Partial<EmbeddingsResponse['data'][number]> | null> =
+      Array.isArray(data?.data) ? [...data.data] : [];
     return {
-      vectors: [...data.data]
-        .sort((a, b) => a.index - b.index)
-        .map((d) => normalise(d.embedding)),
-      inputTokens: data.usage?.prompt_tokens ?? data.usage?.total_tokens ?? 0,
+      vectors: items
+        .sort((a, b) => Number(a?.index ?? 0) - Number(b?.index ?? 0))
+        .map((d) =>
+          Array.isArray(d?.embedding)
+            ? normalise(d.embedding)
+            : (d?.embedding as unknown as number[]),
+        ),
+      // Only a whole, non-negative count is believed (0: the caller
+      // estimates), so an odd value never breaks the usage row.
+      inputTokens: tokenCount(
+        data?.usage?.prompt_tokens ?? data?.usage?.total_tokens,
+      ),
     };
   }
 }

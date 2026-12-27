@@ -1,6 +1,7 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 import { Redactor } from '../domain/redaction';
+import { embeddingFailure } from '../domain/provider-errors';
 import { AiProviderError } from '../providers/ai-provider';
 import { AiGatewayService } from '../services/ai-gateway.service';
 import { Embedder, EMBEDDING_DIMENSIONS } from './embeddings';
@@ -196,5 +197,129 @@ describe('RecordIndexService (embeddings spend)', () => {
     expect(written[0].size).toBe(2);
     expect(spy.assertSpendWithinCap).not.toHaveBeenCalled();
     expect(recorded).toHaveLength(0);
+  });
+
+  it('records a body off the documented shape as a failure, with its tokens', async () => {
+    const embedder: Embedder = {
+      name: 'openai:emb',
+      embed: (texts) =>
+        Promise.resolve({
+          // One item without `embedding`, one with a NaN.
+          vectors: [
+            undefined as unknown as number[],
+            [Number.NaN, ...vector().slice(1)],
+          ],
+          inputTokens: 7 * texts.length,
+        }),
+    };
+    const { service: gateway, recorded } = fakeGateway();
+    const service = new RecordIndexService(embedder, gateway);
+
+    const { failure, written } = await syncOf(service, 2);
+    expect(failure).toBeInstanceOf(AiProviderError);
+    expect(recorded).toEqual([
+      expect.objectContaining({
+        inputTokens: 14,
+        error: `O modelo de embeddings não devolveu vetores de ${EMBEDDING_DIMENSIONS} dimensões`,
+      }),
+    ]);
+    expect(written).toHaveLength(0);
+  });
+
+  it('turns an unexpected error of the model call into a provider failure', async () => {
+    const embedder: Embedder = {
+      name: 'openai:emb',
+      embed: () => Promise.reject(new TypeError('data.data is not iterable')),
+    };
+    const { service: gateway, recorded } = fakeGateway();
+    const service = new RecordIndexService(embedder, gateway);
+
+    const failure = await service
+      .embedQuery('dor', asIs, usage)
+      .catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(AiProviderError);
+    expect(recorded).toEqual([
+      expect.objectContaining({
+        error: 'O modelo de embeddings devolveu uma resposta inesperada',
+      }),
+    ]);
+    expect(embeddingFailure(failure)).toBeInstanceOf(HttpException);
+  });
+
+  it('logs a usage row that could not be written and answers as ours', async () => {
+    const { embedder } = remoteEmbedder();
+    const { service: gateway, spy } = fakeGateway();
+    const lost = new Error('Connection terminated unexpectedly');
+    spy.recordEmbeddings.mockRejectedValue(lost);
+    const service = new RecordIndexService(embedder, gateway);
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+
+    const failure = await service
+      .embedQuery('dor lombar', asIs, usage)
+      .catch((e: unknown) => e);
+    // The provider answered: the failure is our database's (500).
+    expect(failure).toBe(lost);
+    expect(embeddingFailure(failure)).toBe(lost);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /Uso de embeddings não registrado \(clínica c1, modelo openai:emb, 10 tokens\): Connection terminated/,
+      ),
+    );
+    // Never the text that went to the model.
+    expect(String(log.mock.calls[0][0])).not.toMatch(/dor lombar/);
+    log.mockRestore();
+  });
+
+  it('keeps the provider error when its usage row cannot be written either', async () => {
+    const embedder = remoteEmbedder(128).embedder;
+    const { service: gateway, spy } = fakeGateway();
+    spy.recordEmbeddings.mockRejectedValue(new Error('deadlock detected'));
+    const service = new RecordIndexService(embedder, gateway);
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+
+    const failure = await service
+      .embedQuery('dor', asIs, usage)
+      .catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(AiProviderError);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
+  it('passes a database failure of the spend check through, not as the provider', async () => {
+    const { embedder, calls } = remoteEmbedder();
+    const { service: gateway, spy } = fakeGateway();
+    const lost = new Error('Connection terminated unexpectedly');
+    spy.assertSpendWithinCap.mockRejectedValue(lost);
+    const service = new RecordIndexService(embedder, gateway);
+
+    const { failure, written } = await syncOf(service, 2);
+    expect(failure).toBe(lost);
+    expect(embeddingFailure(failure)).toBe(lost);
+    expect(calls).toHaveLength(0);
+    expect(written).toHaveLength(0);
+  });
+
+  it('records a vector with an infinite value as a failure', async () => {
+    const embedder: Embedder = {
+      name: 'openai:emb',
+      // JSON.parse('1e999') is Infinity: pgvector would refuse it.
+      embed: () =>
+        Promise.resolve({
+          vectors: [[Number.POSITIVE_INFINITY, ...vector().slice(1)]],
+          inputTokens: 5,
+        }),
+    };
+    const { service: gateway, recorded } = fakeGateway();
+    const service = new RecordIndexService(embedder, gateway);
+
+    await expect(service.embedQuery('dor', asIs, usage)).rejects.toThrow(
+      AiProviderError,
+    );
+    expect(recorded).toEqual([
+      expect.objectContaining({
+        inputTokens: 5,
+        error: `O modelo de embeddings não devolveu vetores de ${EMBEDDING_DIMENSIONS} dimensões`,
+      }),
+    ]);
   });
 });
