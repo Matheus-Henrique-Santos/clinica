@@ -124,9 +124,14 @@ test("the reception registers a professional's absence, which warns about the bo
     await shot(page, 'profissionais-nova-ausencia');
     await form.getByRole('button', { name: 'Salvar' }).click();
     const remove = page.getByRole('button', { name: `Remover ${reason}` });
+    let agenda = '';
     try {
       await expect(page.getByRole('status').getByText(/já marcadas? ca(i|em) na ausência/)).toContainText(reason);
       await expect(remove).toContainText('Remover');
+      // The notice opens the agenda on the day of the first booked session.
+      const link = page.getByRole('status').getByRole('link', { name: /^Ver (a primeira )?na agenda/ });
+      agenda = (await link.getAttribute('href')) ?? '';
+      expect(agenda).toContain(`date=${day}`);
       await shot(page, 'profissionais-ausencias');
     } finally {
       // Other runs book Rafael in the same database.
@@ -135,6 +140,12 @@ test("the reception registers a professional's absence, which warns about the bo
       await expect(page.getByText('Ausência removida')).toBeVisible();
     }
     await expect(remove).toHaveCount(0);
+
+    await page.goto(agenda);
+    await expect(page.getByRole('button', { name: 'Dia' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.ca-event--focus')).toHaveCount(1);
+    await expect(page.locator('.ca-event--focus')).toBeVisible();
+    await shot(page, 'agenda-sessao-da-ausencia');
   } finally {
     await cancel();
   }

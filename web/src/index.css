@@ -244,6 +244,13 @@
   color: #fff;
 }
 
+/* The session a link pointed at (the notice of a new absence): a ring around it, any status. */
+.ca-calendar .fc .ca-event.ca-event--focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  z-index: 5;
+}
+
 /* Pending: still to be confirmed, shown with a dashed outline. */
 .ca-calendar .fc .ca-event--pending {
   outline: 2px dashed rgb(255 255 255 / 0.7);

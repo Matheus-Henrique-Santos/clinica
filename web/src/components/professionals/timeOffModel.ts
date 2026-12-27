@@ -1,4 +1,5 @@
-import type { TimeOff } from '../../services/schedule.service';
+import type { SavedTimeOff, TimeOff } from '../../services/schedule.service';
+import { agendaLink } from '../agenda/agendaModel';
 import { addCalendarDays, clinicDate, clinicInstant, clinicTime, formatClock, formatInstant } from '../../utils/datetime';
 
 const FULL = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
@@ -35,4 +36,15 @@ export function conflictNotice(count: number, reason: string): string {
   return count === 1
     ? `1 consulta já marcada cai na ausência “${reason}”. Ela continua na agenda: remarque ou cancele.`
     : `${count} consultas já marcadas caem na ausência “${reason}”. Elas continuam na agenda: remarque ou cancele.`;
+}
+
+/** The link that opens the agenda on the first appointment a new absence falls on. */
+export function conflictLink(professionalId: string, saved: Pick<SavedTimeOff, 'conflictingAppointments' | 'firstConflict'>) {
+  const first = saved.firstConflict;
+  if (!first) return null;
+  const when = `${formatInstant(first.startTime, FULL)} às ${formatClock(first.startTime)}`;
+  return {
+    href: agendaLink({ date: clinicDate(first.startTime), professionalId, appointmentId: first.id }),
+    label: saved.conflictingAppointments > 1 ? `Ver a primeira na agenda (${when})` : `Ver na agenda (${when})`,
+  };
 }

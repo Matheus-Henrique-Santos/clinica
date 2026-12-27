@@ -32,6 +32,8 @@ const SCHEDULERS: readonly UserRole[] = [
 export type TimeOffWithConflicts = ProfessionalTimeOff & {
   /** Active appointments inside the period that now need rescheduling. */
   conflictingAppointments: number;
+  /** The earliest of them, null when there is none. */
+  firstConflict: { id: string; startTime: string } | null;
 };
 
 @Injectable()
@@ -111,17 +113,33 @@ export class TimeOffService {
         }),
       );
 
+      const overlapping = {
+        clinicId,
+        professionalId,
+        status: In(ACTIVE_STATUSES),
+        startTime: LessThan(endsAt),
+        endTime: MoreThan(startsAt),
+      };
       const conflictingAppointments = await manager.count(Appointment, {
-        where: {
-          clinicId,
-          professionalId,
-          status: In(ACTIVE_STATUSES),
-          startTime: LessThan(endsAt),
-          endTime: MoreThan(startsAt),
-        },
+        where: overlapping,
       });
+      // The first of them, for the notice to open the agenda on its day.
+      const first =
+        conflictingAppointments === 0
+          ? null
+          : await manager.findOne(Appointment, {
+              where: overlapping,
+              select: { id: true, startTime: true },
+              order: { startTime: 'ASC', id: 'ASC' },
+            });
 
-      return { ...saved, conflictingAppointments };
+      return {
+        ...saved,
+        conflictingAppointments,
+        firstConflict: first
+          ? { id: first.id, startTime: first.startTime.toISOString() }
+          : null,
+      };
     });
   }
 

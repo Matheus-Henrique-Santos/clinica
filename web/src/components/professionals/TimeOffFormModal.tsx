@@ -8,7 +8,7 @@ import { Field } from '../ui/Field';
 import { FormError } from '../ui/FormError';
 import { Input } from '../ui/Input';
 import { apiErrorMessage } from '../agenda/agendaModel';
-import { scheduleService } from '../../services/schedule.service';
+import { scheduleService, type SavedTimeOff } from '../../services/schedule.service';
 import { partOfDay, wholeDays } from './timeOffModel';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -50,7 +50,7 @@ export interface TimeOffFormModalProps {
   clinicId: string;
   professionalId: string;
   onClose: () => void;
-  onSaved: (reason: string, conflictingAppointments: number) => void;
+  onSaved: (saved: SavedTimeOff) => void;
 }
 
 export function TimeOffFormModal({ open, clinicId, professionalId, onClose, onSaved }: TimeOffFormModalProps) {
@@ -76,7 +76,7 @@ export function TimeOffFormModal({ open, clinicId, professionalId, onClose, onSa
     setSubmitError(null);
     try {
       const saved = await scheduleService.createTimeOff(clinicId, professionalId, data);
-      onSaved(saved.reason, saved.conflictingAppointments);
+      onSaved(saved);
       onClose();
     } catch (error) {
       setSubmitError(apiErrorMessage(error));

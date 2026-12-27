@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AppointmentStatus } from '../../../types';
 import type { Appointment, Patient, Professional } from '../../../types';
 import {
+  agendaLink,
   apiErrorMessage,
   businessHoursOf,
   closedDays,
@@ -9,6 +10,7 @@ import {
   matchesPatient,
   PROFESSIONAL_COLORS,
   professionalColorMap,
+  readAgendaFocus,
   toAppointmentEvent,
   toHolidayEvents,
   touchesClosedDay,
@@ -207,5 +209,31 @@ describe('apiErrorMessage', () => {
     expect(apiErrorMessage(failure(400, ['Nome', 'E-mail']))).toBe('Nome · E-mail');
     expect(apiErrorMessage(failure(503, 'Serviço de agenda indisponível'))).toBe('Serviço de agenda indisponível');
     expect(apiErrorMessage(failure(500, 'Internal server error'))).toBe('Tente novamente');
+  });
+});
+
+describe('links into the agenda', () => {
+  const pro = '6f1c1d3e-2b4a-4c5d-8e9f-0a1b2c3d4e5f';
+  const booked = '0d9e8f7a-6b5c-4d3e-9f2a-1b0c9d8e7f6a';
+
+  it('round-trips a day, a professional and a session', () => {
+    const href = agendaLink({ date: '2090-01-12', professionalId: pro, appointmentId: booked });
+    expect(href).toBe(`/appointments?date=2090-01-12&professional=${pro}&appointment=${booked}`);
+    expect(readAgendaFocus(new URL(href, 'http://x').searchParams)).toEqual({
+      date: '2090-01-12',
+      professionalId: pro,
+      appointmentId: booked,
+    });
+    expect(agendaLink({})).toBe('/appointments');
+  });
+
+  it('drops what is not a real day or an id', () => {
+    expect(readAgendaFocus(new URLSearchParams('date=2090-02-30&professional=../x&appointment=1'))).toEqual({
+      date: undefined,
+      professionalId: undefined,
+      appointmentId: undefined,
+    });
+    expect(readAgendaFocus(new URLSearchParams('date=12/01/2090')).date).toBeUndefined();
+    expect(readAgendaFocus(new URLSearchParams('date=2088-02-29')).date).toBe('2088-02-29');
   });
 });

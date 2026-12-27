@@ -264,3 +264,42 @@ export function matchesPatient(patient: Patient, query: string): boolean {
   const digits = q.replace(/\D/g, '');
   return digits.length >= 3 && [patient.cpf, patient.phone].some((v) => v?.replace(/\D/g, '').includes(digits));
 }
+
+/** Where a link into the agenda points: a day, whose agenda, and the session to stand out. */
+export interface AgendaFocus {
+  /** YYYY-MM-DD on the clinic's clock. */
+  date?: string;
+  professionalId?: string;
+  appointmentId?: string;
+}
+
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The agenda on the day of a session, filtered to its professional, with the session highlighted. */
+export function agendaLink(focus: AgendaFocus): string {
+  const params = new URLSearchParams();
+  if (focus.date) params.set('date', focus.date);
+  if (focus.professionalId) params.set('professional', focus.professionalId);
+  if (focus.appointmentId) params.set('appointment', focus.appointmentId);
+  const query = params.toString();
+  return query ? `/appointments?${query}` : '/appointments';
+}
+
+/** Reads a link made by agendaLink; anything malformed is left out, not guessed at. */
+export function readAgendaFocus(params: URLSearchParams): AgendaFocus {
+  const date = params.get('date') ?? '';
+  const [year, month, day] = date.split('-').map(Number);
+  const real =
+    DAY_PATTERN.test(date) &&
+    new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10) === date;
+  const id = (name: string) => {
+    const value = params.get(name) ?? '';
+    return ID_PATTERN.test(value) ? value : undefined;
+  };
+  return {
+    date: real ? date : undefined,
+    professionalId: id('professional'),
+    appointmentId: id('appointment'),
+  };
+}
