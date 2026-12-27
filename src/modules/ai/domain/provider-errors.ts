@@ -51,6 +51,19 @@ export function providerFailure(error: unknown): HttpException {
   );
 }
 
+/**
+ * A failure while indexing the record or embedding the question: the
+ * provider's (its error, or a cap/consent refusal already in HTTP terms)
+ * becomes what the clinician sees; anything else (the database, a lost
+ * connection, a bug of ours) is rethrown as is and answered 500.
+ */
+export function embeddingFailure(error: unknown): unknown {
+  if (error instanceof AiProviderError || error instanceof HttpException) {
+    return providerFailure(error);
+  }
+  return error;
+}
+
 function waitText(seconds: number): string {
   if (seconds < 60) return `${seconds} segundo${seconds === 1 ? '' : 's'}`;
   const minutes = Math.ceil(seconds / 60);

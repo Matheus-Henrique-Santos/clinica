@@ -1,5 +1,5 @@
 import { BadGatewayException, Injectable } from '@nestjs/common';
-import { DataSource, QueryFailedError } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { RecordAction } from '../../evolution/entities/clinical-access-log.entity';
 import { ClinicalRecordsService } from '../../evolution/services/clinical-records.service';
 import { appConfig } from '../../../config';
@@ -7,7 +7,7 @@ import { ClinicReferences } from '../../../shared/tenancy/clinic-references.serv
 import type { AuthenticatedUser } from '../../../shared/types/authenticated-user';
 import { extractJson } from '../domain/json-answer';
 import { CHAT_PROMPT } from '../domain/record-prompts';
-import { providerFailure } from '../domain/provider-errors';
+import { embeddingFailure } from '../domain/provider-errors';
 import { Redactor } from '../domain/redaction';
 import {
   ChatCitation,
@@ -114,12 +114,10 @@ export class PatientChatService {
       );
       vector = await this.index.embedQuery(question, redactor, usage, now);
     } catch (error) {
-      // Any failure of the embeddings model (a vector of another size, a
-      // body that is not what the API documents) is the provider's, not a
-      // 500 of ours.
-      // A database failure while indexing stays ours (500), not the provider's.
-      if (error instanceof QueryFailedError) throw error;
-      throw providerFailure(error);
+      // The embeddings model's failures (a vector of another size, a body
+      // off the documented shape) are the provider's; a database failure
+      // of any kind while indexing (a query, a lost connection) stays ours.
+      throw embeddingFailure(error);
     }
     const [nearest, recent, previous] = await Promise.all([
       // A question of only stopwords has no direction to search.
