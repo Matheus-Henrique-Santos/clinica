@@ -32,6 +32,8 @@ function fakeOpenAi() {
     mode: 'ok' as Mode,
     chats: [] as ChatBody[],
     embeddings: 0,
+    /** Size of the vectors it answers (a server may ignore `dimensions`). */
+    embeddingSize: 256,
   };
   const read = (req: IncomingMessage) =>
     new Promise<string>((resolve) => {
@@ -55,7 +57,7 @@ function fakeOpenAi() {
         send(200, {
           data: input.map((_t, index) => ({
             index,
-            embedding: Array.from({ length: 256 }, (_v, i) =>
+            embedding: Array.from({ length: state.embeddingSize }, (_v, i) =>
               i === index % 256 ? 1 : 0.01,
             ),
           })),
@@ -257,6 +259,7 @@ describe('AI limits (e2e)', () => {
   beforeEach(() => {
     fake.state.mode = 'ok';
     fake.state.chats = [];
+    fake.state.embeddingSize = 256;
   });
 
   it('sends only what fits the budget, most relevant first, and says so', async () => {
@@ -359,6 +362,33 @@ describe('AI limits (e2e)', () => {
     expect(n).toBe(0);
   });
 
+  it('logs a batch of vectors of the wrong size as a failure', async () => {
+    await ask(carla, 'Teve melhora?').expect(201);
+    const before = Number(
+      (
+        await db.query<Array<{ n: number }>>(
+          `SELECT count(*)::int AS n FROM "ai_usage" WHERE "clinicId" = $1 AND "feature" = 'chat.embeddings' AND NOT "success"`,
+          [clinic],
+        )
+      )[0].n,
+    );
+    fake.state.embeddingSize = 128;
+    fake.state.chats = [];
+    // The provider answered, with vectors we cannot store: 502, ours is fine.
+    await ask(carla, 'E a dor ao sentar?').expect(502);
+    expect(fake.state.chats).toHaveLength(0);
+    const failed: Array<{ tokens: number; error: string }> = await db.query(
+      `SELECT "inputTokens" AS tokens, "error" FROM "ai_usage"
+        WHERE "clinicId" = $1 AND "feature" = 'chat.embeddings' AND NOT "success"
+        ORDER BY "createdAt" DESC`,
+      [clinic],
+    );
+    expect(failed).toHaveLength(before + 1);
+    // The provider billed the call: its tokens still count in the spend.
+    expect(failed[0].tokens).toBeGreaterThan(0);
+    expect(failed[0].error).toMatch(/256 dimensões/);
+  });
+
   it('logs remote embeddings and stops at the daily spend cap', async () => {
     const usage: Array<{ feature: string; tokens: number; cost: string }> =
       await db.query(
@@ -384,6 +414,12 @@ describe('AI limits (e2e)', () => {
         (f) => f.feature,
       ),
     ).toContain('chat.embeddings');
+    const noCap = report.body as {
+      dailyCostLimitUsd: number | null;
+      spentLast24hUsd: number;
+    };
+    expect(noCap.dailyCostLimitUsd).toBeNull();
+    expect(noCap.spentLast24hUsd).toBeGreaterThan(0);
 
     // A cap above what the chat answers cost, below that plus the
     // embeddings: only counting the embeddings makes it bite.
@@ -396,5 +432,18 @@ describe('AI limits (e2e)', () => {
     expect((res.body as { message: string }).message).toMatch(/gasto/);
     expect(fake.state.embeddings).toBe(embeddingCalls);
     expect(fake.state.chats).toHaveLength(0);
+
+    // The report shows the cap and what the last 24 h already spent.
+    const capped = (
+      await t
+        .http()
+        .get(`/clinics/${clinic}/ai/usage`)
+        .set(auth(owner))
+        .expect(200)
+    ).body as { dailyCostLimitUsd: number; spentLast24hUsd: number };
+    expect(capped.dailyCostLimitUsd).toBeCloseTo(cap / 1_000_000, 6);
+    expect(capped.spentLast24hUsd).toBeGreaterThanOrEqual(
+      capped.dailyCostLimitUsd,
+    );
   });
 });
