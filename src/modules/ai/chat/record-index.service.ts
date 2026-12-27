@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager, In, Not } from 'typeorm';
 import {
   Appointment,
@@ -38,7 +38,13 @@ function checkedBatch(vectors: unknown, slice: string[]): number[][] {
     );
   }
   if (
-    vectors.some((v) => !Array.isArray(v) || v.length !== EMBEDDING_DIMENSIONS)
+    vectors.some(
+      (v) =>
+        !Array.isArray(v) ||
+        v.length !== EMBEDDING_DIMENSIONS ||
+        // pgvector refuses NaN and Infinity: the provider's fault, not a 500.
+        !v.every((x) => typeof x === 'number' && Number.isFinite(x)),
+    )
   ) {
     throw new AiProviderError(
       `O modelo de embeddings não devolveu vetores de ${EMBEDDING_DIMENSIONS} dimensões`,
@@ -92,6 +98,8 @@ const STATUS_PT: Partial<Record<AppointmentStatus, string>> = {
  */
 @Injectable()
 export class RecordIndexService {
+  private readonly logger = new Logger(RecordIndexService.name);
+
   constructor(
     @Inject(EMBEDDER) private readonly embedder: Embedder,
     private readonly gateway: AiGatewayService,
@@ -171,22 +179,39 @@ export class RecordIndexService {
         Math.ceil(slice.reduce((sum, t) => sum + t.length, 0) / 4);
       vectors = checkedBatch(batch.vectors, slice);
     } catch (failure) {
-      error = failure;
+      // Whatever went wrong here went wrong talking to the model (a body
+      // that is not what the API documents included): the provider's, so
+      // callers never mistake it for a failure of our database. The
+      // original is logged (name and stack, never the texts sent).
+      if (!(failure instanceof AiProviderError)) {
+        this.logger.warn(
+          `Resposta inesperada do modelo de embeddings ${this.embedder.name}: ${failure instanceof Error ? (failure.stack ?? failure.name) : typeof failure}`,
+        );
+      }
+      error =
+        failure instanceof AiProviderError
+          ? failure
+          : new AiProviderError(
+              'O modelo de embeddings devolveu uma resposta inesperada',
+              false,
+              200,
+            );
     }
     try {
       await this.gateway.recordEmbeddings(usage, {
         model: this.embedder.name,
         inputTokens: tokens,
         latencyMs: Date.now() - started,
-        error:
-          error === undefined
-            ? undefined
-            : error instanceof AiProviderError
-              ? error.message
-              : 'Erro inesperado do modelo de embeddings',
+        error: error instanceof AiProviderError ? error.message : undefined,
       });
     } catch (logFailure) {
-      // The provider's error is the one that matters to the clinician.
+      // Never silent: the spend cap does not see this batch. Only ids and
+      // the database message are logged, never the patient's text.
+      this.logger.error(
+        `Uso de embeddings não registrado (clínica ${usage.clinicId}, modelo ${this.embedder.name}, ${tokens} tokens): ${logFailure instanceof Error ? logFailure.message : String(logFailure)}`,
+      );
+      // With a provider error that one matters to the clinician; otherwise
+      // the failure is ours (500), as for any other write.
       if (error === undefined) throw logFailure;
     }
     // Rethrown as received: callers tell provider and database errors apart.
