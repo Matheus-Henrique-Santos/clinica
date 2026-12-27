@@ -29,15 +29,20 @@ const EMBED_BATCH = 64;
 
 /** One vector of the stored size per text sent, or the provider's error. */
 function checkedBatch(vectors: unknown, slice: string[]): number[][] {
+  // It answered: another attempt gets the same vectors (not retryable).
+  if (!Array.isArray(vectors) || vectors.length !== slice.length) {
+    throw new AiProviderError(
+      `O modelo de embeddings devolveu ${Array.isArray(vectors) ? vectors.length : 0} vetores para ${slice.length} textos`,
+      false,
+      200,
+    );
+  }
   if (
-    !Array.isArray(vectors) ||
-    vectors.length !== slice.length ||
     vectors.some((v) => !Array.isArray(v) || v.length !== EMBEDDING_DIMENSIONS)
   ) {
     throw new AiProviderError(
       `O modelo de embeddings não devolveu vetores de ${EMBEDDING_DIMENSIONS} dimensões`,
       false,
-      // It answered: another attempt gets the same vectors.
       200,
     );
   }
@@ -100,31 +105,45 @@ export class RecordIndexService {
     text: string,
     redactor: Redactor,
     usage: EmbeddingUsage,
+    now = new Date(),
   ): Promise<number[]> {
-    const [vector] = await this.embedAll(
+    const { vectors, error } = await this.embedAll(
       [this.local ? text : redactor.redact(text)],
       usage,
+      now,
     );
-    return vector;
+    // Rethrown as received: callers tell provider and database errors apart.
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    if (error !== undefined) throw error;
+    return vectors[0];
   }
 
   /**
    * Batches of 64, each checked for count and size (a server may ignore
    * `dimensions`). Before every remote batch the clinic's daily spend cap
    * is checked again: a large record indexed on its first question must
-   * not run past it batch after batch (429, and no further call).
+   * not run past it batch after batch (429, and no further call). On the
+   * first failure it stops and returns the vectors already paid for, in
+   * order, with the error.
    */
   private async embedAll(
     texts: string[],
     usage: EmbeddingUsage,
-  ): Promise<number[][]> {
+    now: Date,
+  ): Promise<{ vectors: number[][]; error?: unknown }> {
     const vectors: number[][] = [];
-    for (let i = 0; i < texts.length; i += EMBED_BATCH) {
-      const slice = texts.slice(i, i + EMBED_BATCH);
-      if (!this.local) await this.gateway.assertSpendWithinCap(usage.clinicId);
-      vectors.push(...(await this.embedBatch(slice, usage)));
+    try {
+      for (let i = 0; i < texts.length; i += EMBED_BATCH) {
+        const slice = texts.slice(i, i + EMBED_BATCH);
+        if (!this.local) {
+          await this.gateway.assertSpendWithinCap(usage.clinicId, now);
+        }
+        vectors.push(...(await this.embedBatch(slice, usage)));
+      }
+    } catch (error) {
+      return { vectors, error };
     }
-    return vectors;
+    return { vectors };
   }
 
   /**
@@ -199,19 +218,30 @@ export class RecordIndexService {
       patientId,
       now,
     );
-    const vectors = await this.embedAll(
+    const { vectors, error } = await this.embedAll(
       pending.map((d) => (this.local ? d.content : redactor.redact(d.content))),
       usage,
+      now,
     );
+    // Batches already paid for are written even when a later one failed
+    // (spend cap, provider error): the next question does not pay for them
+    // again, and a large record gets indexed over several days of cap.
     const embedded = new Map(
-      pending.map((d, i) => [this.hash(d.content), vectors[i]]),
+      pending
+        .slice(0, vectors.length)
+        .map((d, i) => [this.hash(d.content), vectors[i]]),
     );
-    await dataSource.transaction(async (manager) => {
-      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-        `record-index:${patientId}`,
-      ]);
-      await this.syncLocked(manager, clinicId, patientId, embedded, now);
-    });
+    if (error === undefined || embedded.size > 0) {
+      await dataSource.transaction(async (manager) => {
+        await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+          `record-index:${patientId}`,
+        ]);
+        await this.syncLocked(manager, clinicId, patientId, embedded, now);
+      });
+    }
+    // Rethrown as received: callers tell provider and database errors apart.
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    if (error !== undefined) throw error;
   }
 
   private hash(content: string): string {

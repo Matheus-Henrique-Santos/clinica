@@ -374,8 +374,8 @@ describe('AI limits (e2e)', () => {
     );
     fake.state.embeddingSize = 128;
     fake.state.chats = [];
-    const res = await ask(carla, 'E a dor ao sentar?');
-    expect(res.status).toBeGreaterThanOrEqual(500);
+    // The provider answered, with vectors we cannot store: 502, ours is fine.
+    await ask(carla, 'E a dor ao sentar?').expect(502);
     expect(fake.state.chats).toHaveLength(0);
     const failed: Array<{ tokens: number; error: string }> = await db.query(
       `SELECT "inputTokens" AS tokens, "error" FROM "ai_usage"

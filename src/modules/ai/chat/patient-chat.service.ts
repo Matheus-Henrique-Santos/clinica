@@ -112,7 +112,7 @@ export class PatientChatService {
         usage,
         now,
       );
-      vector = await this.index.embedQuery(question, redactor, usage);
+      vector = await this.index.embedQuery(question, redactor, usage, now);
     } catch (error) {
       // Any failure of the embeddings model (a vector of another size, a
       // body that is not what the API documents) is the provider's, not a
