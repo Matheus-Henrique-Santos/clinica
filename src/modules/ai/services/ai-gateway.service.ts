@@ -116,20 +116,35 @@ export class AiGatewayService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-    if (ai.dailyCostMicrosPerClinic > 0) {
-      const spent = await this.dataSource.manager
-        .createQueryBuilder(AiUsage, 'u')
-        .select('COALESCE(SUM(u.costMicros), 0)::bigint', 'total')
-        .where('u.clinicId = :clinicId', { clinicId })
-        .andWhere('u.createdAt >= :since', { since })
-        .getRawOne<{ total: string }>();
-      if (Number(spent?.total ?? 0) >= ai.dailyCostMicrosPerClinic) {
-        throw new HttpException(
-          'Limite diário de gasto com a IA atingido para esta clínica',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
+    await this.assertSpendWithinCap(clinicId, now);
+  }
+
+  /**
+   * The daily spend cap alone (rolling 24 h, embeddings included). Called
+   * before each further batch of a long indexing too, so one large record
+   * cannot run past the cap batch after batch.
+   */
+  async assertSpendWithinCap(clinicId: string, now = new Date()) {
+    const cap = appConfig().ai.dailyCostMicrosPerClinic;
+    if (!(cap > 0)) return;
+    if ((await this.spentMicros(clinicId, now)) >= cap) {
+      throw new HttpException(
+        'Limite diário de gasto com a IA atingido para esta clínica',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
+  }
+
+  /** Micro-dollars spent by the clinic over the last 24 hours. */
+  private async spentMicros(clinicId: string, now: Date): Promise<number> {
+    const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const spent = await this.dataSource.manager
+      .createQueryBuilder(AiUsage, 'u')
+      .select('COALESCE(SUM(u.costMicros), 0)::bigint', 'total')
+      .where('u.clinicId = :clinicId', { clinicId })
+      .andWhere('u.createdAt >= :since', { since })
+      .getRawOne<{ total: string }>();
+    return Number(spent?.total ?? 0);
   }
 
   /**
@@ -255,9 +270,14 @@ export class AiGatewayService {
         outputTokens: number;
         costMicros: string;
       }>();
+    const cap = appConfig().ai.dailyCostMicrosPerClinic;
     return {
       days,
       dailyLimit: appConfig().ai.dailyRequestsPerClinic,
+      // Spend cap in US$ over the last 24 h (null: no cap) and what that
+      // window already holds, embeddings included.
+      dailyCostLimitUsd: cap > 0 ? cap / 1_000_000 : null,
+      spentLast24hUsd: (await this.spentMicros(clinicId, now)) / 1_000_000,
       features: rows.map((r) => ({
         ...r,
         costUsd: Number(r.costMicros) / 1_000_000,
