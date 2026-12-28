@@ -76,7 +76,7 @@ describe('Closing a clinic (e2e)', () => {
     await close(id, staff, 'Clínica Fecha').expect(404);
     const refused = await close(id, owner, 'Clínica Fecha').expect(409);
     expect((refused.body as { message: string }).message).toBe(
-      'A clínica tem 1 consulta marcada. Cancele antes de fechar.',
+      'A clínica tem 1 consulta marcada. Cancele antes de encerrar.',
     );
     await patients(id, staff).expect(200);
     await t

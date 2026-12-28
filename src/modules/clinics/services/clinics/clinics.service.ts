@@ -7,7 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, IsNull, MoreThan, Not, Repository } from 'typeorm';
+import { In, IsNull, MoreThan, Not, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Clinic } from '../../entities/clinic.entity';
 import { ClinicClosureMember } from '../../entities/clinic-closure-member.entity';
@@ -67,21 +67,36 @@ export class ClinicsService {
       throw new ConflictException('Sua conta já está vinculada a uma clínica');
     }
 
-    const clinic = this.clinicsRepository.create({
-      ...dto,
-      ownerUserId: owner.id,
-      isPremium: false,
-      isActive: true,
+    return this.clinicsRepository.manager.transaction(async (manager) => {
+      const saved = await manager.save(
+        manager.create(Clinic, {
+          ...dto,
+          ownerUserId: owner.id,
+          isPremium: false,
+          isActive: true,
+        }),
+      );
+      // Still free: a reopening in another tab may have just taken the account.
+      const { affected } = await manager.update(
+        User,
+        { id: owner.id, clinicId: IsNull() },
+        {
+          clinicId: saved.id,
+          ...(owner.role === UserRole.ADMIN
+            ? {}
+            : { role: UserRole.CLINIC_OWNER }),
+        },
+      );
+      if (!affected) {
+        throw new ConflictException(
+          'Sua conta já está vinculada a uma clínica',
+        );
+      }
+      // Whoever opens their own clinic is no longer pulled back into a
+      // closed one when it reopens.
+      await manager.delete(ClinicClosureMember, { userId: owner.id });
+      return saved;
     });
-
-    const saved = await this.clinicsRepository.save(clinic);
-
-    await this.usersRepository.update(owner.id, {
-      clinicId: saved.id,
-      ...(owner.role === UserRole.ADMIN ? {} : { role: UserRole.CLINIC_OWNER }),
-    });
-
-    return saved;
   }
 
   async findAll(ownerUserId: string) {
@@ -139,6 +154,37 @@ export class ClinicsService {
     dto: CloseClinicDto,
     now = new Date(),
   ) {
+    // Name and password first, without holding the clinic: bcrypt is slow
+    // and the lock would hold every booking and hiring meanwhile.
+    const found = await this.clinicsRepository.findOne({
+      where: { id, ownerUserId, isActive: true },
+      select: { id: true, name: true },
+    });
+    if (!found) {
+      throw new NotFoundException('Clínica não encontrada');
+    }
+    if (!sameName(dto.name, found.name)) {
+      throw new BadRequestException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        error: 'Bad Request',
+        code: 'wrong_clinic_name',
+        message: 'O nome digitado não é o da clínica',
+      });
+    }
+    const owner = await this.usersRepository.findOneOrFail({
+      where: { id: ownerUserId },
+      select: { id: true, password: true },
+    });
+    // 422, as when changing the password: the session is still good.
+    if (!(await bcrypt.compare(dto.password, owner.password))) {
+      throw new UnprocessableEntityException({
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        error: 'Unprocessable Entity',
+        code: 'wrong_password',
+        message: 'A senha não confere',
+      });
+    }
+
     return this.clinicsRepository.manager.transaction(async (manager) => {
       const clinic = await manager.findOne(Clinic, {
         where: { id, ownerUserId, isActive: true },
@@ -146,27 +192,6 @@ export class ClinicsService {
       });
       if (!clinic) {
         throw new NotFoundException('Clínica não encontrada');
-      }
-      if (!sameName(dto.name, clinic.name)) {
-        throw new BadRequestException({
-          statusCode: HttpStatus.BAD_REQUEST,
-          error: 'Bad Request',
-          code: 'wrong_clinic_name',
-          message: 'O nome digitado não é o da clínica',
-        });
-      }
-      const owner = await manager.findOneOrFail(User, {
-        where: { id: ownerUserId },
-        select: { id: true, password: true },
-      });
-      // 422, as when changing the password: the session is still good.
-      if (!(await bcrypt.compare(dto.password, owner.password))) {
-        throw new UnprocessableEntityException({
-          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-          error: 'Unprocessable Entity',
-          code: 'wrong_password',
-          message: 'A senha não confere',
-        });
       }
 
       const ahead = await manager.count(Appointment, {
@@ -185,8 +210,8 @@ export class ClinicsService {
           appointmentsAhead: ahead,
           message:
             ahead === 1
-              ? 'A clínica tem 1 consulta marcada. Cancele antes de fechar.'
-              : `A clínica tem ${ahead} consultas marcadas. Cancele antes de fechar.`,
+              ? 'A clínica tem 1 consulta marcada. Cancele antes de encerrar.'
+              : `A clínica tem ${ahead} consultas marcadas. Cancele antes de encerrar.`,
         });
       }
 
@@ -199,8 +224,8 @@ export class ClinicsService {
                   WHERE p."clinicId" = $1::text AND p."userId" = u."id"::text AND p."isActive"
                   LIMIT 1)
          FROM "users" u
-         WHERE u."clinicId" = $1::text AND u."role" <> 'admin'`,
-        [id],
+         WHERE u."clinicId" = $1::text AND (u."role" IN ('clinic_owner', 'professional', 'receptionist') OR u."id" = $2::uuid)`,
+        [id, ownerUserId],
       );
 
       await manager.update(
@@ -250,7 +275,7 @@ export class ClinicsService {
       }
 
       // Not in another clinic: checked and taken in the same statement.
-      const back = await manager.update(
+      const ownerBack = await manager.update(
         User,
         { id: owner.id, clinicId: IsNull() },
         {
@@ -260,36 +285,37 @@ export class ClinicsService {
             : { role: UserRole.CLINIC_OWNER }),
         },
       );
-      if (!back.affected) {
+      if (!ownerBack.affected) {
         throw new ConflictException(
           'Sua conta já está vinculada a uma clínica',
         );
       }
 
-      const members = await manager.find(ClinicClosureMember, {
-        where: { clinicId: id },
-      });
-      let restored = 0;
-      for (const member of members.filter((m) => m.userId === owner.id)) {
-        await this.reactivate(manager, id, member);
-      }
-      const team = members.filter((m) => m.userId !== owner.id);
-      for (const member of team) {
-        // Still out of any clinic and with the access closing left them.
-        const { affected } = await manager.update(
-          User,
-          {
-            id: member.userId,
-            clinicId: IsNull(),
-            role: UserRole.PATIENT,
-            isActive: true,
-          },
-          { clinicId: id, role: member.role },
-        );
-        if (!affected) continue;
-        restored++;
-        await this.reactivate(manager, id, member);
-      }
+      // Still out of any clinic and with the access closing left them; who was
+      // taken in by another clinic meanwhile left this list then.
+      const team: Array<{ n: number }> = await manager.query(
+        `SELECT count(*)::int AS "n" FROM "clinic_closure_members"
+         WHERE "clinicId" = $1::uuid AND "userId" <> $2::uuid`,
+        [id, owner.id],
+      );
+      const back: [Array<{ id: string }>, number] = await manager.query(
+        `UPDATE "users" u SET "clinicId" = $1::text, "role" = m."role"
+         FROM "clinic_closure_members" m
+         WHERE m."clinicId" = $1::uuid AND m."userId" = u."id" AND u."id" <> $2::uuid
+           AND u."clinicId" IS NULL AND u."role" = 'patient' AND u."isActive"
+         RETURNING u."id"`,
+        [id, owner.id],
+      );
+      const restored = back[0].length;
+      // The professional profiles of who came back, the owner's included.
+      await manager.query(
+        `UPDATE "professionals" p SET "isActive" = true
+         FROM "clinic_closure_members" m
+         WHERE m."clinicId" = $1::uuid AND p."id" = m."professionalId"
+           AND p."clinicId" = $1::text
+           AND (m."userId" = $2::uuid OR m."userId" = ANY($3::uuid[]))`,
+        [id, owner.id, back[0].map((row) => row.id)],
+      );
       await manager.delete(ClinicClosureMember, { clinicId: id });
 
       clinic.isActive = true;
@@ -299,23 +325,9 @@ export class ClinicsService {
       return {
         clinic: saved,
         restored,
-        notRestored: team.length - restored,
+        notRestored: team[0].n - restored,
       };
     });
-  }
-
-  /** The professional profile that was on when it closed, if any. */
-  private async reactivate(
-    manager: EntityManager,
-    clinicId: string,
-    member: ClinicClosureMember,
-  ) {
-    if (!member.professionalId) return;
-    await manager.update(
-      Professional,
-      { id: member.professionalId, clinicId },
-      { isActive: true },
-    );
   }
 
   /**

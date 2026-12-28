@@ -1,4 +1,13 @@
-import { Column, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  Unique,
+} from 'typeorm';
+import { Clinic } from './clinic.entity';
 import { UserRole } from '../../auth/entities/user.entity';
 
 /**
@@ -13,6 +22,13 @@ export class ClinicClosureMember {
 
   @Column({ type: 'uuid' })
   clinicId: string;
+
+  @ManyToOne(() => Clinic, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'clinicId',
+    foreignKeyConstraintName: 'FK_clinic_closure_members_clinic',
+  })
+  clinic?: Clinic;
 
   @Index('IDX_clinic_closure_members_user')
   @Column({ type: 'uuid' })

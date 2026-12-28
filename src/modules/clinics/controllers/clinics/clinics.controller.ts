@@ -8,6 +8,7 @@ import {
   Param,
   UseGuards,
   HttpCode,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { ClinicsService } from '../../services/clinics/clinics.service';
 import { CreateClinicDto } from '../../dto/create-clinic.dto';
@@ -68,7 +69,7 @@ export class ClinicsController {
   @HttpCode(200)
   @UseGuards(ClinicCloseThrottlerGuard)
   async close(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CloseClinicDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
@@ -79,7 +80,7 @@ export class ClinicsController {
   @Post(':id/reopen')
   @HttpCode(200)
   async reopen(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.clinicsService.reopen(id, user);

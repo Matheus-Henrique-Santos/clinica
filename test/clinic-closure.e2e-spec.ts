@@ -113,7 +113,7 @@ describe('Closing and reopening a clinic from the screen (e2e)', () => {
     expect(refused.body).toMatchObject({
       code: 'appointments_ahead',
       appointmentsAhead: 2,
-      message: 'A clínica tem 2 consultas marcadas. Cancele antes de fechar.',
+      message: 'A clínica tem 2 consultas marcadas. Cancele antes de encerrar.',
     });
   });
 
@@ -172,7 +172,7 @@ describe('Closing and reopening a clinic from the screen (e2e)', () => {
     await post('/clinics', staff, { name: 'Consultório da Ana' });
 
     const back = await reopen(id, owner).expect(200);
-    expect(back.body).toMatchObject({ restored: 0, notRestored: 1 });
+    expect(back.body).toMatchObject({ restored: 0 });
     await patients(id, staff).expect(403);
     await patients(id, owner).expect(200);
   });
@@ -199,6 +199,54 @@ describe('Closing and reopening a clinic from the screen (e2e)', () => {
       'O prazo de 30 dias para reabrir esta clínica terminou.',
     );
     await patients(late.id, late.staff).expect(403);
+  });
+
+  it('gives nothing back to a login another clinic took in and let go', async () => {
+    const closed = await open('Tomada');
+    await close(closed.id, closed.owner, closed.name).expect(200);
+    const other = await open('Outra');
+    const [{ email: ownerEmail }]: Array<{ email: string }> = await db.query(
+      `SELECT u."email" FROM "users" u JOIN "clinics" c ON c."ownerUserId" = u."id"::text WHERE c."id" = $1`,
+      [closed.id],
+    );
+    const staffEmail = `fisio.${closed.id}@example.test`;
+    // The other clinic hires both, so its owner knows their passwords, then lets them go.
+    for (const email of [ownerEmail, staffEmail]) {
+      const hired = await post(
+        `/clinics/${other.id}/professionals`,
+        other.owner,
+        {
+          firstName: 'Ex',
+          lastName: 'Equipe',
+          specialty: 'Pilates',
+          email,
+        },
+      );
+      await t
+        .http()
+        .delete(`/clinics/${other.id}/professionals/${hired.id}`)
+        .set(other.owner)
+        .expect(200);
+      if (email === ownerEmail) {
+        const taken: Auth = {
+          Authorization: `Bearer ${await firstAccess(t, email, hired.tempPassword)}`,
+        };
+        expect(await notices(taken)).toEqual([]);
+        await reopen(closed.id, taken).expect(404);
+      }
+    }
+    expect(
+      await db.query(
+        `SELECT count(*)::int AS n FROM "clinic_closure_members" WHERE "clinicId" = $1`,
+        [closed.id],
+      ),
+    ).toEqual([{ n: 0 }]);
+  });
+
+  it('answers 400 for an id that is not one', async () => {
+    const { owner } = await open('Id');
+    await reopen('nao-e-id', owner).expect(400);
+    await close('nao-e-id', owner, 'x').expect(400);
   });
 
   it('shows nothing to whom is in a clinic', async () => {

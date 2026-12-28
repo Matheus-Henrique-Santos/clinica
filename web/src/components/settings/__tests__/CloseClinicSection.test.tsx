@@ -54,7 +54,7 @@ describe('CloseClinicSection', () => {
     );
     const section = await screen.findByRole('region', { name: 'Encerrar clínica' });
     expect(within(section).getByText(/perde o acesso na hora/)).toBeInTheDocument();
-    expect(within(section).getByText(/ficam guardados pelo prazo que a lei exige/)).toBeInTheDocument();
+    expect(within(section).getByText(/continuam guardados pelo prazo que a lei exige/)).toBeInTheDocument();
     expect(within(section).getByRole('link', { name: 'Relatórios' })).toHaveAttribute('href', '/reports');
     expect(within(section).getByRole('link', { name: 'agenda' })).toHaveAttribute('href', '/appointments');
     await expectNoAxeViolations();
@@ -70,25 +70,44 @@ describe('CloseClinicSection', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    await vi.waitFor(() => expect(clinicsService.getById).toHaveBeenCalled());
+    // Loaded, and still nothing.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(clinicsService.getById).toHaveBeenCalled();
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('only lets the button go once the name is typed', async () => {
+  it('says why when the name typed is not the clinic', async () => {
+    const close = vi.spyOn(clinicsService, 'close');
     const { user, dialog } = await renderSection();
-    const confirm = within(dialog).getByRole('button', { name: 'Encerrar clínica' });
-    expect(confirm).toBeDisabled();
-    expect(within(dialog).getByText('Digite Clínica Movimento para confirmar.')).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText(/^Nome da clínica/), 'Clínica Moviment');
-    expect(confirm).toBeDisabled();
-    await user.type(within(dialog).getByLabelText(/^Nome da clínica/), 'o');
-    expect(confirm).toBeEnabled();
+    const name = within(dialog).getByLabelText(/^Nome da clínica/);
+    expect(name).toHaveFocus();
+    expect(within(dialog).getByText('Digite “Clínica Movimento” para confirmar.')).toBeInTheDocument();
+    await user.type(name, 'Clínica Moviment');
+    await user.type(within(dialog).getByLabelText(/^Sua senha/), 'senha{Enter}');
+    expect(await within(dialog).findByText('O nome digitado não é o da clínica')).toBeInTheDocument();
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(close).not.toHaveBeenCalled();
     await expectNoAxeViolations();
+  });
+
+  it('marks the password when it does not match, and clears it', async () => {
+    vi.spyOn(clinicsService, 'close').mockRejectedValue({
+      response: { status: 422, data: { code: 'wrong_password', message: 'A senha não confere' } },
+    });
+    const { user, dialog } = await renderSection();
+    await user.type(within(dialog).getByLabelText(/^Nome da clínica/), 'Clínica Movimento');
+    const password = within(dialog).getByLabelText(/^Sua senha/);
+    await user.type(password, 'errada');
+    await user.click(within(dialog).getByRole('button', { name: 'Encerrar clínica' }));
+    expect(await within(dialog).findByText('A senha não confere')).toBeInTheDocument();
+    expect(password).toHaveValue('');
+    expect(password).toHaveFocus();
+    expect(password).toHaveAttribute('aria-invalid', 'true');
   });
 
   it("keeps the dialog open with the API's reason", async () => {
     const close = vi.spyOn(clinicsService, 'close').mockRejectedValue({
-      response: { status: 409, data: { message: 'A clínica tem 2 consultas marcadas. Cancele antes de fechar.' } },
+      response: { status: 409, data: { message: 'A clínica tem 2 consultas marcadas. Cancele antes de encerrar.' } },
     });
     const { user, dialog } = await renderSection();
     await user.type(within(dialog).getByLabelText(/^Nome da clínica/), 'clínica movimento');

@@ -46,19 +46,21 @@ test('the owner closes the clinic from the settings and reopens it', video('ence
   await zone.getByRole('button', { name: 'Encerrar clínica…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Encerrar a clínica?' });
   const confirm = dialog.getByRole('button', { name: 'Encerrar clínica' });
-  await expect(confirm).toBeDisabled();
-  await dialog.getByLabel(/^Nome da clínica/).fill(name.toUpperCase());
+  await dialog.getByLabel(/^Nome da clínica/).fill(`${name} X`);
   await dialog.getByLabel(/^Sua senha/).fill('nao-e-esta');
   await confirm.click();
-  await expect(dialog.getByRole('alert')).toHaveText('A senha não confere');
+  await expect(dialog.getByText('O nome digitado não é o da clínica')).toBeVisible();
+  await dialog.getByLabel(/^Nome da clínica/).fill(name.toUpperCase());
+  await confirm.click();
+  await expect(dialog.getByText('A senha não confere')).toBeVisible();
   await shot(page, 'configuracoes-encerrar-clinica');
 
   await dialog.getByLabel(/^Sua senha/).fill(PASSWORD);
   await confirm.click();
   await expect(page).toHaveURL(/\/clinic\/setup$/);
-  const reopen = page.getByRole('button', { name: `Reabrir ${name}` });
+  const reopen = page.getByRole('button', { name: `Reabrir clínica ${name}` });
   await expect(reopen).toBeVisible();
-  await expect(page.getByText(/Você encerrou a/)).toBeVisible();
+  await expect(page.getByText(/Você encerrou a clínica/)).toBeVisible();
   await shot(page, 'clinica-encerrada-dono');
 
   // Whoever worked there learns why they are out.
@@ -74,9 +76,22 @@ test('the owner closes the clinic from the settings and reopens it', video('ence
 
   await reopen.click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByText('1 pessoa da equipe voltou com o mesmo acesso.')).toBeVisible();
+  await expect(page.getByText(`${name}: 1 pessoa da equipe voltou com o mesmo acesso.`)).toBeVisible();
 
   await staff.goto('/dashboard');
   await expect(staff).toHaveURL(/\/dashboard$/);
   await closeStaff();
+
+  // On a phone the notice and its button fit the screen.
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/settings');
+  await page.getByRole('region', { name: 'Encerrar clínica' }).getByRole('button', { name: 'Encerrar clínica…' }).click();
+  await shot(page, 'configuracoes-encerrar-clinica-celular');
+  await page.getByRole('dialog').getByLabel(/^Nome da clínica/).fill(name);
+  await page.getByRole('dialog').getByLabel(/^Sua senha/).fill(PASSWORD);
+  await page.getByRole('dialog').getByRole('button', { name: 'Encerrar clínica' }).click();
+  await expect(page).toHaveURL(/\/clinic\/setup$/);
+  await expect(reopen).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await shot(page, 'clinica-encerrada-dono-celular');
 });

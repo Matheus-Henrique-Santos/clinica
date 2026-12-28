@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -53,13 +53,13 @@ export function CloseClinicSection({ clinicId }: { clinicId: string }) {
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-fg-muted">
             <li>Toda a equipe (profissionais e recepção) perde o acesso na hora, e os lembretes param.</li>
             <li>
-              Não dá para encerrar com consultas marcadas: cancele ou remarque as que ainda vão acontecer na{' '}
+              Não dá para encerrar com consultas marcadas: cancele na{' '}
               <Link to="/appointments" className="font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300">
                 agenda
-              </Link>
-              .
+              </Link>{' '}
+              as que ainda vão acontecer.
             </li>
-            <li>Prontuários e evoluções ficam guardados pelo prazo que a lei exige; nada é apagado.</li>
+            <li>Prontuários e evoluções continuam guardados pelo prazo que a lei exige: encerrar não apaga nada.</li>
             <li>
               Antes, exporte o que precisar em{' '}
               <Link to="/reports" className="font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300">
@@ -91,11 +91,13 @@ function CloseClinicDialog({ open, clinicId, clinicName, onClose }: CloseClinicD
   const queryClient = useQueryClient();
   const { refreshUser } = useAuth();
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const nameInput = useRef<HTMLInputElement | null>(null);
   const {
     register,
     handleSubmit,
     reset,
-    watch,
+    setError,
+    resetField,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({ defaultValues: { name: '', password: '' } });
 
@@ -106,44 +108,57 @@ function CloseClinicDialog({ open, clinicId, clinicName, onClose }: CloseClinicD
     }
   }, [open, reset]);
 
-  const nameMatches = sameClinicName(watch('name') ?? '', clinicName);
-
   const onSubmit = async (data: FormData) => {
     setSubmitError(null);
     try {
       await clinicsService.close(clinicId, data);
     } catch (error) {
-      setSubmitError(apiErrorMessage(error));
+      const code = (error as { response?: { data?: { code?: string } } })?.response?.data?.code;
+      if (code === 'wrong_password') {
+        resetField('password');
+        setError('password', { message: 'A senha não confere' }, { shouldFocus: true });
+      } else {
+        setSubmitError(apiErrorMessage(error));
+      }
       return;
     }
     onClose();
-    queryClient.clear();
     await refreshUser();
-    toast.success('Clínica encerrada', 'Você pode reabri-la em até 30 dias.');
     navigate('/clinic/setup', { replace: true });
+    // After leaving: the screens still mounted would ask again for a closed clinic.
+    queryClient.clear();
+    toast.success('Clínica encerrada', 'Você pode reabri-la em até 30 dias.');
   };
+
+  const nameField = register('name', {
+    validate: (value) => sameClinicName(value, clinicName) || 'O nome digitado não é o da clínica',
+  });
 
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="Encerrar a clínica?"
+      persistent={isSubmitting}
+      initialFocus={nameInput}
       description="A equipe perde o acesso na hora. Você pode reabrir em até 30 dias."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <FormError message={submitError} />
         <Field
           label="Nome da clínica"
-          hint={`Digite ${clinicName} para confirmar.`}
+          hint={`Digite “${clinicName}” para confirmar.`}
           error={errors.name?.message}
           required
         >
           <Input
             autoComplete="off"
             spellCheck={false}
-            {...register('name', {
-              validate: (value) => sameClinicName(value, clinicName) || 'O nome digitado não é o da clínica',
-            })}
+            {...nameField}
+            ref={(element) => {
+              nameField.ref(element);
+              nameInput.current = element;
+            }}
           />
         </Field>
         <Field label="Sua senha" error={errors.password?.message} required>
@@ -157,7 +172,7 @@ function CloseClinicDialog({ open, clinicId, clinicName, onClose }: CloseClinicD
           <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
             Cancelar
           </Button>
-          <Button type="submit" variant="danger" loading={isSubmitting} disabled={!nameMatches}>
+          <Button type="submit" variant="danger" loading={isSubmitting}>
             Encerrar clínica
           </Button>
         </div>

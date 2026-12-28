@@ -17,6 +17,7 @@ describe('StaffAccounts', () => {
     create: jest.fn((_entity: unknown, input: object) => input),
     save: jest.fn((input: object) => Promise.resolve({ id: 'new', ...input })),
     update: jest.fn().mockResolvedValue({ affected: 1 }),
+    query: jest.fn().mockResolvedValue([]),
   };
   const accounts = new StaffAccounts();
   const join = (account: Partial<User> | null, role = UserRole.PROFESSIONAL) =>

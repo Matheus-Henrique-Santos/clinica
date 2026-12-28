@@ -47,7 +47,7 @@ describe('ClinicSetupPage after a clinic closed', () => {
   it('tells the team why they are out, with no way to reopen it', async () => {
     renderPage([notice(false)]);
     expect(await screen.findByText(/foi encerrada por quem a administra em 28\/12\/2026/)).toBeInTheDocument();
-    expect(screen.getByText(/até 27\/01\/2027, o acesso volta sozinho/)).toBeInTheDocument();
+    expect(screen.getByText(/até 27\/01\/2027 às 12:00, o acesso volta sozinho/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Reabrir/ })).not.toBeInTheDocument();
     await expectNoAxeViolations();
   });
@@ -57,15 +57,15 @@ describe('ClinicSetupPage after a clinic closed', () => {
       .spyOn(clinicsService, 'reopen')
       .mockResolvedValue({ clinic: { id: 'c-1' } as Clinic, restored: 2, notRestored: 1 });
     const user = renderPage([notice(true)]);
-    expect(await screen.findByText(/Você encerrou a/)).toBeInTheDocument();
+    expect(await screen.findByText(/Você encerrou a clínica/)).toBeInTheDocument();
     await expectNoAxeViolations();
-    await user.click(screen.getByRole('button', { name: 'Reabrir Clínica Movimento' }));
+    await user.click(screen.getByRole('button', { name: 'Reabrir clínica Clínica Movimento' }));
     expect(await screen.findByText('Painel')).toBeInTheDocument();
     expect(reopen).toHaveBeenCalledWith('c-1');
     expect(refreshUser).toHaveBeenCalled();
     expect(
       await screen.findByText(
-        '2 pessoas da equipe voltaram com o mesmo acesso. 1 pessoa está em outra clínica e ficou de fora.',
+        'Clínica Movimento: 2 pessoas da equipe voltaram com o mesmo acesso. 1 pessoa não voltou (conta desativada).',
       ),
     ).toBeInTheDocument();
   });
@@ -75,15 +75,30 @@ describe('ClinicSetupPage after a clinic closed', () => {
       response: { status: 409, data: { message: 'Sua conta já está vinculada a uma clínica' } },
     });
     const user = renderPage([notice(true)]);
-    await user.click(await screen.findByRole('button', { name: 'Reabrir Clínica Movimento' }));
+    await user.click(await screen.findByRole('button', { name: 'Reabrir clínica Clínica Movimento' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sua conta já está vinculada a uma clínica');
-    expect(screen.getByRole('button', { name: 'Reabrir Clínica Movimento' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Reabrir clínica Clínica Movimento' })).toBeEnabled();
   });
 
   it('shows only the form to someone who never had a clinic', async () => {
     renderPage([]);
     expect(await screen.findByText('Crie sua clínica')).toBeInTheDocument();
-    await vi.waitFor(() => expect(clinicsService.closed).toHaveBeenCalled());
+    await vi.waitFor(() => expect(screen.queryByLabelText('Carregando')).not.toBeInTheDocument());
     expect(screen.queryByRole('region', { name: 'Clínicas encerradas' })).not.toBeInTheDocument();
+  });
+
+  it('offers to try again when it cannot check', async () => {
+    const closed = vi.spyOn(clinicsService, 'closed').mockRejectedValueOnce(new Error('offline'));
+    closed.mockResolvedValueOnce([notice(true)]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <ClinicSetupPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByRole('button', { name: 'Reabrir clínica Clínica Movimento' })).toBeInTheDocument();
   });
 });
