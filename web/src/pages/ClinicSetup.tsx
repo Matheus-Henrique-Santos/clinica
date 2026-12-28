@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Building2 } from 'lucide-react';
+import { Building2, Info } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Field } from '../components/ui/Field';
-import { clinicsService } from '../services/clinics.service';
+import { clinicsService, type ClosedClinicNotice } from '../services/clinics.service';
+import { apiErrorMessage } from '../components/agenda/agendaModel';
+import { formatInstant } from '../utils/datetime';
 import { useAuth } from '../hooks/useAuth';
 import { toast } from '../store/toastStore';
 import { withoutBlanks } from '../utils/forms';
@@ -21,6 +24,93 @@ const clinicSchema = z.object({
 });
 
 type ClinicFormData = z.infer<typeof clinicSchema>;
+
+/** "28/12/2026": the closure is read on the clock of the clinic it was. */
+const day = (instant: string) => formatInstant(instant, { dateStyle: 'short' });
+
+/**
+ * Why someone has no clinic: the one they were in was closed. Its owner can
+ * reopen it from here while the 30 days last.
+ */
+function ClosedClinicNotices() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { refreshUser } = useAuth();
+  const [reopening, setReopening] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { data: notices = [] } = useQuery({ queryKey: ['clinics', 'closed'], queryFn: clinicsService.closed });
+
+  const reopen = async (notice: ClosedClinicNotice) => {
+    setError(null);
+    setReopening(notice.id);
+    try {
+      const { restored, notRestored } = await clinicsService.reopen(notice.id);
+      queryClient.clear();
+      await refreshUser();
+      const team =
+        restored === 0
+          ? 'Ninguém da equipe voltou junto.'
+          : restored === 1
+            ? '1 pessoa da equipe voltou com o mesmo acesso.'
+            : `${restored} pessoas da equipe voltaram com o mesmo acesso.`;
+      const away =
+        notRestored === 0
+          ? ''
+          : notRestored === 1
+            ? ' 1 pessoa está em outra clínica e ficou de fora.'
+            : ` ${notRestored} pessoas estão em outra clínica e ficaram de fora.`;
+      toast.success(`${notice.name} reaberta`, team + away);
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      setError(apiErrorMessage(err));
+      setReopening(null);
+    }
+  };
+
+  if (notices.length === 0) return null;
+  return (
+    <section aria-label="Clínicas encerradas" className="space-y-3">
+      {error && (
+        <div role="alert" className="rounded-control border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 dark:bg-danger-950 dark:border-danger-800 dark:text-danger-200">
+          {error}
+        </div>
+      )}
+      {notices.map((notice) => (
+        <div
+          key={notice.id}
+          role="status"
+          className="flex gap-3 rounded-panel border border-warning-200 bg-warning-50 p-4 text-sm text-warning-900 dark:border-warning-800 dark:bg-warning-950 dark:text-warning-100"
+        >
+          <Info className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 space-y-2">
+            {notice.canReopen ? (
+              <>
+                <p>
+                  Você encerrou a <strong>{notice.name}</strong> em {day(notice.closedAt)}. Dá para reabri-la até{' '}
+                  {day(notice.reopenUntil)}, com a equipe que não foi para outra clínica.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={reopening === notice.id}
+                  disabled={reopening !== null}
+                  onClick={() => reopen(notice)}
+                >
+                  Reabrir {notice.name}
+                </Button>
+              </>
+            ) : (
+              <p>
+                A <strong>{notice.name}</strong> foi encerrada por quem a administra em {day(notice.closedAt)}, e o seu
+                acesso a ela terminou. Se ela for reaberta até {day(notice.reopenUntil)}, o acesso volta sozinho.
+              </p>
+            )}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 export function ClinicSetupPage() {
   const navigate = useNavigate();
@@ -49,7 +139,9 @@ export function ClinicSetupPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas bg-[radial-gradient(60rem_30rem_at_top,var(--color-primary-100),transparent)] px-4 py-10 dark:bg-[radial-gradient(60rem_30rem_at_top,var(--color-primary-950),transparent)]">
-      <Card className="w-full max-w-md rounded-panel shadow-overlay">
+      <div className="w-full max-w-md space-y-4">
+      <ClosedClinicNotices />
+      <Card className="w-full rounded-panel shadow-overlay">
         <CardHeader>
           <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300">
             <Building2 className="size-6" aria-hidden="true" />
@@ -89,6 +181,7 @@ export function ClinicSetupPage() {
           </form>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }
