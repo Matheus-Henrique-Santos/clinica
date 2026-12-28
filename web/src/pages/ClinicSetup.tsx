@@ -63,8 +63,8 @@ function ClosedClinicNotices() {
         notRestored === 0
           ? ''
           : notRestored === 1
-            ? ' 1 pessoa não voltou (conta desativada).'
-            : ` ${notRestored} pessoas não voltaram (contas desativadas).`;
+            ? ' 1 pessoa não pôde voltar.'
+            : ` ${notRestored} pessoas não puderam voltar.`;
       navigate('/dashboard', { replace: true });
       // After leaving: this screen would ask again and lose the notice first.
       queryClient.clear();
@@ -75,7 +75,13 @@ function ClosedClinicNotices() {
     }
   };
 
-  if (isLoading) return <Skeleton className="h-24 w-full rounded-panel" aria-label="Carregando" />;
+  if (isLoading) {
+    return (
+      <div role="status" aria-label="Carregando">
+        <Skeleton className="h-24 w-full rounded-panel" />
+      </div>
+    );
+  }
   if (isError) {
     return (
       <div role="alert" className="space-y-2 rounded-panel border border-line bg-surface p-4 text-sm text-fg-muted">

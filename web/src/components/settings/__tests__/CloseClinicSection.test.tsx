@@ -84,7 +84,8 @@ describe('CloseClinicSection', () => {
     expect(within(dialog).getByText('Digite “Clínica Movimento” para confirmar.')).toBeInTheDocument();
     await user.type(name, 'Clínica Moviment');
     await user.type(within(dialog).getByLabelText(/^Sua senha/), 'senha{Enter}');
-    expect(await within(dialog).findByText('O nome digitado não é o da clínica')).toBeInTheDocument();
+    // The name to type stays on screen with the error.
+    expect(await within(dialog).findByText('O nome não confere. Digite “Clínica Movimento”.')).toBeInTheDocument();
     expect(name).toHaveAttribute('aria-invalid', 'true');
     expect(close).not.toHaveBeenCalled();
     await expectNoAxeViolations();

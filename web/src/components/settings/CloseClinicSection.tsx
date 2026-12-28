@@ -131,7 +131,7 @@ function CloseClinicDialog({ open, clinicId, clinicName, onClose }: CloseClinicD
   };
 
   const nameField = register('name', {
-    validate: (value) => sameClinicName(value, clinicName) || 'O nome digitado não é o da clínica',
+    validate: (value) => sameClinicName(value, clinicName) || `O nome não confere. Digite “${clinicName}”.`,
   });
 
   return (

@@ -49,7 +49,7 @@ test('the owner closes the clinic from the settings and reopens it', video('ence
   await dialog.getByLabel(/^Nome da clínica/).fill(`${name} X`);
   await dialog.getByLabel(/^Sua senha/).fill('nao-e-esta');
   await confirm.click();
-  await expect(dialog.getByText('O nome digitado não é o da clínica')).toBeVisible();
+  await expect(dialog.getByText(`O nome não confere. Digite “${name}”.`)).toBeVisible();
   await dialog.getByLabel(/^Nome da clínica/).fill(name.toUpperCase());
   await confirm.click();
   await expect(dialog.getByText('A senha não confere')).toBeVisible();
@@ -86,6 +86,8 @@ test('the owner closes the clinic from the settings and reopens it', video('ence
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto('/settings');
   await page.getByRole('region', { name: 'Encerrar clínica' }).getByRole('button', { name: 'Encerrar clínica…' }).click();
+  await expect(page.getByRole('dialog').getByLabel(/^Nome da clínica/)).toBeFocused();
+  await page.waitForTimeout(300);
   await shot(page, 'configuracoes-encerrar-clinica-celular');
   await page.getByRole('dialog').getByLabel(/^Nome da clínica/).fill(name);
   await page.getByRole('dialog').getByLabel(/^Sua senha/).fill(PASSWORD);

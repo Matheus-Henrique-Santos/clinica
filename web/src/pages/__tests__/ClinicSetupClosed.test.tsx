@@ -65,7 +65,7 @@ describe('ClinicSetupPage after a clinic closed', () => {
     expect(refreshUser).toHaveBeenCalled();
     expect(
       await screen.findByText(
-        'Clínica Movimento: 2 pessoas da equipe voltaram com o mesmo acesso. 1 pessoa não voltou (conta desativada).',
+        'Clínica Movimento: 2 pessoas da equipe voltaram com o mesmo acesso. 1 pessoa não pôde voltar.',
       ),
     ).toBeInTheDocument();
   });
