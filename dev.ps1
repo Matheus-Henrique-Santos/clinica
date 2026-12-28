@@ -8,10 +8,12 @@
 #   .\dev.ps1 -Acao Status    mostra os containers e se a API e a web respondem
 #   .\dev.ps1 Validate        confere o sistema num navegador de verdade (prints e relatório em validacao\)
 #   .\dev.ps1 Validate Video  idem, gravando um vídeo por fluxo para assistir depois
+#   .\dev.ps1 Help            mostra esta ajuda (não precisa do Docker)
+# Roda no Windows PowerShell 5.1 (o que vem no Windows 10/11) e no PowerShell 7.x.
 # Se o PowerShell bloquear scripts: powershell -ExecutionPolicy Bypass -File .\dev.ps1
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('Up', 'Down', 'Reset', 'Logs', 'Status', 'Validate')]
+  [ValidateSet('Up', 'Down', 'Reset', 'Logs', 'Status', 'Validate', 'Help')]
   [string]$Acao = 'Up',
   # Validate: vazio ou Video.
   [Parameter(Position = 1)]
@@ -21,8 +23,11 @@ param(
   [switch]$Sim
 )
 
+# Este arquivo tem BOM (o 5.1 le script UTF-8 sem BOM como ANSI e quebra acentos e aspas);
+# tests/dev.Tests.ps1 e o job dev-ps1-windows do CI conferem.
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
+$ScriptFile = $PSCommandPath
 
 function Fail([string]$Message) { Write-Host "`n[x] $Message" -ForegroundColor Red; exit 1 }
 function Step([string]$Message) { Write-Host "`n> $Message" -ForegroundColor Cyan }
@@ -46,9 +51,23 @@ function Invoke-Sondagem([scriptblock]$Bloco) {
   return @{ Ok = ($LASTEXITCODE -eq 0); Saida = $saida }
 }
 
+# A ajuda e o comentario do topo deste arquivo (uma fonte so).
+function Show-Help {
+  foreach ($line in [System.IO.File]::ReadAllLines($ScriptFile)) {
+    if ($line -match '^#Requires') { continue }
+    if ($line -notmatch '^#') { break }
+    Write-Host ($line -replace '^# ?', '')
+  }
+}
+
+if ($Acao -eq 'Help') {
+  Show-Help
+  exit 0
+}
+
 Step 'Conferindo pré-requisitos'
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-  Fail 'Docker não encontrado. Instale o Docker Desktop com o backend WSL2.'
+  Fail 'Docker Desktop não encontrado (comando docker fora do PATH). Instale o Docker Desktop (https://www.docker.com/products/docker-desktop/) com o backend WSL2.'
 }
 if (-not (Invoke-Sondagem { docker info }).Ok) { Fail 'O Docker Desktop não está rodando. Abra-o, espere ficar "running" e tente de novo.' }
 if (-not (Invoke-Sondagem { docker compose version }).Ok) { Fail 'Docker Compose v2 não encontrado ("docker compose").' }
