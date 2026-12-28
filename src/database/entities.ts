@@ -3,6 +3,7 @@ import { AiUsage } from '../modules/ai/entities/ai-usage.entity';
 import { PatientRecordChunk } from '../modules/ai/entities/patient-record-chunk.entity';
 import { PatientChatMessage } from '../modules/ai/entities/patient-chat-message.entity';
 import { Clinic } from '../modules/clinics/entities/clinic.entity';
+import { ClinicClosureMember } from '../modules/clinics/entities/clinic-closure-member.entity';
 import { Professional } from '../modules/professionals/entities/professional.entity';
 import { Patient } from '../modules/patients/entities/patient.entity';
 import { Appointment } from '../modules/appointments/entities/appointment.entity';
@@ -23,6 +24,7 @@ import { ProfessionalTimeOff } from '../modules/availability/entities/profession
 export const entities = [
   User,
   Clinic,
+  ClinicClosureMember,
   Professional,
   Patient,
   Appointment,
