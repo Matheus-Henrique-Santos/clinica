@@ -69,6 +69,13 @@ export class Clinic {
   @Column({ default: true })
   isActive: boolean;
 
+  /** When the owner closed it; reopening is possible for 30 days after. */
+  @Column({ type: 'timestamptz', nullable: true })
+  closedAt: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  closedBy: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 

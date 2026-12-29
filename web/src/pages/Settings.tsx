@@ -3,6 +3,7 @@ import { Settings } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { AppointmentTypesSection } from '../components/settings/AppointmentTypesSection';
 import { ClinicSection } from '../components/settings/ClinicSection';
+import { CloseClinicSection } from '../components/settings/CloseClinicSection';
 import { HolidaysSection } from '../components/settings/HolidaysSection';
 import { ReceptionSection } from '../components/settings/ReceptionSection';
 import { useAuth } from '../hooks/useAuth';
@@ -25,6 +26,7 @@ export function SettingsPage() {
         {isOwner && <ReceptionSection clinicId={user.clinicId ?? ''} />}
         <AppointmentTypesSection clinicId={user.clinicId ?? ''} />
         <HolidaysSection clinicId={user.clinicId ?? ''} />
+        {isOwner && <CloseClinicSection clinicId={user.clinicId ?? ''} />}
       </div>
     </div>
   );

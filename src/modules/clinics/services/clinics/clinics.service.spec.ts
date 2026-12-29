@@ -1,4 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { IsNull } from 'typeorm';
 import { ClinicsService } from './clinics.service';
 import { Clinic } from '../../entities/clinic.entity';
 import { User, UserRole } from '../../../auth/entities/user.entity';
@@ -27,10 +28,27 @@ describe('ClinicsService', () => {
   let clinics: RepositoryMock<Clinic>;
   let users: RepositoryMock<User>;
   let service: ClinicsService;
+  let tx: {
+    create: jest.Mock;
+    save: jest.Mock;
+    update: jest.Mock;
+    delete: jest.Mock;
+  };
 
   beforeEach(() => {
     clinics = createRepositoryMock<Clinic>();
     users = createRepositoryMock<User>();
+    tx = {
+      create: jest.fn((_entity: unknown, input: object) => input),
+      save: jest.fn((input: object) =>
+        Promise.resolve({ id: 'clinic-1', ...input }),
+      ),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
+      delete: jest.fn().mockResolvedValue({ affected: 0 }),
+    };
+    Object.assign(clinics, {
+      manager: { transaction: (work: (m: typeof tx) => unknown) => work(tx) },
+    });
     service = new ClinicsService(asRepository(clinics), asRepository(users));
   });
 
@@ -41,10 +59,18 @@ describe('ClinicsService', () => {
     );
 
     expect(clinic).toMatchObject({ ownerUserId: 'user-1', isActive: true });
-    expect(users.update).toHaveBeenCalledWith('user-1', {
-      clinicId: clinic.id,
-      role: UserRole.CLINIC_OWNER,
-    });
+    expect(tx.update).toHaveBeenCalledWith(
+      User,
+      { id: 'user-1', clinicId: IsNull() },
+      { clinicId: clinic.id, role: UserRole.CLINIC_OWNER },
+    );
+  });
+
+  it('refuses when a reopening took the account meanwhile', async () => {
+    tx.update.mockResolvedValueOnce({ affected: 0 });
+    await expect(
+      service.create({ name: 'Outra' }, account()),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('refuses a second clinic for an account already bound to one', async () => {
@@ -54,8 +80,8 @@ describe('ClinicsService', () => {
         account({ role: UserRole.RECEPTIONIST, clinicId: 'clinic-a' }),
       ),
     ).rejects.toBeInstanceOf(ConflictException);
-    expect(clinics.save).not.toHaveBeenCalled();
-    expect(users.update).not.toHaveBeenCalled();
+    expect(tx.save).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
   });
 
   it('keeps the admin role when an admin opens a clinic', async () => {
@@ -64,9 +90,11 @@ describe('ClinicsService', () => {
       account({ role: UserRole.ADMIN }),
     );
 
-    expect(users.update).toHaveBeenCalledWith('user-1', {
-      clinicId: clinic.id,
-    });
+    expect(tx.update).toHaveBeenCalledWith(
+      User,
+      { id: 'user-1', clinicId: IsNull() },
+      { clinicId: clinic.id },
+    );
   });
 
   it("answers 404 for a clinic the user doesn't own", async () => {

@@ -41,6 +41,14 @@ describe('Closing a clinic (e2e)', () => {
   const patients = (id: string, auth: Auth) =>
     t.http().get(`/clinics/${id}/patients`).set(auth);
 
+  /** As the owner confirms it on the screen: the name and the password. */
+  const close = (id: string, auth: Auth, name: string) =>
+    t
+      .http()
+      .post(`/clinics/${id}/close`)
+      .set(auth)
+      .send({ name, password: 'senha-forte-123' });
+
   beforeAll(async () => {
     t = await createTestApp();
   });
@@ -65,14 +73,10 @@ describe('Closing a clinic (e2e)', () => {
     await patients(id, staff).expect(200);
 
     // Only who opened it.
-    await t.http().delete(`/clinics/${id}`).set(staff).expect(404);
-    const refused = await t
-      .http()
-      .delete(`/clinics/${id}`)
-      .set(owner)
-      .expect(409);
+    await close(id, staff, 'Clínica Fecha').expect(404);
+    const refused = await close(id, owner, 'Clínica Fecha').expect(409);
     expect((refused.body as { message: string }).message).toBe(
-      'A clínica tem 1 consulta marcada. Cancele antes de fechar.',
+      'A clínica tem 1 consulta marcada. Cancele antes de encerrar.',
     );
     await patients(id, staff).expect(200);
     await t
@@ -80,12 +84,12 @@ describe('Closing a clinic (e2e)', () => {
       .delete(`/clinics/${id}/appointments/${booked}`)
       .set(owner)
       .expect(200);
-    await t.http().delete(`/clinics/${id}`).set(owner).expect(200);
+    await close(id, owner, 'Clínica Fecha').expect(200);
 
     await patients(id, staff).expect(403);
     await patients(id, owner).expect(403);
     await t.http().get(`/clinics/${id}`).set(owner).expect(404);
-    await t.http().delete(`/clinics/${id}`).set(owner).expect(404);
+    await close(id, owner, 'Clínica Fecha').expect(404);
 
     const next = await post('/clinics', owner, { name: 'Clínica Nova' });
     await patients(next.id, owner).expect(200);
@@ -108,7 +112,7 @@ describe('Closing a clinic (e2e)', () => {
             email: `tarde.${round}@example.test`,
             ...(round % 2 === 0 && { specialty: 'Pilates' }),
           }),
-        t.http().delete(`/clinics/${id}`).set(owner),
+        close(id, owner, `Clínica Corrida${round}`),
       ]);
       expect(closed.status).toBe(200);
       // In time, refused because it closed, or already without the link.
@@ -133,7 +137,7 @@ describe('Closing a clinic (e2e)', () => {
       `UPDATE "users" SET "role" = 'admin', "clinicId" = $2 WHERE "id" = $1`,
       [admin.userId, id],
     );
-    await t.http().delete(`/clinics/${id}`).set(owner).expect(200);
+    await close(id, owner, 'Clínica Admin').expect(200);
     expect(
       await db.query(`SELECT "role", "clinicId" FROM "users" WHERE "id" = $1`, [
         admin.userId,

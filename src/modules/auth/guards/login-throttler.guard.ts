@@ -44,3 +44,18 @@ export class PasswordThrottlerGuard extends LoginThrottlerGuard {
     );
   }
 }
+
+/** Closing the clinic asks for the password too: same limit, its own message. */
+@Injectable()
+export class ClinicCloseThrottlerGuard extends PasswordThrottlerGuard {
+  protected getTracker(req: Record<string, any>): Promise<string> {
+    const { user } = req as AuthenticatedRequest;
+    return Promise.resolve(`close-clinic:${user?.id}`);
+  }
+
+  protected getErrorMessage(): Promise<string> {
+    return Promise.resolve(
+      'Muitas tentativas de encerrar a clínica. Aguarde um minuto e tente de novo.',
+    );
+  }
+}

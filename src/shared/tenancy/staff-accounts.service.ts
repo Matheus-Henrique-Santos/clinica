@@ -21,6 +21,26 @@ export interface JoinedAccount {
 }
 
 /**
+ * A login that another clinic takes in had its password handed out by that
+ * clinic's owner: from then on it neither goes back to a clinic closed before
+ * when it reopens nor reopens one it owned.
+ */
+export async function forgetClosedClinics(
+  manager: EntityManager,
+  userId: string,
+): Promise<void> {
+  await manager.query(
+    `DELETE FROM "clinic_closure_members" WHERE "userId" = $1::uuid`,
+    [userId],
+  );
+  await manager.query(
+    `UPDATE "clinics" SET "closedAt" = NULL, "closedBy" = NULL
+     WHERE "ownerUserId" = $1::text AND NOT "isActive" AND "closedAt" IS NOT NULL`,
+    [userId],
+  );
+}
+
+/**
  * What happens to a login when someone joins or leaves the staff of a clinic.
  *
  * Nobody confirms an e-mail when signing up, so an account found by e-mail may
@@ -70,6 +90,8 @@ export class StaffAccounts {
     }
 
     const { tempPassword, changes } = await newPassword();
+    // Before the account's row, in the order reopening takes them (clinic, then user).
+    await forgetClosedClinics(manager, account.id);
     const { affected } = await manager.update(
       User,
       // Still where it was read: another clinic may have hired meanwhile.
