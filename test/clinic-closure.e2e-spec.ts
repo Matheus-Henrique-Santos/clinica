@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { ClinicClosureSweeper } from '../src/modules/clinics/services/clinics/clinic-closure.sweeper';
 import {
   createTestApp,
   firstAccess,
@@ -247,6 +248,54 @@ describe('Closing and reopening a clinic from the screen (e2e)', () => {
     const { owner } = await open('Id');
     await reopen('nao-e-id', owner).expect(400);
     await close('nao-e-id', owner, 'x').expect(400);
+  });
+
+  it('forgets who was in the team once the 30 days to reopen are over', async () => {
+    const members = async (id: string) =>
+      (
+        await db.query<Array<{ n: number }>>(
+          `SELECT count(*)::int AS "n" FROM "clinic_closure_members" WHERE "clinicId" = $1`,
+          [id],
+        )
+      )[0].n;
+
+    const expired = await open('Vencida');
+    await close(expired.id, expired.owner, expired.name).expect(200);
+    const recent = await open('Recente');
+    await close(recent.id, recent.owner, recent.name).expect(200);
+    await db.query(
+      `UPDATE "clinics" SET "closedAt" = now() - interval '30 days 1 minute' WHERE "id" = $1`,
+      [expired.id],
+    );
+    await db.query(
+      `UPDATE "clinics" SET "closedAt" = now() - interval '29 days 23 hours' WHERE "id" = $1`,
+      [recent.id],
+    );
+    expect(await members(expired.id)).toBe(2);
+    expect(await members(recent.id)).toBe(2);
+
+    const sweeper = t.app.get(ClinicClosureSweeper);
+    expect(await sweeper.sweep()).toBeGreaterThanOrEqual(2);
+    expect(await members(expired.id)).toBe(0);
+    expect(await members(recent.id)).toBe(2);
+    // A second pass finds nothing of this clinic left.
+    await sweeper.sweep();
+    expect(await members(recent.id)).toBe(2);
+
+    // Past the deadline it stays refused, and the clinic itself is kept.
+    await reopen(expired.id, expired.owner).expect(409);
+    const [kept] = await db.query<
+      Array<{ isActive: boolean; closed: boolean }>
+    >(
+      `SELECT "isActive", "closedAt" IS NOT NULL AS "closed" FROM "clinics" WHERE "id" = $1`,
+      [expired.id],
+    );
+    expect(kept).toEqual({ isActive: false, closed: true });
+
+    // Within it, everyone still comes back.
+    const back = await reopen(recent.id, recent.owner).expect(200);
+    expect(back.body).toMatchObject({ restored: 1, notRestored: 0 });
+    await patients(recent.id, recent.staff).expect(200);
   });
 
   it('shows nothing to whom is in a clinic', async () => {
