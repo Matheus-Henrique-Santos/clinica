@@ -111,7 +111,7 @@ test('whoever is signed in when the owner closes the clinic is taken to why', as
   const closed = await request.post(`${API_URL}/clinics/${clinicId}/close`, { headers: owner, data: { name, password: PASSWORD } });
   expect(closed.status()).toBe(200);
 
-  await page.getByRole('link', { name: 'Pacientes', exact: true }).first().click();
+  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Pacientes' }).click();
   await expect(page).toHaveURL(/\/clinic\/setup$/);
   await expect(page.getByText(/foi encerrada por quem a administra/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Reabrir/ })).toHaveCount(0);

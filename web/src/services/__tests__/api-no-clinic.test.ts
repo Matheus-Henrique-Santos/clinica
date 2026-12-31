@@ -43,15 +43,38 @@ describe('a 403 because the account has no clinic any more', () => {
   });
 
   it('brings nobody back after signing out meanwhile', async () => {
-    getProfile.mockImplementation(async () => {
-      useAuthStore.getState().logout();
-      return { ...member, clinicId: null };
-    });
+    let answer!: (user: User) => void;
+    getProfile.mockReturnValue(new Promise<User>((resolve) => (answer = resolve)));
 
     await refused(403, { code: 'no_clinic' }).catch(() => {});
-
-    await vi.waitFor(() => expect(getProfile).toHaveBeenCalled());
+    await vi.waitFor(() => expect(getProfile).toHaveBeenCalledTimes(1));
+    useAuthStore.getState().logout();
+    answer({ ...member, clinicId: null } as unknown as User);
     await reloadUser();
+
     expect(useAuthStore.getState().user).toBeNull();
+    expect(getProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps who signed in meanwhile, in this tab or another', async () => {
+    let answer!: (user: User) => void;
+    getProfile.mockReturnValue(new Promise<User>((resolve) => (answer = resolve)));
+    const other = { id: 'u-2', clinicId: 'clinic-b', role: 'clinic_owner' } as unknown as User;
+
+    await refused(403, { code: 'no_clinic' }).catch(() => {});
+    await vi.waitFor(() => expect(getProfile).toHaveBeenCalledTimes(1));
+    localStorage.setItem('access_token', 'other-token');
+    useAuthStore.getState().setUser(other);
+    answer({ ...member, clinicId: null } as unknown as User);
+    await reloadUser();
+
+    expect(useAuthStore.getState().user).toEqual(other);
+  });
+
+  it('does not reload without a session', async () => {
+    localStorage.clear();
+    await refused(403, { code: 'no_clinic' }).catch(() => {});
+
+    expect(getProfile).not.toHaveBeenCalled();
   });
 });

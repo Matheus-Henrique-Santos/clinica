@@ -48,7 +48,7 @@ export class ClinicMembershipGuard implements CanActivate {
         statusCode: HttpStatus.FORBIDDEN,
         error: 'Forbidden',
         code: 'no_clinic',
-        message: 'Você não faz mais parte desta clínica',
+        message: 'Você não faz parte de nenhuma clínica',
       });
     }
 
