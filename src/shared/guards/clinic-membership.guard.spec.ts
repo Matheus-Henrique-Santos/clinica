@@ -33,6 +33,39 @@ describe('ClinicMembershipGuard', () => {
     ).toThrow(ForbiddenException);
   });
 
+  it('tells an account without a clinic, as after the clinic is closed, why', () => {
+    const context = contextFor(
+      { role: UserRole.PATIENT, clinicId: null },
+      { clinicId: 'clinic-a' },
+    );
+
+    expect.assertions(2);
+    try {
+      guard.canActivate(context);
+    } catch (error) {
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect((error as ForbiddenException).getResponse()).toMatchObject({
+        code: 'no_clinic',
+      });
+    }
+  });
+
+  it('does not use that code for a member of another clinic', () => {
+    const context = contextFor(
+      { role: UserRole.CLINIC_OWNER, clinicId: 'clinic-a' },
+      { clinicId: 'clinic-b' },
+    );
+
+    expect.assertions(1);
+    try {
+      guard.canActivate(context);
+    } catch (error) {
+      expect((error as ForbiddenException).getResponse()).not.toMatchObject({
+        code: 'no_clinic',
+      });
+    }
+  });
+
   it('blocks a patient account linked to the same clinic', () => {
     const context = contextFor(
       { role: UserRole.PATIENT, clinicId: 'clinic-a' },

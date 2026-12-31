@@ -3,6 +3,7 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  HttpStatus,
 } from '@nestjs/common';
 import { UserRole } from '../../modules/auth/entities/user.entity';
 import type { AuthenticatedRequest } from '../types/authenticated-user';
@@ -21,6 +22,11 @@ const STAFF = new Set<UserRole>([
  * are linked when the clinic registers them), so membership alone is not
  * enough: without the role check a patient could list every patient of
  * the clinic.
+ *
+ * An account that no longer belongs to any clinic (the clinic was closed, or
+ * the owner took it out of the team) is told so with the code `no_clinic`:
+ * the web app, opened before that, reloads the user and shows why instead of
+ * a generic error.
  */
 @Injectable()
 export class ClinicMembershipGuard implements CanActivate {
@@ -37,7 +43,16 @@ export class ClinicMembershipGuard implements CanActivate {
       return true;
     }
 
-    if (!clinicIdParam || !user.clinicId || user.clinicId !== clinicIdParam) {
+    if (!user.clinicId) {
+      throw new ForbiddenException({
+        statusCode: HttpStatus.FORBIDDEN,
+        error: 'Forbidden',
+        code: 'no_clinic',
+        message: 'Você não faz parte de nenhuma clínica',
+      });
+    }
+
+    if (!clinicIdParam || user.clinicId !== clinicIdParam) {
       throw new ForbiddenException('Você não tem acesso a esta clínica');
     }
 

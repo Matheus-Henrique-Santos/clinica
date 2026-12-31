@@ -122,6 +122,13 @@ describe('Closing and reopening a clinic from the screen (e2e)', () => {
     const { id, name, owner, staff, professionalId } = await open('Volta');
     await close(id, owner, name).expect(200);
 
+    // A screen opened before the closing learns why it is refused.
+    for (const who of [staff, owner]) {
+      expect((await patients(id, who).expect(403)).body).toMatchObject({
+        code: 'no_clinic',
+      });
+    }
+
     const [forStaff] = await notices(staff);
     expect(forStaff).toMatchObject({ id, name, canReopen: false });
     const [forOwner] = await notices(owner);

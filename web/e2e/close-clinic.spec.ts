@@ -28,7 +28,7 @@ async function clinicWithTeam(request: APIRequestContext) {
     data: { currentPassword: tempPassword, newPassword: 'senha-da-ana-1' },
   });
   expect(changed.status()).toBe(200);
-  return { email, name, staffEmail, staffPassword: 'senha-da-ana-1' };
+  return { email, name, staffEmail, staffPassword: 'senha-da-ana-1', clinicId: clinic.id as string, owner };
 }
 
 test('the owner closes the clinic from the settings and reopens it', video('encerrar-clinica'), async ({ page, browser, request }, info) => {
@@ -96,4 +96,24 @@ test('the owner closes the clinic from the settings and reopens it', video('ence
   await expect(reopen).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await shot(page, 'clinica-encerrada-dono-celular');
+});
+
+test('whoever is signed in when the owner closes the clinic is taken to why', async ({ page, request }) => {
+  const { name, staffEmail, staffPassword, clinicId, owner } = await clinicWithTeam(request);
+
+  await page.goto('/login');
+  await page.getByLabel('Usuário ou e-mail').fill(staffEmail);
+  await page.getByLabel('Senha').fill(staffPassword);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  // Closed in another tab, while this screen still believes in the clinic.
+  const closed = await request.post(`${API_URL}/clinics/${clinicId}/close`, { headers: owner, data: { name, password: PASSWORD } });
+  expect(closed.status()).toBe(200);
+
+  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Pacientes' }).click();
+  await expect(page).toHaveURL(/\/clinic\/setup$/);
+  await expect(page.getByText(/foi encerrada por quem a administra/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Reabrir/ })).toHaveCount(0);
+  await shot(page, 'clinica-encerrada-equipe-logada');
 });

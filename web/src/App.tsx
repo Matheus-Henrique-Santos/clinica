@@ -28,7 +28,18 @@ function PageFallback() {
   return <Skeleton className="h-[70vh] w-full rounded-card" aria-label="Carregando" />;
 }
 
-const queryClient = new QueryClient();
+// A refusal (403) or a missing entry (404) answers the same on a second try;
+// a retried 403 of a closed clinic would only reload the user again.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failures, error) => {
+        const status = (error as { response?: { status?: number } }).response?.status;
+        return status !== 403 && status !== 404 && failures < 3;
+      },
+    },
+  },
+});
 
 function PageBoundary({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
