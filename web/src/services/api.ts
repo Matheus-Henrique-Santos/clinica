@@ -1,5 +1,6 @@
 import axios from 'axios';
 import type { AxiosInstance } from 'axios';
+import { useAuthStore } from '../store/authStore';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8040';
 
@@ -31,8 +32,32 @@ api.interceptors.response.use(
       localStorage.removeItem('access_token');
       window.location.href = '/login';
     }
+    // The clinic was closed (or the owner took this account out of the team)
+    // after the screen was opened: reload who is signed in, so that the app
+    // leaves for the screen that says why instead of showing a generic error.
+    if (error.response?.status === 403 && error.response?.data?.code === 'no_clinic' && !isStale) {
+      void reloadUser();
+    }
     return Promise.reject(error);
   }
 );
+
+let reloading: Promise<void> | null = null;
+
+/** One reload for the many requests a page refused at once. */
+export function reloadUser(): Promise<void> {
+  reloading ??= import('./auth.service')
+    .then(({ authService }) => authService.getProfile())
+    .then((user) => {
+      const { user: current, setUser } = useAuthStore.getState();
+      // Signed out meanwhile: nothing to bring back.
+      if (current) setUser(user);
+    })
+    .catch(() => {})
+    .finally(() => {
+      reloading = null;
+    });
+  return reloading;
+}
 
 export default api;
